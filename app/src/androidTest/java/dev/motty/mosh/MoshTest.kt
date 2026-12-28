@@ -18,6 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 
 /**
  * mosh-client runs from the APK, and a Mosh session works end to end. The session tests need the
@@ -70,6 +71,19 @@ class MoshTest {
         val drained = Thread { transport.input.copyTo(ByteArrayOutputStream()) }.apply { start() }
         drained.join(15_000)
         assertTrue("mosh-client should end after close()", !drained.isAlive)
+    }
+
+    @Test
+    fun childKilledFromOutsideReadsAsError() {
+        val process = PtyProcess.start("/system/bin/sh", listOf("sh", "-c", "sleep 30"), mapOf("PATH" to "/system/bin"), 80, 24)
+        process.signal(9)
+        try {
+            process.input.copyTo(ByteArrayOutputStream())
+            fail("expected IOException")
+        } catch (e: IOException) {
+            assertEquals("process killed by signal 9", e.message)
+        }
+        process.terminate()
     }
 
     @Test

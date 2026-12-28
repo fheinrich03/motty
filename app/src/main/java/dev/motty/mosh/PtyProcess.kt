@@ -19,12 +19,17 @@ class PtyProcess private constructor(fd: Int, private val pid: Int) {
     private var running = true
 
     @Volatile
+    private var terminating = false
+
+    @Volatile
     var exitCode: Int? = null
         private set
 
     /**
      * Output of the child. Once the child has ended, reading the PTY master fails with EIO; that
-     * is the normal end of the stream, so it reads as end of file.
+     * is the normal end of the stream, so it reads as end of file. If something other than
+     * [terminate] killed the child, such as Android's process limits, it fails with an
+     * [IOException] instead, so the session counts as dropped rather than closed.
      */
     val input: InputStream = object : InputStream() {
         private val stream = FileInputStream(master.fileDescriptor)
@@ -37,8 +42,15 @@ class PtyProcess private constructor(fd: Int, private val pid: Int) {
         override fun read(b: ByteArray, off: Int, len: Int): Int = try {
             stream.read(b, off, len)
         } catch (_: IOException) {
-            -1
+            endOfOutput()
         }
+    }
+
+    private fun endOfOutput(): Int {
+        ended.await(EXIT_WAIT_MS, TimeUnit.MILLISECONDS)
+        val code = exitCode
+        if (!terminating && code != null && code > SIGNAL_EXIT) throw IOException("process killed by signal ${code - SIGNAL_EXIT}")
+        return -1
     }
 
     init {
@@ -79,6 +91,7 @@ class PtyProcess private constructor(fd: Int, private val pid: Int) {
      * still running after [graceMs]. Readers see end of file once it is gone; the fd is closed then.
      */
     fun terminate(graceMs: Long = DEFAULT_GRACE_MS) {
+        terminating = true
         signal(SIGCONT)
         signal(SIGTERM)
         Thread({
@@ -100,6 +113,10 @@ class PtyProcess private constructor(fd: Int, private val pid: Int) {
         private const val SIGTERM = 15
         private const val SIGCONT = 18
         private const val DEFAULT_GRACE_MS = 5_000L
+        private const val EXIT_WAIT_MS = 1_000L
+
+        /** [PtyNative.waitFor] reports a death by signal as 128 plus the signal. */
+        private const val SIGNAL_EXIT = 128
 
         /** Starts [path] in a new PTY. [env] is the child's whole environment. */
         fun start(path: String, args: List<String>, env: Map<String, String>, cols: Int, rows: Int): PtyProcess {
