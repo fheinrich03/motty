@@ -68,6 +68,56 @@ jobs:
           name: motty-debug-apk
           path: app/build/outputs/apk/debug/*.apk
 
+  host:
+    name: Host helper (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: host
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: host/go.mod
+          cache: false
+
+      # One test drives a real tmux server.
+      - name: Install tmux
+        run: command -v tmux || { if [ "$RUNNER_OS" = macOS ]; then brew install tmux; else sudo apt-get update && sudo apt-get install -y tmux; fi; }
+
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          [ -z "$unformatted" ] || { echo "gofmt needed: $unformatted"; exit 1; }
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -v ./...
+
+      - name: Build binaries
+        if: runner.os == 'Linux'
+        run: |
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            os=${target%/*} arch=${target#*/}
+            GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=0.1.0+${GITHUB_SHA::7}" -o "dist/motty-host-$os-$arch" .
+          done
+          file dist/*
+
+      - name: Upload binaries
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: motty-host
+          path: host/dist/
+
   device-tests:
     name: Instrumented tests (x86_64 emulator)
     needs: build
