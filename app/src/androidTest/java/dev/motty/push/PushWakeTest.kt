@@ -110,13 +110,18 @@ class PushWakeTest {
         assertEquals(MESSAGE, event.message)
         assertEquals(event.id, push.get(host.id)!!.lastEventId)
 
+        // The notification service posts asynchronously.
         val manager = context.getSystemService(NotificationManager::class.java)
-        val shown = manager.activeNotifications.filter { it.tag == AgentNotifier.sessionTag(host, SESSION) }
+        val sessionTag = AgentNotifier.sessionTag(host, SESSION)
+        val placeholderTag = AgentNotifier.placeholderTag(host)
+        waitFor("session notification and no placeholder") {
+            manager.activeNotifications.any { it.tag == sessionTag } && manager.activeNotifications.none { it.tag == placeholderTag }
+        }
+        val shown = manager.activeNotifications.filter { it.tag == sessionTag }
         assertEquals(1, shown.size)
         val extras = shown.single().notification.extras
         assertEquals("Claude Code finished", extras.getString(Notification.EXTRA_TITLE))
         assertEquals(MESSAGE, extras.getCharSequence(Notification.EXTRA_TEXT).toString())
-        assertFalse("placeholder left", manager.activeNotifications.any { it.tag == AgentNotifier.placeholderTag(host) })
 
         // The notification's link opens this host and tmux session.
         val link = AgentNotifier.deepLink(host.id, SESSION)
@@ -124,7 +129,7 @@ class PushWakeTest {
 
         // A repeated wake finds nothing new and shows nothing.
         assertEquals(PushWake.Result.NothingNew, wake.handle(host.id))
-        assertFalse(manager.activeNotifications.any { it.tag == AgentNotifier.placeholderTag(host) })
+        waitFor("placeholder gone") { manager.activeNotifications.none { it.tag == placeholderTag } }
 
         SshConnector.connect(sshHost, port, user, keyAuth, trusted).use { client ->
             HostHelper.unpair(client, helperPath, endpoint)
@@ -184,6 +189,14 @@ class PushWakeTest {
             val error = cmd.errorStream.readBytes().decodeToString()
             cmd.join(20, TimeUnit.SECONDS)
             assertEquals("`$command` failed: $error", 0, cmd.exitStatus)
+        }
+    }
+
+    private fun waitFor(what: String, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (!condition()) {
+            if (System.currentTimeMillis() > deadline) throw AssertionError("timed out waiting for $what")
+            Thread.sleep(100)
         }
     }
 
