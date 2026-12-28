@@ -60,7 +60,15 @@ class PushViewModel(app: Application) : AndroidViewModel(app) {
             push.registrations.collect { registrations ->
                 for (hostId in pending.toList()) {
                     val registration = registrations[hostId] ?: continue
-                    val endpoint = registration.endpoint ?: continue
+                    val endpoint = registration.endpoint
+                    if (endpoint == null) {
+                        // Registration failed: free the row so the user can retry.
+                        if (registration.error != null) {
+                            pending -= hostId
+                            busy.remove(hostId)
+                        }
+                        continue
+                    }
                     pending -= hostId
                     if (!registration.isPaired) hosts.firstOrNull { it.id == hostId }?.let { pair(it, endpoint) }
                 }
@@ -78,11 +86,19 @@ class PushViewModel(app: Application) : AndroidViewModel(app) {
                 toast("Pick a push service (the ntfy app) to enable push")
                 return@tryUseCurrentOrDefaultDistributor
             }
-            busy[host.id] = "Waiting for the push service ..."
-            pending += host.id
             UnifiedPush.register(getApplication(), host.id, "motty: ${host.label}")
-            // The distributor answers with onNewEndpoint, which the collector above pairs. It sends
-            // the endpoint again for a known instance, so re-enabling works the same way.
+            val known = push.get(host.id)
+            val endpoint = known?.endpoint
+            if (known != null && endpoint != null && !known.isPaired) {
+                // Pair again: the distributor re-sends the same endpoint, which changes nothing
+                // the collector would see, so pair the one we have.
+                pair(host, endpoint)
+                return@tryUseCurrentOrDefaultDistributor
+            }
+            // The distributor answers with onNewEndpoint, which the collector above pairs.
+            busy[host.id] = "Waiting for the push service ..."
+            push.update(host.id) { it.copy(error = null) }
+            pending += host.id
         }
     }
 
