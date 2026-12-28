@@ -49,6 +49,11 @@
                 android:value="Keeps the user's interactive SSH or Mosh terminal session to their own server connected while the app is in the background, as the user started it; the session ends when the user disconnects." />
         </service>
 
+        <!-- Version, license and third-party notices -->
+        <activity
+            android:name=".ui.AboutActivity"
+            android:exported="false" />
+
         <!-- Agent push (dev.motty.push): setup screen and the UnifiedPush receiver -->
         <activity
             android:name=".push.PushActivity"

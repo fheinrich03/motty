@@ -43,6 +43,7 @@ fun HostListScreen(
                     val context = LocalContext.current
                     TextButton(onClick = { context.startActivity(PushActivity.intent(context)) }) { Text("Push") }
                     TextButton(onClick = onKeys) { Text("Keys") }
+                    TextButton(onClick = { context.startActivity(AboutActivity.intent(context)) }) { Text("About") }
                 },
             )
         },
