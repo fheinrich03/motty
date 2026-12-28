@@ -18,11 +18,13 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.motty.data.AuthMethod
 import dev.motty.data.Host
+import dev.motty.push.PushActivity
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,7 +39,11 @@ fun HostListScreen(
         topBar = {
             TopAppBar(
                 title = { Text("motty", fontFamily = FontFamily.Monospace) },
-                actions = { TextButton(onClick = onKeys) { Text("Keys") } },
+                actions = {
+                    val context = LocalContext.current
+                    TextButton(onClick = { context.startActivity(PushActivity.intent(context)) }) { Text("Push") }
+                    TextButton(onClick = onKeys) { Text("Keys") }
+                },
             )
         },
         floatingActionButton = {
