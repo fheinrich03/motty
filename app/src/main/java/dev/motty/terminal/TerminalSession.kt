@@ -74,7 +74,11 @@ class TerminalSession : AutoCloseable {
         } catch (e: IOException) {
             if (this.transport != null) error = e
         }
-        this.transport = null
+        // The host ended the shell or the connection broke: release the connection too.
+        if (this.transport === transport) {
+            this.transport = null
+            writer.execute { transport.close() }
+        }
         onClosed(error)
     }
 
