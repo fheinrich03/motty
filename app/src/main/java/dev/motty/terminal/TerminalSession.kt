@@ -94,14 +94,14 @@ class TerminalSession : AutoCloseable {
         }
     }
 
-    /** Types text from the soft keyboard or a hardware key, applying latched and [extraMods] modifiers. */
-    fun typeText(text: String, extraMods: Int = 0) {
+    /** Types text from the soft keyboard or a hardware key, applying [extraMods] and, unless off, latched modifiers. */
+    fun typeText(text: String, extraMods: Int = 0, applyLatched: Boolean = true) {
         var i = 0
         val plain = StringBuilder()
         while (i < text.length) {
             val codepoint = text.codePointAt(i)
             i += Character.charCount(codepoint)
-            val mods = extraMods or consumeLatchedMods()
+            val mods = if (applyLatched) extraMods or consumeLatchedMods() else extraMods
             if (mods == 0 && codepoint != '\n'.code && codepoint != '\r'.code) {
                 plain.appendCodePoint(codepoint)
                 continue

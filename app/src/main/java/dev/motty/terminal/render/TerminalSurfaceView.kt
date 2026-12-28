@@ -78,6 +78,9 @@ class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZ
         renderer.terminal = null
     }
 
+    /** Sees key events before the terminal, for keys the app remaps such as the volume keys. True consumes the event. */
+    var keyInterceptor: ((KeyEvent) -> Boolean)? = null
+
     fun showKeyboard() {
         requestFocus()
         context.getSystemService(InputMethodManager::class.java)?.showSoftInput(this, 0)
@@ -100,6 +103,7 @@ class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZ
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyInterceptor?.invoke(event) == true) return true
         val session = session ?: return super.onKeyDown(keyCode, event)
         var mods = 0
         if (event.isCtrlPressed) mods = mods or TerminalMods.CTRL
@@ -119,6 +123,8 @@ class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZ
         return super.onKeyDown(keyCode, event)
     }
 
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        keyInterceptor?.invoke(event) == true || super.onKeyUp(keyCode, event)
 
     /** Receives soft keyboard input and passes it to the session as soon as it is committed. */
     private inner class TerminalInputConnection : BaseInputConnection(this@TerminalSurfaceView, true) {
