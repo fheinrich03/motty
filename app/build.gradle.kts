@@ -81,6 +81,9 @@ dependencies {
     // sshj only declares these at runtime, but motty uses Bouncy Castle directly
     implementation(libs.bouncycastle.prov)
     implementation(libs.slf4j.api)
+    // Agent push: UnifiedPush receiver and the background fetch of event details
+    implementation(libs.unifiedpush.connector)
+    implementation(libs.androidx.work.runtime.ktx)
     debugImplementation(libs.androidx.compose.ui.tooling)
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.ext.junit)
