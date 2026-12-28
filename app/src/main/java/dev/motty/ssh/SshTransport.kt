@@ -23,8 +23,12 @@ class SshTransport private constructor(
         shell.changeWindowDimensions(cols, rows, widthPx, heightPx)
 
     override fun close() {
-        runCatching { session.close() }
-        runCatching { client.disconnect() }
+        try {
+            session.close()
+        } catch (_: Exception) {
+            // Closing the connection below ends the session anyway.
+        }
+        client.disconnectQuietly()
     }
 
     companion object {
@@ -37,7 +41,7 @@ class SshTransport private constructor(
                 session.allocatePTY(TERM, cols, rows, 0, 0, emptyMap<PTYMode, Int>())
                 return SshTransport(client, session, session.startShell())
             } catch (e: Exception) {
-                runCatching { client.disconnect() }
+                client.disconnectQuietly()
                 throw e
             }
         }

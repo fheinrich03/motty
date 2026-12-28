@@ -80,7 +80,7 @@ class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZ
 
     fun showKeyboard() {
         requestFocus()
-        context.getSystemService(InputMethodManager::class.java)?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+        context.getSystemService(InputMethodManager::class.java)?.showSoftInput(this, 0)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -119,14 +119,6 @@ class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZ
         return super.onKeyDown(keyCode, event)
     }
 
-    override fun onKeyMultiple(keyCode: Int, repeatCount: Int, event: KeyEvent): Boolean {
-        val characters = event.characters
-        if (keyCode == KeyEvent.KEYCODE_UNKNOWN && characters != null) {
-            session?.typeText(characters)
-            return true
-        }
-        return super.onKeyMultiple(keyCode, repeatCount, event)
-    }
 
     /** Receives soft keyboard input and passes it to the session as soon as it is committed. */
     private inner class TerminalInputConnection : BaseInputConnection(this@TerminalSurfaceView, true) {

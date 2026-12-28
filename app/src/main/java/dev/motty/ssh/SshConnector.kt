@@ -15,6 +15,15 @@ sealed interface SshAuth {
  * Opens authenticated SSH connections (sshj). Shared by the interactive shell ([SshTransport])
  * and anything that needs exec channels, such as tmux preflight or the mosh-server bootstrap.
  */
+/** Disconnects, ignoring errors from a connection that is already broken. */
+internal fun SSHClient.disconnectQuietly() {
+    try {
+        disconnect()
+    } catch (_: Exception) {
+        // Already gone.
+    }
+}
+
 object SshConnector {
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val KEEPALIVE_SECONDS = 30
@@ -33,7 +42,7 @@ object SshConnector {
             client.connection.keepAlive.keepAliveInterval = KEEPALIVE_SECONDS
             return client
         } catch (e: Exception) {
-            runCatching { client.disconnect() }
+            client.disconnectQuietly()
             throw e
         }
     }

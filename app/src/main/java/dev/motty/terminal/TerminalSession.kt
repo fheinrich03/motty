@@ -122,7 +122,7 @@ class TerminalSession : AutoCloseable {
         val char = if (Character.isBmpCodePoint(codepoint)) codepoint.toChar() else null
         val key = char?.let { TerminalKey.forChar(it) }
         val text = String(Character.toChars(codepoint))
-        if (key != null) {
+        if (key != null && char != null) {
             val shift = if (char.isUpperCase()) TerminalMods.SHIFT else 0
             terminal.encodeKey(key, mods or shift, text.lowercase())?.let { input(it) }
             return
@@ -160,7 +160,15 @@ class TerminalSession : AutoCloseable {
         this.cellWidth = cellWidth
         this.cellHeight = cellHeight
         terminal.resize(cols, rows, cellWidth, cellHeight)
-        transport?.let { t -> writer.execute { runCatching { t.resize(cols, rows, cols * cellWidth, rows * cellHeight) } } }
+        transport?.let { t ->
+            writer.execute {
+                try {
+                    t.resize(cols, rows, cols * cellWidth, rows * cellHeight)
+                } catch (_: Exception) {
+                    // The reader notices the broken connection and reports it.
+                }
+            }
+        }
         onScreenChanged?.invoke()
     }
 
