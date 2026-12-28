@@ -94,6 +94,16 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # A throwaway sshd for SshConnectionTest; the emulator reaches the runner as 10.0.2.2.
+      - name: Start sshd for the SSH test
+        run: |
+          command -v sshd >/dev/null || sudo apt-get install -y openssh-server
+          sudo useradd --create-home --shell /bin/bash motty-test
+          echo 'motty-test:motty-test-password' | sudo chpasswd
+          sudo ssh-keygen -A
+          sudo mkdir -p /run/sshd
+          sudo /usr/sbin/sshd -p 2222 -o PasswordAuthentication=yes -o PubkeyAuthentication=yes -o KbdInteractiveAuthentication=no -o UsePAM=yes
+
       - name: Run instrumented tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -102,7 +112,12 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: ./gradlew connectedDebugAndroidTest
+          script: >-
+            ./gradlew connectedDebugAndroidTest
+            -Pandroid.testInstrumentationRunnerArguments.sshHost=10.0.2.2
+            -Pandroid.testInstrumentationRunnerArguments.sshPort=2222
+            -Pandroid.testInstrumentationRunnerArguments.sshUser=motty-test
+            -Pandroid.testInstrumentationRunnerArguments.sshPassword=motty-test-password
 
       - name: Upload test reports
         if: always()
