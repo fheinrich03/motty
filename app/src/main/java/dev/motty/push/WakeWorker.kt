@@ -51,14 +51,17 @@ class WakeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         private const val SYNC_CHANNEL_ID = "agent-sync"
         private const val SYNC_NOTIFICATION_ID = 101
 
+        fun workName(hostId: String, repair: Boolean) = (if (repair) "repair-" else "wake-") + hostId
+
         /** Fetches the host's new events, or with [repair] sends it the host's new endpoint. */
         fun enqueue(context: Context, hostId: String, repair: Boolean = false) {
             val request = OneTimeWorkRequestBuilder<WakeWorker>()
                 .setInputData(workDataOf(KEY_HOST to hostId, KEY_REPAIR to repair))
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()
-            // A second wake while one fetch runs queues one more fetch, which picks up the rest.
-            WorkManager.getInstance(context).enqueueUniqueWork("wake-$hostId", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+            // A wake during a fetch starts it over; the new fetch reads everything after the last
+            // shown event, so nothing is lost.
+            WorkManager.getInstance(context).enqueueUniqueWork(workName(hostId, repair), ExistingWorkPolicy.REPLACE, request)
         }
     }
 }

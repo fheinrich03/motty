@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import dev.motty.data.AuthMethod
 import dev.motty.data.Host
 import dev.motty.data.HostRepository
@@ -129,6 +131,22 @@ class PushWakeTest {
             exec(client, "tmux kill-session -t $SESSION")
         }
         manager.cancelAll()
+    }
+
+    /** The path from the push service: expedited work that runs PushWake (here for an unknown host). */
+    @Test
+    fun wakeWorkerRuns() {
+        val hostId = "no-such-host-${System.nanoTime()}"
+        WakeWorker.enqueue(context, hostId)
+        val workManager = WorkManager.getInstance(context)
+        val deadline = System.currentTimeMillis() + 30_000
+        var state: WorkInfo.State? = null
+        while (System.currentTimeMillis() < deadline) {
+            state = workManager.getWorkInfosForUniqueWork(WakeWorker.workName(hostId, repair = false)).get().singleOrNull()?.state
+            if (state?.isFinished == true) break
+            Thread.sleep(200)
+        }
+        assertEquals(WorkInfo.State.SUCCEEDED, state)
     }
 
     @Test
