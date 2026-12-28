@@ -6,7 +6,7 @@ Connect to your dev machine over SSH or Mosh, attach to your tmux sessions, and 
 
 motty is free and open source - no paid tiers.
 
-> Status: early development. The first slice works end to end: a GPU-rendered terminal (libghostty-vt) over SSH with password or Ed25519 key login. Debug APKs come from CI (workflow artifact `motty-debug-apk`).
+> Status: early development. The first slice is implemented: a GPU-rendered terminal (libghostty-vt) over SSH with password or Ed25519 key login. CI tests it on an Android emulator; it has not been tried on a phone yet. Debug APKs come from CI (workflow artifact `motty-debug-apk`).
 
 ## Features
 
@@ -72,9 +72,10 @@ Project layout:
 | `app/src/main/java/dev/motty/terminal/` | Terminal session, transport interface, OpenGL renderer (`render/`) |
 | `app/src/main/java/dev/motty/ssh/` | SSH connection, transport, keys, host key check |
 | `app/src/main/java/dev/motty/data/` | Hosts, keys and known hosts, stored in the app's private files |
+| `app/src/androidTest/` | Instrumented tests: libghostty-vt bridge, rendered frames, key storage, SSH login |
 | `native/build-libghostty-vt.sh` | Builds the static libghostty-vt for Android |
 | `gradle/libs.versions.toml` | Version catalog for all plugins and libraries |
-| `.github/workflows/ci.yml` | CI: builds libghostty-vt (cached), then `./gradlew lint assembleDebug`, uploads the debug APK |
+| `.github/workflows/ci.yml` | CI: builds libghostty-vt (cached), runs `./gradlew lint assembleDebug`, uploads the debug APK, then runs the instrumented tests on an x86_64 emulator against a local sshd |
 
 The app targets Android 8.0 (API 26) and up, and builds against API 37.
 
