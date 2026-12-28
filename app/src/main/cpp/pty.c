@@ -4,6 +4,7 @@
 //
 // The natives are registered in JNI_OnLoad. Keep NATIVE_METHODS in sync with
 // app/src/main/java/dev/motty/mosh/PtyNative.kt.
+#define _GNU_SOURCE  // pipe2
 #include <errno.h>
 #include <fcntl.h>
 #include <jni.h>
