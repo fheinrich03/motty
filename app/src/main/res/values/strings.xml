@@ -1,5 +1,3 @@
 <resources>
     <string name="app_name">motty</string>
-    <string name="placeholder_tagline">mobile tty for AI coding agents</string>
-    <string name="placeholder_status">No connections yet. SSH, Mosh and tmux are coming next.</string>
 </resources>
