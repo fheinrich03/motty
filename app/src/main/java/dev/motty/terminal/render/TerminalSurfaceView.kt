@@ -36,8 +36,8 @@ class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZ
         session?.resize(cols, rows, cellWidth, cellHeight)
     }
 
-    internal val cellWidth get() = renderer.cellWidth
-    internal val cellHeight get() = renderer.cellHeight
+    val cellWidth get() = renderer.cellWidth
+    val cellHeight get() = renderer.cellHeight
 
     private val selection = TerminalSelection(this)
 
