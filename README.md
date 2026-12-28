@@ -66,4 +66,8 @@ The app targets Android 8.0 (API 26) and up, and builds against API 37.
 
 ## License
 
-Not decided yet. Note that mosh is GPL-3.0, which applies to builds that link it.
+motty is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
+
+motty is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+SPDX-License-Identifier: `GPL-3.0-or-later`
