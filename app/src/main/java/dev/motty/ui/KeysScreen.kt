@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,15 +33,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.motty.data.SshKey
+import dev.motty.ssh.SshKeys
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KeysScreen(
     keys: List<SshKey>,
     onGenerate: (name: String) -> Unit,
-    onImport: (name: String, privateKey: String) -> Unit,
+    onImport: (name: String, privateKey: String, passphrase: String?) -> Unit,
     onDelete: (SshKey) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -85,9 +89,9 @@ fun KeysScreen(
         }
     }
     if (importing) {
-        ImportDialog(onDismiss = { importing = false }) { name, privateKey ->
+        ImportDialog(onDismiss = { importing = false }) { name, privateKey, passphrase ->
             importing = false
-            onImport(name, privateKey)
+            onImport(name, privateKey, passphrase)
         }
     }
     deleting?.let { key ->
@@ -142,9 +146,11 @@ private fun NameDialog(title: String, onDismiss: () -> Unit, onConfirm: (String)
 }
 
 @Composable
-private fun ImportDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
+private fun ImportDialog(onDismiss: () -> Unit, onConfirm: (String, String, String?) -> Unit) {
     var name by remember { mutableStateOf("") }
     var privateKey by remember { mutableStateOf("") }
+    var passphrase by remember { mutableStateOf("") }
+    val encrypted = remember(privateKey) { SshKeys.isEncrypted(privateKey) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Import private key") },
@@ -153,14 +159,25 @@ private fun ImportDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> U
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
                 OutlinedTextField(
                     privateKey, { privateKey = it },
-                    label = { Text("OpenSSH private key (no passphrase)") },
+                    label = { Text("Private key (OpenSSH or PEM)") },
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.heightIn(min = 120.dp, max = 240.dp),
                 )
+                if (encrypted) {
+                    OutlinedTextField(
+                        passphrase, { passphrase = it },
+                        label = { Text("Passphrase") },
+                        supportingText = { Text("The key is stored without it, encrypted by the Android Keystore.") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    )
+                }
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank() && privateKey.isNotBlank(), onClick = { onConfirm(name.trim(), privateKey) }) {
+            val ready = name.isNotBlank() && privateKey.isNotBlank() && (!encrypted || passphrase.isNotEmpty())
+            TextButton(enabled = ready, onClick = { onConfirm(name.trim(), privateKey, passphrase.takeIf { encrypted }) }) {
                 Text("Import")
             }
         },

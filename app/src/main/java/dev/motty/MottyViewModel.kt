@@ -87,8 +87,8 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
         keyRepository.add(name, pair.publicKey, pair.privateKey)
     }
 
-    fun importKey(name: String, privateKey: String) = keyTask("Key imported") {
-        val pair = SshKeys.import(privateKey, comment(name))
+    fun importKey(name: String, privateKey: String, passphrase: String?) = keyTask("Key imported") {
+        val pair = SshKeys.import(privateKey, comment(name), passphrase)
         keyRepository.add(name, pair.publicKey, pair.privateKey)
     }
 
