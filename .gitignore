@@ -4,6 +4,10 @@
 build/
 !gradle/wrapper/gradle-wrapper.jar
 
+# Native build output (native/build-libghostty-vt.sh)
+native/build/
+native/out/
+
 # Android Studio / IntelliJ
 .idea/
 *.iml
