@@ -16,7 +16,7 @@ jobs:
   build:
     name: Lint and assemble
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -26,6 +26,27 @@ jobs:
           java-version: 21
 
       - uses: gradle/actions/setup-gradle@v6
+
+      # libghostty-vt only changes with the build script, so its output is cached.
+      - name: Cache libghostty-vt
+        id: libghostty-vt-cache
+        uses: actions/cache@v6
+        with:
+          path: native/out/libghostty-vt
+          key: libghostty-vt-${{ hashFiles('native/build-libghostty-vt.sh') }}
+
+      - name: Set up Zig
+        if: steps.libghostty-vt-cache.outputs.cache-hit != 'true'
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+          use-cache: false
+
+      - name: Build libghostty-vt
+        if: steps.libghostty-vt-cache.outputs.cache-hit != 'true'
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
+          native/build-libghostty-vt.sh
 
       - name: Lint and assemble debug APK
         run: ./gradlew lint assembleDebug
