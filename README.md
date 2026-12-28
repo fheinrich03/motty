@@ -18,10 +18,11 @@ Working now:
 - Host list, soft keyboard input and an extra-keys row (Esc, Ctrl, Alt, Tab, arrows, Home/End, PgUp/PgDn)
 - Mosh per host ("Use Mosh"): SSH starts `mosh-server`, then `mosh-client` takes over over UDP, so the session survives network switches and sleep. The host needs `mosh-server` and open UDP ports 60000-61000
 
+- Agent push: when Claude Code, Codex or OpenCode in tmux finishes or needs approval, the host helper [`motty-host`](host/README.md) sends a content-free wake signal through ntfy/UnifiedPush (no motty server, no FCM); motty fetches the details over SSH and the notification opens that tmux session. Set up per host on the Push screen; needs the ntfy app and, for details, a key login
+
 Planned:
 
 - tmux session picker and automatic reattach
-- Push notifications when an agent is done or waiting, via a small host-side helper and ntfy/UnifiedPush (no motty server)
 - Voice input for prompts
 
 ## Architecture
@@ -33,9 +34,9 @@ Planned:
 | Renderer | OpenGL ES 3.0: cell backgrounds and instanced glyph quads from a glyph atlas |
 | SSH | [sshj](https://github.com/hierynomus/sshj) with Bouncy Castle |
 | Mosh | `mosh-client` (mosh 1.4.0) from [connectbot/mosh4android](https://github.com/connectbot/mosh4android), run as its own process in a PTY |
-| Notifications (planned) | Host-side agent hook → ntfy wake-up signal → UnifiedPush; content and approvals over SSH |
+| Notifications | Agent hook → [`motty-host`](host/README.md) → ntfy wake-up signal → [UnifiedPush](https://unifiedpush.org) → motty; content over SSH |
 
-The host side will be a small helper on your dev machine (macOS or Linux): it installs agent hooks and lists tmux sessions. It needs no inbound ports beyond SSH/Mosh.
+The host side is `motty-host`, a small Go helper for macOS and Linux (`host/`): it installs agent hooks, keeps the latest agent events and lists tmux sessions with agent status. It needs no inbound ports beyond SSH/Mosh. See [host/README.md](host/README.md) for setup and its JSON formats.
 
 ## Development
 
@@ -78,6 +79,8 @@ Project layout:
 | `app/src/main/java/dev/motty/terminal/` | Terminal session, transport interface, OpenGL renderer (`render/`) |
 | `app/src/main/java/dev/motty/ssh/` | SSH connection, transport, keys, host key check |
 | `app/src/main/java/dev/motty/mosh/` | mosh-server bootstrap over SSH, mosh-client in a PTY as a transport |
+| `app/src/main/java/dev/motty/push/` | Push screen, UnifiedPush receiver, background fetch of agent events over SSH, notifications |
+| `host/` | `motty-host`, the host-side helper (Go): agent hooks, events, wake signal |
 | `app/src/main/java/dev/motty/data/` | Hosts, keys and known hosts, stored in the app's private files |
 | `app/src/androidTest/` | Instrumented tests: libghostty-vt bridge, rendered frames, key storage, SSH login, Mosh session |
 | `native/build-libghostty-vt.sh` | Builds the static libghostty-vt for Android |
