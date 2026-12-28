@@ -6,6 +6,7 @@ import android.opengl.GLSurfaceView
 import android.text.InputType
 import android.util.TypedValue
 import android.view.GestureDetector
+import android.view.HapticFeedbackConstants
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -20,11 +21,12 @@ import kotlin.math.abs
 
 /**
  * The terminal on screen: a GPU-rendered [GLSurfaceView] that also takes soft and hardware
- * keyboard input and scroll gestures for the attached [TerminalSession].
+ * keyboard input, scroll gestures and text selection for the attached [TerminalSession].
  */
 @SuppressLint("ViewConstructor")
 class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZE_SP) : GLSurfaceView(context) {
-    private var session: TerminalSession? = null
+    internal var session: TerminalSession? = null
+        private set
     private var grid: IntArray? = null
 
     private val renderer = TerminalRenderer(
@@ -34,13 +36,27 @@ class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZ
         session?.resize(cols, rows, cellWidth, cellHeight)
     }
 
+    internal val cellWidth get() = renderer.cellWidth
+    internal val cellHeight get() = renderer.cellHeight
+
+    private val selection = TerminalSelection(this)
+
+    /** True from a long press that selected a word until the finger lifts: moving extends the selection. */
+    private var dragSelecting = false
+
     private var scrollRemainder = 0f
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent) = true
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
-            showKeyboard()
+            if (selection.isActive) selection.finish() else showKeyboard()
             return true
+        }
+
+        override fun onLongPress(e: MotionEvent) {
+            if (session == null) return
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            dragSelecting = selection.startAt(e.x, e.y)
         }
 
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
@@ -49,7 +65,7 @@ class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZ
             val rows = scrollRemainder.toInt()
             if (rows != 0) {
                 scrollRemainder -= rows
-                session?.scroll(rows)
+                session?.swipe(rows, e2.x, e2.y)
             }
             return true
         }
@@ -67,13 +83,19 @@ class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZ
     fun attach(session: TerminalSession) {
         this.session = session
         renderer.terminal = session.terminal
-        session.onScreenChanged = { requestRender() }
+        session.onScreenChanged = {
+            requestRender()
+            if (selection.isActive) post { selection.refresh() }
+        }
+        session.onHostClipboard = { content -> post { selection.hostClipboard(content) } }
         grid?.let { (cols, rows, cellWidth, cellHeight) -> session.resize(cols, rows, cellWidth, cellHeight) }
         requestRender()
     }
 
     fun detach() {
+        selection.finish()
         session?.onScreenChanged = null
+        session?.onHostClipboard = null
         session = null
         renderer.terminal = null
     }
@@ -87,7 +109,16 @@ class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZ
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean = gestures.onTouchEvent(event) || super.onTouchEvent(event)
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val handled = gestures.onTouchEvent(event)
+        if (!dragSelecting) return handled || super.onTouchEvent(event)
+        // The gesture detector ignores the rest of a long press, so follow the finger here.
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> selection.dragTo(event.x, event.y)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dragSelecting = false
+        }
+        return true
+    }
 
     override fun onCheckIsTextEditor() = true
 
