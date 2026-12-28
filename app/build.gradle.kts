@@ -42,6 +42,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    packaging {
+        resources {
+            // Duplicated by the Bouncy Castle jars (multi-release OSGi manifests, license)
+            excludes += setOf("META-INF/versions/*/OSGI-INF/MANIFEST.MF")
+            pickFirsts += setOf("META-INF/LICENSE.md")
+        }
+    }
+
     buildFeatures {
         compose = true
     }
@@ -56,5 +64,9 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.sshj)
+    // sshj only declares these at runtime, but motty uses Bouncy Castle directly
+    implementation(libs.bouncycastle.prov)
+    implementation(libs.slf4j.api)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
