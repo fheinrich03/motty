@@ -64,3 +64,50 @@ jobs:
         with:
           name: motty-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+
+  device-tests:
+    name: Instrumented tests (x86_64 emulator)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # Saved by the build job.
+      - name: Restore libghostty-vt
+        uses: actions/cache/restore@v6
+        with:
+          path: native/out/libghostty-vt
+          key: libghostty-vt-${{ hashFiles('native/build-libghostty-vt.sh') }}
+          fail-on-cache-miss: true
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run instrumented tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: ./gradlew connectedDebugAndroidTest
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: device-test-reports
+          path: app/build/reports/androidTests/
+          if-no-files-found: ignore
