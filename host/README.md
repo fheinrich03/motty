@@ -59,7 +59,7 @@ The OpenCode plugin follows the V2 plugin docs (`ctx.event.subscribe`) and event
 
 ## When it pushes
 
-Only when the agent runs inside tmux, because the notification has to open a session. The pane comes from `$TMUX_PANE` (Claude Code and Codex pass their environment to hooks), else from the tmux pane whose shell is an ancestor of the hook, else (OpenCode, whose server may run apart from the TUI) from a pane in the session's directory running `opencode`.
+Only when the agent runs inside tmux, because the notification has to open a session. The pane comes from `$TMUX_PANE` if the hook inherited it (Claude Code documents that hooks inherit its environment), else from the tmux pane whose shell is an ancestor of the hook process, else (OpenCode, whose server may run apart from the TUI) from a pane in the session's directory running `opencode`.
 
 | Agent event | Category | Agent status | Push |
 | --- | --- | --- | --- |
@@ -168,7 +168,7 @@ The tmux sessions a fresh `tmux attach` would see, each with the agents last see
 
 ### The wake signal
 
-`POST <endpoint>` with body `1` (`Content-Type: text/plain`, `TTL: 86400`, `Urgency: high`). The body is a constant on purpose: UnifiedPush drops empty messages, and anything else would tell ntfy more than "something happened". The app does not read it; the instance the endpoint belongs to tells it which host to ask.
+`POST <endpoint>` with body `1` (`Content-Type: text/plain`). The body is a constant on purpose: UnifiedPush drops empty messages, and anything else would tell ntfy more than "something happened". The app does not read it; the instance the endpoint belongs to tells it which host to ask.
 
 ### Files
 

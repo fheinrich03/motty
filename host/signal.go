@@ -139,9 +139,6 @@ func sendSignal(client *http.Client, endpoints []Endpoint) []error {
 				return
 			}
 			req.Header.Set("Content-Type", "text/plain")
-			// Web Push style hints, honoured by ntfy: deliver promptly, drop if not delivered in a day.
-			req.Header.Set("TTL", "86400")
-			req.Header.Set("Urgency", "high")
 			resp, err := client.Do(req)
 			if err != nil {
 				record(fmt.Errorf("%s: %w", redact(ep.URL), err))
