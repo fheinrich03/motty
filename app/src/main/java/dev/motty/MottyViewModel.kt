@@ -14,6 +14,7 @@ import dev.motty.data.HostRepository
 import dev.motty.data.KnownHostRepository
 import dev.motty.data.SshKey
 import dev.motty.data.SshKeyRepository
+import dev.motty.mosh.MoshTransport
 import dev.motty.ssh.HostKeyPrompt
 import dev.motty.ssh.SshAuth
 import dev.motty.ssh.SshConnector
@@ -149,7 +150,12 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 val client = SshConnector.connect(host.hostname, host.port, host.username, auth, verifier)
-                val transport = SshTransport.start(client, session.cols, session.rows)
+                val transport = if (host.useMosh) {
+                    session.printLocal("Starting mosh-server ...\n")
+                    MoshTransport.start(getApplication(), client, session.cols, session.rows)
+                } else {
+                    SshTransport.start(client, session.cols, session.rows)
+                }
                 if (this@MottyViewModel.session !== session) {
                     transport.close()
                     return@launch

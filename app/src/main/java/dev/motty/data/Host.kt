@@ -14,6 +14,8 @@ data class Host(
     val username: String,
     val auth: AuthMethod = AuthMethod.PASSWORD,
     val keyId: String? = null,
+    /** Start the session over Mosh; SSH only launches mosh-server. */
+    val useMosh: Boolean = false,
 ) {
     val label: String get() = name.ifBlank { hostname }
 
@@ -25,6 +27,7 @@ data class Host(
         .put("username", username)
         .put("auth", auth.name)
         .put("keyId", keyId ?: JSONObject.NULL)
+        .put("useMosh", useMosh)
 
     companion object {
         fun fromJson(json: JSONObject) = Host(
@@ -35,6 +38,7 @@ data class Host(
             username = json.getString("username"),
             auth = runCatching { AuthMethod.valueOf(json.optString("auth")) }.getOrDefault(AuthMethod.PASSWORD),
             keyId = if (json.isNull("keyId")) null else json.optString("keyId"),
+            useMosh = json.optBoolean("useMosh", false),
         )
     }
 }

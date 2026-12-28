@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -18,6 +19,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -28,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.motty.data.AuthMethod
@@ -52,6 +55,7 @@ fun HostEditScreen(
     var username by rememberSaveable { mutableStateOf(host?.username.orEmpty()) }
     var auth by rememberSaveable { mutableStateOf(host?.auth ?: AuthMethod.PASSWORD) }
     var keyId by rememberSaveable { mutableStateOf(host?.keyId ?: keys.firstOrNull()?.id) }
+    var useMosh by rememberSaveable { mutableStateOf(host?.useMosh ?: false) }
 
     val portNumber = port.toIntOrNull()
     val valid = hostname.isNotBlank() && username.isNotBlank() && portNumber != null && portNumber in 1..65535 &&
@@ -75,6 +79,7 @@ fun HostEditScreen(
                                     username = username.trim(),
                                     auth = auth,
                                     keyId = if (auth == AuthMethod.KEY) keyId else null,
+                                    useMosh = useMosh,
                                 ),
                             )
                         },
@@ -113,6 +118,8 @@ fun HostEditScreen(
                 OutlinedButton(onClick = onManageKeys) { Text("Manage keys") }
             }
 
+            MoshSwitch(useMosh) { useMosh = it }
+
             if (host != null) {
                 OutlinedButton(onClick = { onForgetHostKey(host) }) { Text("Forget saved host key") }
                 Button(onClick = { onDelete(host) }) { Text("Delete host") }
@@ -129,5 +136,23 @@ private fun Choice(label: String, selected: Boolean, modifier: Modifier = Modifi
     ) {
         RadioButton(selected = selected, onClick = null)
         Text(label, Modifier.padding(start = 8.dp))
+    }
+}
+
+@Composable
+private fun MoshSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Use Mosh", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Survives network changes and sleep. Needs mosh-server on the host and open UDP ports 60000-61000.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
     }
 }
