@@ -1,0 +1,184 @@
+package dev.motty.terminal.render
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.opengl.GLSurfaceView
+import android.text.InputType
+import android.util.TypedValue
+import android.view.GestureDetector
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
+import dev.motty.terminal.TerminalKey
+import dev.motty.terminal.TerminalMods
+import dev.motty.terminal.TerminalSession
+import kotlin.math.abs
+
+/**
+ * The terminal on screen: a GPU-rendered [GLSurfaceView] that also takes soft and hardware
+ * keyboard input and scroll gestures for the attached [TerminalSession].
+ */
+@SuppressLint("ViewConstructor")
+class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZE_SP) : GLSurfaceView(context) {
+    private var session: TerminalSession? = null
+    private var grid: IntArray? = null
+
+    private val renderer = TerminalRenderer(
+        textSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, textSizeSp, resources.displayMetrics),
+    ) { cols, rows, cellWidth, cellHeight ->
+        grid = intArrayOf(cols, rows, cellWidth, cellHeight)
+        session?.resize(cols, rows, cellWidth, cellHeight)
+    }
+
+    private var scrollRemainder = 0f
+    private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(e: MotionEvent) = true
+
+        override fun onSingleTapUp(e: MotionEvent): Boolean {
+            showKeyboard()
+            return true
+        }
+
+        override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+            if (abs(distanceY) < abs(distanceX)) return false
+            scrollRemainder += distanceY / renderer.cellHeight
+            val rows = scrollRemainder.toInt()
+            if (rows != 0) {
+                scrollRemainder -= rows
+                session?.scroll(rows)
+            }
+            return true
+        }
+    })
+
+    init {
+        setEGLContextClientVersion(3)
+        preserveEGLContextOnPause = true
+        setRenderer(renderer)
+        renderMode = RENDERMODE_WHEN_DIRTY
+        isFocusable = true
+        isFocusableInTouchMode = true
+    }
+
+    fun attach(session: TerminalSession) {
+        this.session = session
+        renderer.terminal = session.terminal
+        session.onScreenChanged = { requestRender() }
+        grid?.let { (cols, rows, cellWidth, cellHeight) -> session.resize(cols, rows, cellWidth, cellHeight) }
+        requestRender()
+    }
+
+    fun detach() {
+        session?.onScreenChanged = null
+        session = null
+        renderer.terminal = null
+    }
+
+    fun showKeyboard() {
+        requestFocus()
+        context.getSystemService(InputMethodManager::class.java)?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean = gestures.onTouchEvent(event) || super.onTouchEvent(event)
+
+    override fun onCheckIsTextEditor() = true
+
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
+        // Like other Android terminals: no suggestions or autocorrect, and no fullscreen editor.
+        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or
+            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or
+            EditorInfo.IME_FLAG_NO_EXTRACT_UI or
+            EditorInfo.IME_ACTION_NONE
+        return TerminalInputConnection()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val session = session ?: return super.onKeyDown(keyCode, event)
+        var mods = 0
+        if (event.isCtrlPressed) mods = mods or TerminalMods.CTRL
+        if (event.isAltPressed) mods = mods or TerminalMods.ALT
+        if (event.isShiftPressed) mods = mods or TerminalMods.SHIFT
+
+        val key = specialKey(keyCode)
+        if (key != null) {
+            session.sendKey(key, mods)
+            return true
+        }
+        val unicode = event.getUnicodeChar(event.metaState and (KeyEvent.META_CTRL_MASK or KeyEvent.META_ALT_MASK).inv())
+        if (unicode != 0 && unicode and KeyCharacterMap.COMBINING_ACCENT == 0) {
+            session.typeText(String(Character.toChars(unicode)), mods and TerminalMods.SHIFT.inv())
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyMultiple(keyCode: Int, repeatCount: Int, event: KeyEvent): Boolean {
+        val characters = event.characters
+        if (keyCode == KeyEvent.KEYCODE_UNKNOWN && characters != null) {
+            session?.typeText(characters)
+            return true
+        }
+        return super.onKeyMultiple(keyCode, repeatCount, event)
+    }
+
+    /** Receives soft keyboard input and passes it to the session as soon as it is committed. */
+    private inner class TerminalInputConnection : BaseInputConnection(this@TerminalSurfaceView, true) {
+        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+            super.commitText(text, newCursorPosition)
+            flush()
+            return true
+        }
+
+        override fun finishComposingText(): Boolean {
+            super.finishComposingText()
+            flush()
+            return true
+        }
+
+        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+            // Keyboards send this for backspace; the text to delete lives on the host.
+            val editable = editable
+            if (editable != null && editable.isNotEmpty()) return super.deleteSurroundingText(beforeLength, afterLength)
+            repeat(beforeLength.coerceAtLeast(if (afterLength == 0) 1 else 0)) { session?.sendKey(TerminalKey.BACKSPACE) }
+            repeat(afterLength) { session?.sendKey(TerminalKey.DELETE) }
+            return true
+        }
+
+        private fun flush() {
+            val editable = editable ?: return
+            val text = editable.toString()
+            editable.clear()
+            if (text.isNotEmpty()) session?.typeText(text)
+        }
+    }
+
+    companion object {
+        const val DEFAULT_TEXT_SIZE_SP = 13f
+
+        private fun specialKey(keyCode: Int): Int? = when (keyCode) {
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> TerminalKey.ENTER
+            KeyEvent.KEYCODE_DEL -> TerminalKey.BACKSPACE
+            KeyEvent.KEYCODE_FORWARD_DEL -> TerminalKey.DELETE
+            KeyEvent.KEYCODE_TAB -> TerminalKey.TAB
+            KeyEvent.KEYCODE_ESCAPE -> TerminalKey.ESCAPE
+            KeyEvent.KEYCODE_DPAD_UP -> TerminalKey.UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> TerminalKey.DOWN
+            KeyEvent.KEYCODE_DPAD_LEFT -> TerminalKey.LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> TerminalKey.RIGHT
+            KeyEvent.KEYCODE_MOVE_HOME -> TerminalKey.HOME
+            KeyEvent.KEYCODE_MOVE_END -> TerminalKey.END
+            KeyEvent.KEYCODE_PAGE_UP -> TerminalKey.PAGE_UP
+            KeyEvent.KEYCODE_PAGE_DOWN -> TerminalKey.PAGE_DOWN
+            KeyEvent.KEYCODE_INSERT -> TerminalKey.INSERT
+            in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12 -> TerminalKey.function(keyCode - KeyEvent.KEYCODE_F1 + 1)
+            else -> null
+        }
+    }
+}
