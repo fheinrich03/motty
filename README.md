@@ -6,7 +6,7 @@ Connect to your dev machine over SSH or Mosh, attach to your tmux sessions, and 
 
 motty is free and open source - no paid tiers.
 
-> Status: early development. The first slice is implemented: a GPU-rendered terminal (libghostty-vt) over SSH with password or Ed25519 key login. CI tests it on an Android emulator; it has not been tried on a phone yet. Debug APKs come from CI (workflow artifact `motty-debug-apk`).
+> Status: early development. The first slice is implemented: a GPU-rendered terminal (libghostty-vt) over SSH or Mosh, with password or Ed25519 key login. CI tests it on an Android emulator; it has not been tried on a phone yet. Debug APKs come from CI (workflow artifact `motty-debug-apk`).
 
 ## Features
 
@@ -16,11 +16,11 @@ Working now:
 - SSH with password or key login, trust-on-first-use host key check
 - Ed25519 keys generated on the device or imported, encrypted with a key from the Android Keystore; public key to copy or share
 - Host list, soft keyboard input and an extra-keys row (Esc, Ctrl, Alt, Tab, arrows, Home/End, PgUp/PgDn)
+- Mosh per host ("Use Mosh"): SSH starts `mosh-server`, then `mosh-client` takes over over UDP, so the session survives network switches and sleep. The host needs `mosh-server` and open UDP ports 60000-61000
 
 Planned:
 
 - tmux session picker and automatic reattach
-- Mosh support, so sessions survive network switches, sleep and bad connections
 - Push notifications when an agent is done or waiting, via a small host-side helper and ntfy/UnifiedPush (no motty server)
 - Voice input for prompts
 
@@ -32,7 +32,7 @@ Planned:
 | Terminal emulator | [libghostty-vt](https://github.com/ghostty-org/ghostty) 1.1.0 (C API), built with Zig for Android and linked statically into a small JNI library |
 | Renderer | OpenGL ES 3.0: cell backgrounds and instanced glyph quads from a glyph atlas |
 | SSH | [sshj](https://github.com/hierynomus/sshj) with Bouncy Castle |
-| Mosh (planned) | `mosh-client` from [connectbot/mosh4android](https://github.com/connectbot/mosh4android), run as its own process in a PTY |
+| Mosh | `mosh-client` (mosh 1.4.0) from [connectbot/mosh4android](https://github.com/connectbot/mosh4android), run as its own process in a PTY |
 | Notifications (planned) | Host-side agent hook → ntfy wake-up signal → UnifiedPush; content and approvals over SSH |
 
 The host side will be a small helper on your dev machine (macOS or Linux): it installs agent hooks and lists tmux sessions. It needs no inbound ports beyond SSH/Mosh.
@@ -53,29 +53,37 @@ Build and run:
    ANDROID_NDK_HOME=/path/to/Android/sdk/ndk/29.0.14206865 native/build-libghostty-vt.sh
    ```
 
-2. Open the repository root in Android Studio and let Gradle sync, or create `local.properties` with `sdk.dir=/path/to/Android/sdk` when you build from the command line.
-3. Build the debug APK and run lint:
+2. Fetch mosh-client (pinned release, SHA-256 checked) into `native/out/mosh/`:
+
+   ```sh
+   native/mosh/fetch-mosh-client.sh
+   ```
+
+3. Open the repository root in Android Studio and let Gradle sync, or create `local.properties` with `sdk.dir=/path/to/Android/sdk` when you build from the command line.
+4. Build the debug APK and run lint:
 
    ```sh
    ./gradlew assembleDebug   # APK in app/build/outputs/apk/debug/
    ./gradlew lint            # report in app/build/reports/
    ```
 
-4. Install on a connected device or emulator with `./gradlew installDebug`, or use Run in Android Studio.
+5. Install on a connected device or emulator with `./gradlew installDebug`, or use Run in Android Studio.
 
 Project layout:
 
 | Path | Content |
 | --- | --- |
 | `app/` | The Android app (Kotlin, Jetpack Compose, Material 3), package `dev.motty` |
-| `app/src/main/cpp/` | JNI bridge to libghostty-vt (`motty_jni.c`) and its CMake build |
+| `app/src/main/cpp/` | JNI bridge to libghostty-vt (`motty_jni.c`), PTY for child processes (`pty.c`) and their CMake build |
 | `app/src/main/java/dev/motty/terminal/` | Terminal session, transport interface, OpenGL renderer (`render/`) |
 | `app/src/main/java/dev/motty/ssh/` | SSH connection, transport, keys, host key check |
+| `app/src/main/java/dev/motty/mosh/` | mosh-server bootstrap over SSH, mosh-client in a PTY as a transport |
 | `app/src/main/java/dev/motty/data/` | Hosts, keys and known hosts, stored in the app's private files |
-| `app/src/androidTest/` | Instrumented tests: libghostty-vt bridge, rendered frames, key storage, SSH login |
+| `app/src/androidTest/` | Instrumented tests: libghostty-vt bridge, rendered frames, key storage, SSH login, Mosh session |
 | `native/build-libghostty-vt.sh` | Builds the static libghostty-vt for Android |
+| `native/mosh/fetch-mosh-client.sh` | Fetches the prebuilt mosh-client and its terminfo |
 | `gradle/libs.versions.toml` | Version catalog for all plugins and libraries |
-| `.github/workflows/ci.yml` | CI: builds libghostty-vt (cached), runs `./gradlew lint assembleDebug`, uploads the debug APK, then runs the instrumented tests on an x86_64 emulator against a local sshd |
+| `.github/workflows/ci.yml` | CI: builds libghostty-vt (cached), runs `./gradlew lint assembleDebug`, uploads the debug APK, then runs the instrumented tests on an x86_64 emulator against a local sshd with mosh-server |
 
 The app targets Android 8.0 (API 26) and up, and builds against API 37.
 
@@ -83,7 +91,7 @@ The app targets Android 8.0 (API 26) and up, and builds against API 37.
 
 - [Ghostty](https://github.com/ghostty-org/ghostty) - libghostty-vt terminal emulation (MIT). The library bundles third-party code listed in its `deps/libghostty-vt-third-party.json`, such as [simdutf](https://github.com/simdutf/simdutf) (Apache-2.0 or MIT) and [Highway](https://github.com/google/highway) (Apache-2.0 or BSD-3-Clause)
 - [sshj](https://github.com/hierynomus/sshj) (Apache-2.0) and [Bouncy Castle](https://www.bouncycastle.org/) (MIT)
-- [mosh](https://mosh.org/) - the mobile shell, and [ConnectBot](https://github.com/connectbot/connectbot) for showing how to run it on Android
+- [mosh](https://mosh.org/) (GPL-3.0-or-later) - the mobile shell, built for Android by [connectbot/mosh4android](https://github.com/connectbot/mosh4android), and [ConnectBot](https://github.com/connectbot/connectbot) for showing how to run it on Android
 
 ## License
 
