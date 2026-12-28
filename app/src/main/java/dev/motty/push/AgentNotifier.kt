@@ -43,14 +43,18 @@ object AgentNotifier {
 
     fun sessionTag(host: Host, tmuxSession: String) = "${host.id}/$tmuxSession"
 
-    /** Shown at once on a wake; [detail] says why there is nothing more specific (yet). */
-    fun showPlaceholder(context: Context, host: Host, detail: String) {
+    /**
+     * Shown on a wake until the events are fetched; [detail] says why there is nothing more
+     * specific. Only a [final] placeholder alerts, so a fetched event does not ring twice.
+     */
+    fun showPlaceholder(context: Context, host: Host, detail: String, final: Boolean) {
         notify(
             context,
             placeholderTag(host),
             builder(context, deepLink(host.id, null), placeholderTag(host))
                 .setContentTitle("Agent update on ${host.label}")
-                .setContentText(detail),
+                .setContentText(detail)
+                .setSilent(!final),
         )
     }
 

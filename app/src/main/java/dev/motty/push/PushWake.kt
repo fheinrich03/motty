@@ -36,9 +36,9 @@ class PushWake(
 
     fun handle(hostId: String): Result {
         val host = hosts.all().firstOrNull { it.id == hostId } ?: return Result.UnknownHost
-        AgentNotifier.showPlaceholder(context, host, "Checking ${host.label} ...")
+        AgentNotifier.showPlaceholder(context, host, "Checking ${host.label} ...", final = false)
         val reason = fetchProblem(host) ?: return fetch(host)
-        AgentNotifier.showPlaceholder(context, host, reason)
+        AgentNotifier.showPlaceholder(context, host, reason, final = true)
         return Result.Placeholder(reason)
     }
 
@@ -72,7 +72,7 @@ class PushWake(
             Result.Shown(events)
         } catch (e: Exception) {
             val reason = "Tap to open. Could not fetch details: ${e.message ?: e.javaClass.simpleName}"
-            AgentNotifier.showPlaceholder(context, host, reason)
+            AgentNotifier.showPlaceholder(context, host, reason, final = true)
             Result.Placeholder(reason)
         }
     }
