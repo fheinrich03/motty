@@ -5,7 +5,9 @@ plugins {
 
 android {
     namespace = "dev.motty"
+    // Compose 1.13 needs compile SDK 37.1 or later
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "dev.motty"
