@@ -178,7 +178,9 @@ jobs:
       - name: Install motty-host for the push test
         run: |
           (cd host && CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/motty-host" .)
-          sudo install -D -o motty-test -g motty-test -m 755 "$RUNNER_TEMP/motty-host" /home/motty-test/.local/bin/motty-host
+          # Owned by motty-test: the helper keeps its state in ~/.local/state.
+          sudo install -d -o motty-test -g motty-test /home/motty-test/.local /home/motty-test/.local/bin
+          sudo install -o motty-test -g motty-test -m 755 "$RUNNER_TEMP/motty-host" /home/motty-test/.local/bin/motty-host
 
       - name: Run instrumented tests
         uses: reactivecircus/android-emulator-runner@v2

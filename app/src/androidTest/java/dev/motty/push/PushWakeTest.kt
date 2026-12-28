@@ -92,8 +92,13 @@ class PushWakeTest {
 
         val wake = PushWake(context, hosts, keys, knownHosts, push)
         val result = wake.handle(host.id)
-        assertTrue("result: $result", result is PushWake.Result.Shown)
-        val events = (result as PushWake.Result.Shown).events
+        if (result !is PushWake.Result.Shown) {
+            val log = SshConnector.connect(sshHost, port, user, keyAuth, trusted).use { client ->
+                output(client, "cat ~/.local/state/motty-host/hook.log; tmux ls")
+            }
+            throw AssertionError("result: $result; host side:\n$log")
+        }
+        val events = result.events
         assertEquals(1, events.size)
         val event = events.single()
         assertEquals("claude", event.agent)
@@ -162,6 +167,13 @@ class PushWakeTest {
             cmd.join(20, TimeUnit.SECONDS)
             assertEquals("`$command` failed: $error", 0, cmd.exitStatus)
         }
+    }
+
+    private fun output(client: SSHClient, command: String): String = client.startSession().use { session ->
+        val cmd = session.exec("{ $command; } 2>&1")
+        val text = cmd.inputStream.readBytes().decodeToString()
+        cmd.join(20, TimeUnit.SECONDS)
+        text
     }
 
     private companion object {
