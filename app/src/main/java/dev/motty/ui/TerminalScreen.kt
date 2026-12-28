@@ -15,6 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,6 +41,7 @@ fun TerminalScreen(
     val settings = store.settings
     var panelOpen by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var terminalView by remember { mutableStateOf<TerminalSurfaceView?>(null) }
     BackHandler(onBack = onDisconnect)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
@@ -67,13 +69,16 @@ fun TerminalScreen(
                         attach(session)
                         keyInterceptor = { event -> VolumeKeys.handle(event, store.settings, session) }
                         post { showKeyboard() }
-                    }
+                    }.also { terminalView = it }
                 },
                 update = { view ->
                     view.attach(session)
                     view.keyInterceptor = { event -> VolumeKeys.handle(event, store.settings, session) }
                 },
-                onRelease = { view -> view.detach() },
+                onRelease = { view ->
+                    view.detach()
+                    terminalView = null
+                },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
             TerminalToolbar(
@@ -86,7 +91,15 @@ fun TerminalScreen(
             )
         }
         if (settingsOpen) {
-            InputSettingsScreen(settings = settings, onChange = store::update, onClose = { settingsOpen = false })
+            InputSettingsScreen(
+                settings = settings,
+                onChange = store::update,
+                onClose = {
+                    settingsOpen = false
+                    // A text field in the settings took focus; the volume keys need it back on the terminal.
+                    terminalView?.requestFocus()
+                },
+            )
         }
     }
 }

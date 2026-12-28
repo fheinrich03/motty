@@ -6,8 +6,9 @@ data class Shortcut(val label: String, val keys: String)
 data class ShortcutGroup(val id: String, val title: String, val shortcuts: List<Shortcut>)
 
 /**
- * The built-in groups of the shortcut panel. Agent keys follow each tool's documented defaults
- * (Claude Code interactive mode, Codex CLI developer commands, OpenCode keybinds, December 2026).
+ * The built-in groups of the shortcut panel. Agent keys follow each tool's defaults as of December
+ * 2026: Claude Code interactive mode docs, the Codex CLI docs and TUI source (Esc interrupts a turn),
+ * OpenCode keybinds docs. Approval keys are not documented alike, so the groups offer Enter and Esc.
  */
 object Shortcuts {
     const val CUSTOM_GROUP = "custom"
