@@ -50,8 +50,9 @@ void main() {
 """
 
     // The atlas holds premultiplied pixels: white coverage for mono glyphs, colors for emoji.
+    // highp: mediump texture coordinates are too coarse for a 2048 px atlas on some GPUs.
     const val GLYPH_FRAGMENT = """#version 300 es
-precision mediump float;
+precision highp float;
 uniform sampler2D u_atlas;
 in vec2 v_uv;
 in vec4 v_color;
