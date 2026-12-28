@@ -11,7 +11,7 @@ motty is licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)). Builds of mot
 | translate_c 2.0.0 (in libghostty-vt) | MIT | https://deps.files.ghostty.org/translate_c-02ff0c523fb92a38939b04d0145c4a9602a74d56.tar.gz |
 | wuffs 0.4.0-alpha.10 (in libghostty-vt) | Apache-2.0 OR MIT | https://deps.files.ghostty.org/wuffs-7411f488fe2e2c205c3d3b3d28638b7356522930.tar.gz |
 | sshj 0.50.0 | Apache-2.0 | https://github.com/hierynomus/sshj |
-| Bouncy Castle 1.87 | MIT | https://www.bouncycastle.org/ |
+| Bouncy Castle 1.87 (bcprov, bcpkix, bcutil) | MIT | https://www.bouncycastle.org/ |
 | SLF4J API 2.0.17 | MIT | https://www.slf4j.org/ |
 | UnifiedPush Android connector 3.3.6 | Apache-2.0 | https://codeberg.org/UnifiedPush/android-connector |
 | Google Tink 1.24.0 with protobuf-java and Gson (used by the UnifiedPush connector) | Apache-2.0 / BSD-3-Clause | https://github.com/tink-crypto/tink-java |

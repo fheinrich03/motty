@@ -80,6 +80,8 @@ dependencies {
     implementation(libs.sshj)
     // sshj only declares these at runtime, but motty uses Bouncy Castle directly
     implementation(libs.bouncycastle.prov)
+    // Lets sshj decrypt passphrase-protected keys in the legacy PEM format
+    implementation(libs.bouncycastle.pkix)
     implementation(libs.slf4j.api)
     // Agent push: UnifiedPush receiver and the background fetch of event details
     implementation(libs.unifiedpush.connector)
