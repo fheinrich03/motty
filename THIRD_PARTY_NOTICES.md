@@ -14,8 +14,21 @@ motty is licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)). Builds of mot
 | Bouncy Castle 1.87 | MIT | https://www.bouncycastle.org/ |
 | SLF4J API 2.0.17 | MIT | https://www.slf4j.org/ |
 | AndroidX, Jetpack Compose | Apache-2.0 | https://developer.android.com/jetpack/androidx |
+| mosh-client (mosh 1.4.0), mosh4android release `android-2026.11.12` | GPL-3.0-or-later | https://github.com/connectbot/mosh4android/tree/android-2026.11.12 |
+| Protocol Buffers 36.2 with Abseil (in mosh-client) | BSD-3-Clause / Apache-2.0 | https://github.com/protocolbuffers/protobuf |
+| nettle 4.0 (in mosh-client) | LGPL-3.0-or-later OR GPL-2.0-or-later | https://git.lysator.liu.se/nettle/nettle |
+| GMP 6.2.1 (in mosh-client) | LGPL-3.0-or-later OR GPL-2.0-or-later | https://gmplib.org/ |
+| ncurses 6.4 (in mosh-client, and its `xterm-256color` terminfo entry) | MIT-style (X11) | https://invisible-island.net/ncurses/ |
+| zlib 1.4 (in mosh-client) | Zlib | https://github.com/madler/zlib |
+| LLVM libc++ (in mosh-client) | Apache-2.0 WITH LLVM-exception | https://github.com/llvm/llvm-project |
 
 The list of libghostty-vt's bundled projects comes from `deps/libghostty-vt-third-party.json` in its source tarball; their license texts are in that tarball and its dependency tarball.
+
+## mosh-client
+
+motty runs `mosh-client` from mosh 1.4.0 (https://mosh.org, GPL-3.0-or-later) as a separate program. The APK contains the prebuilt executable (as `lib/<abi>/libmosh-client.so`) and the `xterm-256color` terminfo entry from the CI releases of [connectbot/mosh4android](https://github.com/connectbot/mosh4android), release `android-2026.11.12`, commit `362e1b20080535c5b9ead23a209d4989734d1a9d`. `native/mosh/fetch-mosh-client.sh` downloads them and checks their SHA-256.
+
+The complete corresponding source code of these binaries is that repository at that commit; its `android/build-android-release-assets.sh` builds them with the Android NDK from mosh and the libraries listed above (static), at the versions pinned in that script. The mosh license text is `COPYING` in that repository and the same GPL-3.0 text as motty's [LICENSE](LICENSE).
 
 ## libghostty-vt
 

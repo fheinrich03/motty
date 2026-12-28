@@ -43,7 +43,19 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    sourceSets {
+        getByName("main") {
+            // mosh-client and its terminfo, from native/mosh/fetch-mosh-client.sh
+            jniLibs.directories.add("../native/out/mosh/jniLibs")
+            assets.directories.add("../native/out/mosh/assets")
+        }
+    }
+
     packaging {
+        jniLibs {
+            // Extract native libs on install: mosh-client is executed from nativeLibraryDir
+            useLegacyPackaging = true
+        }
         resources {
             // Duplicated by the Bouncy Castle jars (multi-release OSGi manifests, license)
             excludes += setOf("META-INF/versions/*/OSGI-INF/MANIFEST.MF")

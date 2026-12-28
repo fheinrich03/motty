@@ -48,6 +48,9 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
           native/build-libghostty-vt.sh
 
+      - name: Fetch mosh-client
+        run: native/mosh/fetch-mosh-client.sh
+
       - name: Lint and assemble debug APK
         run: ./gradlew lint assembleDebug
 
@@ -87,6 +90,9 @@ jobs:
           path: native/out/libghostty-vt
           key: libghostty-vt-${{ hashFiles('native/build-libghostty-vt.sh') }}
           fail-on-cache-miss: true
+
+      - name: Fetch mosh-client
+        run: native/mosh/fetch-mosh-client.sh
 
       - name: Enable KVM
         run: |
