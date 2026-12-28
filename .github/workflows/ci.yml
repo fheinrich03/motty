@@ -164,6 +164,9 @@ jobs:
           sudo locale-gen en_US.UTF-8
           # tmux for TmuxSessionTest
           sudo apt-get install -y tmux
+          # The runner's /etc/environment sets XDG_CONFIG_HOME=/home/runner/.config, which PAM would
+          # hand to motty-test's sessions (tmux and motty-host then fail to read or write there).
+          sudo sed -i '/^XDG_/d' /etc/environment
           sudo /usr/sbin/sshd -p 2222 -o PasswordAuthentication=yes -o PubkeyAuthentication=yes -o KbdInteractiveAuthentication=no -o UsePAM=yes
 
       - uses: actions/setup-go@v7
