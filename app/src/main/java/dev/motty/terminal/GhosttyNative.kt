@@ -29,4 +29,31 @@ internal object GhosttyNative {
     @JvmStatic external fun nativeEncodeKey(handle: Long, key: Int, mods: Int, text: String?): ByteArray?
 
     @JvmStatic external fun nativeSnapshot(handle: Long, buffer: ByteBuffer): Int
+
+    @JvmStatic external fun nativeTakeClipboard(handle: Long): ByteArray?
+
+    @JvmStatic external fun nativeTakeClipboardDropped(handle: Long): Int
+
+    @JvmStatic external fun nativeSelectWord(handle: Long, x: Int, y: Int): Boolean
+
+    @JvmStatic external fun nativeMoveSelection(handle: Long, which: Int, x: Int, y: Int): Int
+
+    @JvmStatic external fun nativeSelectionBounds(handle: Long, out: IntArray): Boolean
+
+    @JvmStatic external fun nativeClearSelection(handle: Long)
+
+    @JvmStatic external fun nativeSelectionText(handle: Long): ByteArray?
+
+    @JvmStatic external fun nativeMouseTracking(handle: Long): Boolean
+
+    @JvmStatic external fun nativeMouseWheel(
+        handle: Long,
+        steps: Int,
+        x: Float,
+        y: Float,
+        cellWidth: Int,
+        cellHeight: Int,
+    ): ByteArray?
+
+    @JvmStatic external fun nativePaste(handle: Long, text: ByteArray, allowUnsafe: Boolean): ByteArray?
 }

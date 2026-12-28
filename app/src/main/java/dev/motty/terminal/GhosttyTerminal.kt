@@ -48,6 +48,72 @@ class GhosttyTerminal(cols: Int, rows: Int) : AutoCloseable {
         if (handle != 0L) into.fill(handle)
     }
 
+    /** What the program put on the clipboard (OSC 52) since the last call, or null. */
+    fun takeClipboard(): HostClipboard? {
+        synchronized(lock) {
+            if (handle == 0L) return null
+            val dropped = GhosttyNative.nativeTakeClipboardDropped(handle)
+            val text = GhosttyNative.nativeTakeClipboard(handle)
+            return when {
+                text != null -> HostClipboard.Text(text.decodeToString())
+                dropped > 0 -> HostClipboard.TooLarge(dropped)
+                else -> null
+            }
+        }
+    }
+
+    /** Selects the word under a visible cell. False if there is no word there. */
+    fun selectWord(col: Int, row: Int): Boolean = synchronized(lock) {
+        handle != 0L && GhosttyNative.nativeSelectWord(handle, col, row)
+    }
+
+    /**
+     * Moves the selection's [SELECTION_START] or [SELECTION_END] to a visible cell. Returns which
+     * end the moved one is now (they swap when it passes the other), or -1 without a selection.
+     */
+    fun moveSelection(which: Int, col: Int, row: Int): Int = synchronized(lock) {
+        if (handle == 0L) -1 else GhosttyNative.nativeMoveSelection(handle, which, col, row)
+    }
+
+    /**
+     * The selection's first and last cell as [startCol, startRow, endCol, endRow] in the visible
+     * grid, or null without a selection. Rows are outside the grid when an end is scrolled away.
+     */
+    fun selectionBounds(): IntArray? = synchronized(lock) {
+        val bounds = IntArray(4)
+        if (handle != 0L && GhosttyNative.nativeSelectionBounds(handle, bounds)) bounds else null
+    }
+
+    fun clearSelection() = synchronized(lock) {
+        if (handle != 0L) GhosttyNative.nativeClearSelection(handle)
+    }
+
+    /** The selected text as Ghostty copies it, or null without a selection. */
+    fun selectionText(): String? = synchronized(lock) {
+        if (handle == 0L) null else GhosttyNative.nativeSelectionText(handle)?.decodeToString()
+    }
+
+    /** Whether the program tracks the mouse, such as tmux with mouse on or vim with mouse=a. */
+    fun mouseTracking(): Boolean = synchronized(lock) {
+        handle != 0L && GhosttyNative.nativeMouseTracking(handle)
+    }
+
+    /**
+     * Encodes mouse wheel clicks at a pixel position of the grid, up (towards older output) for
+     * negative [steps]. Null if the program doesn't track the mouse.
+     */
+    fun mouseWheel(steps: Int, x: Float, y: Float, cellWidth: Int, cellHeight: Int): ByteArray? = synchronized(lock) {
+        if (handle == 0L) null else GhosttyNative.nativeMouseWheel(handle, steps, x, y, cellWidth, cellHeight)
+    }
+
+    /**
+     * Encodes pasted text for the program (bracketed paste when it asked for it). Null if the text
+     * could run commands, a line break without bracketed paste, and [allowUnsafe] is false.
+     */
+    fun paste(text: String, allowUnsafe: Boolean): ByteArray? = synchronized(lock) {
+        if (handle == 0L) null else GhosttyNative.nativePaste(handle, text.toByteArray(), allowUnsafe)
+    }
+
     override fun close() = synchronized(lock) {
         if (handle != 0L) {
             GhosttyNative.nativeDestroy(handle)
@@ -57,5 +123,16 @@ class GhosttyTerminal(cols: Int, rows: Int) : AutoCloseable {
 
     companion object {
         val libraryVersion: String by lazy { GhosttyNative.nativeVersion() }
+
+        const val SELECTION_START = 0
+        const val SELECTION_END = 1
     }
+}
+
+/** Clipboard text a program set with OSC 52. */
+sealed interface HostClipboard {
+    class Text(val text: String) : HostClipboard
+
+    /** Text over the size limit, dropped; [bytes] is its size. */
+    class TooLarge(val bytes: Int) : HostClipboard
 }

@@ -31,6 +31,10 @@ class TerminalSession : AutoCloseable {
     @Volatile
     var onScreenChanged: (() -> Unit)? = null
 
+    /** Called on the reader thread when the program sets the clipboard (OSC 52). */
+    @Volatile
+    var onHostClipboard: ((HostClipboard) -> Unit)? = null
+
     /** One-shot modifiers latched from the extra-keys row; they apply to the next key. */
     var ctrlLatched by mutableStateOf(false)
     var altLatched by mutableStateOf(false)
@@ -41,6 +45,7 @@ class TerminalSession : AutoCloseable {
         private set
     private var cellWidth = 0
     private var cellHeight = 0
+    private var wheelRows = 0
 
     @Volatile
     private var transport: TerminalTransport? = null
@@ -69,6 +74,7 @@ class TerminalSession : AutoCloseable {
                 if (read < 0) break
                 if (read == 0) continue
                 terminal.write(buffer, 0, read)?.let { reply -> send(reply) }
+                terminal.takeClipboard()?.let { clipboard -> onHostClipboard?.invoke(clipboard) }
                 onScreenChanged?.invoke()
             }
         } catch (e: IOException) {
@@ -142,7 +148,19 @@ class TerminalSession : AutoCloseable {
         terminal.encodeKey(key, allMods)?.let { input(it) }
     }
 
+    /**
+     * Pastes text the way the program expects it (bracketed paste if it asked for it). Returns
+     * false without sending anything if the text could run commands, a line break without
+     * bracketed paste, unless [allowUnsafe].
+     */
+    fun paste(text: String, allowUnsafe: Boolean = false): Boolean {
+        val bytes = terminal.paste(text, allowUnsafe) ?: return false
+        if (bytes.isNotEmpty()) input(bytes)
+        return true
+    }
+
     private fun input(bytes: ByteArray) {
+        terminal.clearSelection()
         terminal.scrollToBottom()
         send(bytes)
         onScreenChanged?.invoke()
@@ -181,6 +199,22 @@ class TerminalSession : AutoCloseable {
         onScreenChanged?.invoke()
     }
 
+    /**
+     * A vertical swipe over [deltaRows] rows at pixel ([x], [y]) of the grid, positive towards
+     * newer output. Scrolls the scrollback, or sends mouse wheel events when the program tracks
+     * the mouse (tmux with mouse on, vim with mouse=a). Without mouse tracking the alternate
+     * screen (tmux, less) doesn't scroll: arrow keys, as xterm's alternate scroll mode sends,
+     * would page through the shell's or the agent's input history.
+     */
+    fun swipe(deltaRows: Int, x: Float, y: Float) {
+        if (!terminal.mouseTracking()) return scroll(deltaRows)
+        // Programs scroll several lines per wheel click (tmux 5, vim 3).
+        wheelRows += deltaRows
+        val steps = wheelRows / ROWS_PER_WHEEL_STEP
+        wheelRows -= steps * ROWS_PER_WHEEL_STEP
+        if (steps != 0) terminal.mouseWheel(steps, x, y, cellWidth, cellHeight)?.let { send(it) }
+    }
+
     /** Closes the transport; the session stays readable until [close]. */
     fun disconnect() {
         val t = transport ?: return
@@ -201,6 +235,7 @@ class TerminalSession : AutoCloseable {
         private const val BUFFER_SIZE = 16 * 1024
         private const val JOIN_TIMEOUT_MS = 2000L
         private const val ESC: Byte = 0x1b
+        private const val ROWS_PER_WHEEL_STEP = 3
 
         /** The C0 control code for Ctrl plus a non-letter, or null. */
         private fun controlCode(c: Char): Int? = when (c) {

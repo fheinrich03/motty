@@ -18,6 +18,7 @@
 
 #define LOG_TAG "motty-vt"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+#define LOGW(...) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__)
 
 // Snapshot layout, in 32-bit ints. Keep in sync with TerminalSnapshot.kt.
 #define SNAP_HEADER_INTS 16
@@ -70,6 +71,10 @@ enum {
 
 #define SCROLLBACK_MAX_BYTES ((size_t)16 * 1024 * 1024)
 
+// Largest clipboard text a program may set with OSC 52. Android hands the clipboard over Binder,
+// whose transactions share 1 MB per process, and the text travels as UTF-16 there.
+#define CLIPBOARD_MAX_BYTES ((size_t)256 * 1024)
+
 typedef struct {
   GhosttyTerminal terminal;
   GhosttyRenderState render_state;
@@ -77,11 +82,20 @@ typedef struct {
   GhosttyRenderStateRowCells row_cells;
   GhosttyKeyEncoder key_encoder;
   GhosttyKeyEvent key_event;
+  GhosttyMouseEncoder mouse_encoder;
+  GhosttyMouseEvent mouse_event;
 
   // Bytes the terminal wants to send back to the host (write_pty callback).
   uint8_t* pending;
   size_t pending_len;
   size_t pending_cap;
+
+  // Text the program put on the clipboard (OSC 52), until Kotlin takes it.
+  uint8_t* clipboard;
+  size_t clipboard_len;
+  bool clipboard_set;
+  // Size of the last clipboard text dropped for being over CLIPBOARD_MAX_BYTES, or 0.
+  size_t clipboard_dropped;
 } MottyTerminal;
 
 static void on_write_pty(GhosttyTerminal terminal, void* userdata, const uint8_t* data, size_t len) {
@@ -103,8 +117,48 @@ static void on_write_pty(GhosttyTerminal terminal, void* userdata, const uint8_t
   m->pending_len += len;
 }
 
+static bool is_text_mime(GhosttyString mime) {
+  static const char text_plain[] = "text/plain";
+  size_t n = sizeof(text_plain) - 1;
+  return mime.len >= n && memcmp(mime.ptr, text_plain, n) == 0;
+}
+
+// OSC 52 and the other clipboard protocols. Runs inside vt_write, while Kotlin's byte array is
+// pinned, so it only copies the text; Kotlin takes it with nativeTakeClipboard afterwards.
+static void on_clipboard_write(GhosttyTerminal terminal, void* userdata, const GhosttyClipboardWrite* write) {
+  (void)terminal;
+  MottyTerminal* m = userdata;
+  GhosttyClipboardWriteReply reply = GHOSTTY_INIT_SIZED(GhosttyClipboardWriteReply);
+  reply.result = GHOSTTY_CLIPBOARD_WRITE_RESULT_UNSUPPORTED;
+  for (size_t i = 0; i < write->contents_len; i++) {
+    if (!is_text_mime(write->contents[i].mime)) continue;
+    GhosttyString data = write->contents[i].data;
+    if (data.len > CLIPBOARD_MAX_BYTES) {
+      LOGW("dropped %zu bytes of clipboard text, over the %zu byte limit", data.len, CLIPBOARD_MAX_BYTES);
+      m->clipboard_dropped = data.len;
+      reply.result = GHOSTTY_CLIPBOARD_WRITE_RESULT_DENIED;
+      break;
+    }
+    uint8_t* copy = malloc(data.len + 1);
+    if (!copy) {
+      reply.result = GHOSTTY_CLIPBOARD_WRITE_RESULT_BUSY;
+      break;
+    }
+    if (data.len > 0) memcpy(copy, data.ptr, data.len);
+    free(m->clipboard);
+    m->clipboard = copy;
+    m->clipboard_len = data.len;
+    m->clipboard_set = true;
+    reply.result = GHOSTTY_CLIPBOARD_WRITE_RESULT_SUCCESS;
+    break;
+  }
+  write->reply(write, &reply);
+}
+
 static void motty_terminal_free(MottyTerminal* m) {
   if (!m) return;
+  ghostty_mouse_event_free(m->mouse_event);
+  ghostty_mouse_encoder_free(m->mouse_encoder);
   ghostty_key_event_free(m->key_event);
   ghostty_key_encoder_free(m->key_encoder);
   ghostty_render_state_row_cells_free(m->row_cells);
@@ -112,6 +166,7 @@ static void motty_terminal_free(MottyTerminal* m) {
   ghostty_render_state_free(m->render_state);
   ghostty_terminal_free(m->terminal);
   free(m->pending);
+  free(m->clipboard);
   free(m);
 }
 
@@ -133,7 +188,9 @@ static jlong native_create(JNIEnv* env, jclass cls, jint cols, jint rows) {
             ghostty_render_state_row_iterator_new(NULL, &m->row_iterator) == GHOSTTY_SUCCESS &&
             ghostty_render_state_row_cells_new(NULL, &m->row_cells) == GHOSTTY_SUCCESS &&
             ghostty_key_encoder_new(NULL, &m->key_encoder) == GHOSTTY_SUCCESS &&
-            ghostty_key_event_new(NULL, &m->key_event) == GHOSTTY_SUCCESS;
+            ghostty_key_event_new(NULL, &m->key_event) == GHOSTTY_SUCCESS &&
+            ghostty_mouse_encoder_new(NULL, &m->mouse_encoder) == GHOSTTY_SUCCESS &&
+            ghostty_mouse_event_new(NULL, &m->mouse_event) == GHOSTTY_SUCCESS;
   if (!ok) {
     LOGE("failed to create terminal %dx%d", cols, rows);
     motty_terminal_free(m);
@@ -141,6 +198,8 @@ static jlong native_create(JNIEnv* env, jclass cls, jint cols, jint rows) {
   }
   ghostty_terminal_set(m->terminal, GHOSTTY_TERMINAL_OPT_USERDATA, m);
   ghostty_terminal_set(m->terminal, GHOSTTY_TERMINAL_OPT_WRITE_PTY, (const void*)on_write_pty);
+  // Writes only: a program reading the phone's clipboard would leak it to the host.
+  ghostty_terminal_set(m->terminal, GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, (const void*)on_clipboard_write);
   size_t scrollback = SCROLLBACK_MAX_BYTES;
   ghostty_terminal_set(m->terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &scrollback);
   return (jlong)(intptr_t)m;
@@ -260,6 +319,224 @@ static jbyteArray native_encode_key(JNIEnv* env, jclass cls, jlong handle, jint 
   jbyteArray out = (*env)->NewByteArray(env, (jsize)written);
   if (out) (*env)->SetByteArrayRegion(env, out, 0, (jsize)written, (const jbyte*)buf);
   return out;
+}
+
+// The clipboard text the program set since the last call, or NULL.
+static jbyteArray native_take_clipboard(JNIEnv* env, jclass cls, jlong handle) {
+  (void)cls;
+  MottyTerminal* m = (MottyTerminal*)(intptr_t)handle;
+  if (!m->clipboard_set) return NULL;
+  m->clipboard_set = false;
+  jbyteArray out = (*env)->NewByteArray(env, (jsize)m->clipboard_len);
+  if (out) (*env)->SetByteArrayRegion(env, out, 0, (jsize)m->clipboard_len, (const jbyte*)m->clipboard);
+  free(m->clipboard);
+  m->clipboard = NULL;
+  m->clipboard_len = 0;
+  return out;
+}
+
+// The size of clipboard text dropped for being too large since the last call, or 0.
+static jint native_take_clipboard_dropped(JNIEnv* env, jclass cls, jlong handle) {
+  (void)env;
+  (void)cls;
+  MottyTerminal* m = (MottyTerminal*)(intptr_t)handle;
+  size_t dropped = m->clipboard_dropped;
+  m->clipboard_dropped = 0;
+  return dropped > INT32_MAX ? INT32_MAX : (jint)dropped;
+}
+
+static bool viewport_ref(MottyTerminal* m, jint x, jint y, GhosttyGridRef* out) {
+  if (x < 0 || y < 0) return false;
+  GhosttyPoint point = {.tag = GHOSTTY_POINT_TAG_VIEWPORT, .value = {.coordinate = {.x = (uint16_t)x, .y = (uint32_t)y}}};
+  return ghostty_terminal_grid_ref(m->terminal, point, out) == GHOSTTY_SUCCESS;
+}
+
+// Selects the word under a viewport cell. False if there is no word there.
+static jboolean native_select_word(JNIEnv* env, jclass cls, jlong handle, jint x, jint y) {
+  (void)env;
+  (void)cls;
+  MottyTerminal* m = (MottyTerminal*)(intptr_t)handle;
+  GhosttyTerminalSelectWordOptions options = GHOSTTY_INIT_SIZED(GhosttyTerminalSelectWordOptions);
+  if (!viewport_ref(m, x, y, &options.ref)) return JNI_FALSE;
+  GhosttySelection selection = {0};
+  if (ghostty_terminal_select_word(m->terminal, &options, &selection) != GHOSTTY_SUCCESS) return JNI_FALSE;
+  return ghostty_terminal_set(m->terminal, GHOSTTY_TERMINAL_OPT_SELECTION, &selection) == GHOSTTY_SUCCESS;
+}
+
+// The current selection with its start before its end. Its grid refs are valid until the next
+// mutating terminal call.
+static bool ordered_selection(MottyTerminal* m, GhosttySelection* out) {
+  GhosttySelection current = {0};
+  if (ghostty_terminal_get(m->terminal, GHOSTTY_TERMINAL_DATA_SELECTION, &current) != GHOSTTY_SUCCESS) return false;
+  return ghostty_terminal_selection_ordered(m->terminal, &current, GHOSTTY_SELECTION_ORDER_FORWARD, out) ==
+         GHOSTTY_SUCCESS;
+}
+
+// Moves the selection's start (which = 0) or end (which = 1) to a viewport cell, keeping the
+// other end where it is, even off screen. Returns which end the moved one is now, as dragging a
+// handle past the other end swaps them, or -1 if there is no selection or the cell is invalid.
+static jint native_move_selection(JNIEnv* env, jclass cls, jlong handle, jint which, jint x, jint y) {
+  (void)env;
+  (void)cls;
+  MottyTerminal* m = (MottyTerminal*)(intptr_t)handle;
+  GhosttySelection selection = {0};
+  if (!ordered_selection(m, &selection)) return -1;
+  GhosttyGridRef* moved = which == 0 ? &selection.start : &selection.end;
+  if (!viewport_ref(m, x, y, moved)) return -1;
+  GhosttySelectionOrder order = GHOSTTY_SELECTION_ORDER_FORWARD;
+  ghostty_terminal_selection_order(m->terminal, &selection, &order);
+  bool swapped = order == GHOSTTY_SELECTION_ORDER_REVERSE || order == GHOSTTY_SELECTION_ORDER_MIRRORED_REVERSE;
+  if (ghostty_terminal_set(m->terminal, GHOSTTY_TERMINAL_OPT_SELECTION, &selection) != GHOSTTY_SUCCESS) return -1;
+  return swapped ? 1 - which : which;
+}
+
+static bool screen_row(MottyTerminal* m, const GhosttyGridRef* ref, GhosttyPointCoordinate* out) {
+  return ghostty_terminal_point_from_grid_ref(m->terminal, ref, GHOSTTY_POINT_TAG_SCREEN, out) == GHOSTTY_SUCCESS;
+}
+
+// Writes the selection's first and last cell as [startX, startY, endX, endY] in viewport
+// coordinates. Rows may be negative or past the last row when an end is scrolled off screen.
+// False if there is no selection.
+static jboolean native_selection_bounds(JNIEnv* env, jclass cls, jlong handle, jintArray out) {
+  (void)cls;
+  MottyTerminal* m = (MottyTerminal*)(intptr_t)handle;
+  GhosttySelection selection = {0};
+  if (!ordered_selection(m, &selection)) return JNI_FALSE;
+  GhosttyGridRef top_ref;
+  GhosttyPointCoordinate top, start, end;
+  if (!viewport_ref(m, 0, 0, &top_ref) || !screen_row(m, &top_ref, &top) || !screen_row(m, &selection.start, &start) ||
+      !screen_row(m, &selection.end, &end)) {
+    return JNI_FALSE;
+  }
+  jint bounds[4] = {start.x, (jint)((int64_t)start.y - top.y), end.x, (jint)((int64_t)end.y - top.y)};
+  (*env)->SetIntArrayRegion(env, out, 0, 4, bounds);
+  return JNI_TRUE;
+}
+
+static void native_clear_selection(JNIEnv* env, jclass cls, jlong handle) {
+  (void)env;
+  (void)cls;
+  MottyTerminal* m = (MottyTerminal*)(intptr_t)handle;
+  ghostty_terminal_set(m->terminal, GHOSTTY_TERMINAL_OPT_SELECTION, NULL);
+}
+
+// The selected text as UTF-8, with wrapped lines joined and trailing spaces trimmed, the way
+// Ghostty copies it. NULL if there is no selection.
+static jbyteArray native_selection_text(JNIEnv* env, jclass cls, jlong handle) {
+  (void)cls;
+  MottyTerminal* m = (MottyTerminal*)(intptr_t)handle;
+  GhosttyFormatter formatter = NULL;
+  if (ghostty_formatter_terminal_new(NULL, &formatter, m->terminal) != GHOSTTY_SUCCESS) return NULL;
+  jbyteArray out = NULL;
+  GhosttySelection selection = {0};
+  bool yes = true;
+  if (ghostty_terminal_get(m->terminal, GHOSTTY_TERMINAL_DATA_SELECTION, &selection) == GHOSTTY_SUCCESS &&
+      ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_SELECTION, &selection) == GHOSTTY_SUCCESS &&
+      ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_UNWRAP, &yes) == GHOSTTY_SUCCESS &&
+      ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_TRIM, &yes) == GHOSTTY_SUCCESS) {
+    uint8_t* text = NULL;
+    size_t len = 0;
+    if (ghostty_formatter_format_alloc(formatter, NULL, &text, &len) == GHOSTTY_SUCCESS) {
+      out = (*env)->NewByteArray(env, (jsize)len);
+      if (out && len > 0) (*env)->SetByteArrayRegion(env, out, 0, (jsize)len, (const jbyte*)text);
+      ghostty_free(NULL, text, len);
+    }
+  }
+  ghostty_formatter_free(formatter);
+  return out;
+}
+
+// Whether the program tracks the mouse (tmux with mouse on, vim with mouse=a), so swipes should
+// reach it as mouse wheel events instead of scrolling motty's view of the scrollback.
+static jboolean native_mouse_tracking(JNIEnv* env, jclass cls, jlong handle) {
+  (void)env;
+  (void)cls;
+  MottyTerminal* m = (MottyTerminal*)(intptr_t)handle;
+  bool tracking = false;
+  ghostty_terminal_get(m->terminal, GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &tracking);
+  return tracking;
+}
+
+// Encodes |steps| mouse wheel clicks at pixel position (x, y) of the grid, up for negative
+// steps (towards older output), with the program's mouse format. NULL if the program doesn't
+// track the mouse.
+static jbyteArray native_mouse_wheel(JNIEnv* env, jclass cls, jlong handle, jint steps, jfloat x, jfloat y,
+                                     jint cell_width, jint cell_height) {
+  (void)cls;
+  MottyTerminal* m = (MottyTerminal*)(intptr_t)handle;
+  uint16_t cols = 0;
+  uint16_t rows = 0;
+  ghostty_terminal_get(m->terminal, GHOSTTY_TERMINAL_DATA_COLS, &cols);
+  ghostty_terminal_get(m->terminal, GHOSTTY_TERMINAL_DATA_ROWS, &rows);
+  if (steps == 0 || cols == 0 || rows == 0 || cell_width <= 0 || cell_height <= 0) return NULL;
+
+  GhosttyMouseEncoderSize size = GHOSTTY_INIT_SIZED(GhosttyMouseEncoderSize);
+  size.screen_width = (uint32_t)cols * (uint32_t)cell_width;
+  size.screen_height = (uint32_t)rows * (uint32_t)cell_height;
+  size.cell_width = (uint32_t)cell_width;
+  size.cell_height = (uint32_t)cell_height;
+  ghostty_mouse_encoder_set_from_terminal(m->mouse_encoder, m->terminal);
+  ghostty_mouse_encoder_set(m->mouse_encoder, GHOSTTY_MOUSE_ENCODER_OPT_SIZE, &size);
+
+  ghostty_mouse_event_set_action(m->mouse_event, GHOSTTY_MOUSE_ACTION_PRESS);
+  ghostty_mouse_event_set_button(m->mouse_event, steps < 0 ? GHOSTTY_MOUSE_BUTTON_FOUR : GHOSTTY_MOUSE_BUTTON_FIVE);
+  ghostty_mouse_event_set_mods(m->mouse_event, 0);
+  GhosttyMousePosition position = {.x = x, .y = y};
+  ghostty_mouse_event_set_position(m->mouse_event, position);
+
+  uint8_t one[64];
+  size_t one_len = 0;
+  if (ghostty_mouse_encoder_encode(m->mouse_encoder, m->mouse_event, one, sizeof(one), &one_len) != GHOSTTY_SUCCESS ||
+      one_len == 0) {
+    return NULL;
+  }
+  jint count = steps < 0 ? -steps : steps;
+  if (count > 64) count = 64;
+  jbyteArray out = (*env)->NewByteArray(env, (jsize)(one_len * (size_t)count));
+  if (!out) return NULL;
+  for (jint i = 0; i < count; i++) {
+    (*env)->SetByteArrayRegion(env, out, (jsize)(one_len * (size_t)i), (jsize)one_len, (const jbyte*)one);
+  }
+  return out;
+}
+
+typedef struct {
+  const uint8_t* data;
+  size_t len;
+} PasteText;
+
+static bool read_paste_text(void* userdata, GhosttyString mime, GhosttyWriter writer) {
+  (void)mime;
+  PasteText* text = userdata;
+  return text->len == 0 || writer.write(writer.userdata, text->data, text->len);
+}
+
+// Encodes pasted UTF-8 text for the program: bracketed if it asked for that (mode 2004), with
+// control characters removed. Returns NULL without sending anything if the text could run
+// commands (a line break outside bracketed paste) and allow_unsafe is false.
+static jbyteArray native_paste(JNIEnv* env, jclass cls, jlong handle, jbyteArray data, jboolean allow_unsafe) {
+  (void)cls;
+  MottyTerminal* m = (MottyTerminal*)(intptr_t)handle;
+  jsize len = (*env)->GetArrayLength(env, data);
+  jbyte* bytes = (*env)->GetByteArrayElements(env, data, NULL);
+  if (!bytes) return NULL;
+  PasteText text = {.data = (const uint8_t*)bytes, .len = (size_t)len};
+  GhosttyString mime = {.ptr = (const uint8_t*)"text/plain", .len = 10};
+  GhosttyPaste paste = GHOSTTY_INIT_SIZED(GhosttyPaste);
+  paste.location = GHOSTTY_CLIPBOARD_LOCATION_STANDARD;
+  paste.source = GHOSTTY_PASTE_SOURCE_CLIPBOARD;
+  paste.mimes = &mime;
+  paste.mimes_len = 1;
+  paste.reader = (GhosttyMimeReader){.read = read_paste_text, .userdata = &text};
+  paste.allow_unsafe = allow_unsafe;
+  GhosttyResult result = ghostty_terminal_paste(m->terminal, &paste, NULL);
+  (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
+  if (result != GHOSTTY_SUCCESS) {
+    if (result != GHOSTTY_REJECTED) LOGE("paste failed: %d", result);
+    return NULL;
+  }
+  jbyteArray out = take_pending(env, m);
+  return out ? out : (*env)->NewByteArray(env, 0);
 }
 
 static inline int32_t pack_rgb(GhosttyColorRgb c) {
@@ -402,6 +679,16 @@ static const JNINativeMethod NATIVE_METHODS[] = {
     {"nativeScrollToBottom", "(J)V", (void*)native_scroll_to_bottom},
     {"nativeEncodeKey", "(JIILjava/lang/String;)[B", (void*)native_encode_key},
     {"nativeSnapshot", "(JLjava/nio/ByteBuffer;)I", (void*)native_snapshot},
+    {"nativeTakeClipboard", "(J)[B", (void*)native_take_clipboard},
+    {"nativeTakeClipboardDropped", "(J)I", (void*)native_take_clipboard_dropped},
+    {"nativeSelectWord", "(JII)Z", (void*)native_select_word},
+    {"nativeMoveSelection", "(JIII)I", (void*)native_move_selection},
+    {"nativeSelectionBounds", "(J[I)Z", (void*)native_selection_bounds},
+    {"nativeClearSelection", "(J)V", (void*)native_clear_selection},
+    {"nativeSelectionText", "(J)[B", (void*)native_selection_text},
+    {"nativeMouseTracking", "(J)Z", (void*)native_mouse_tracking},
+    {"nativeMouseWheel", "(JIFFII)[B", (void*)native_mouse_wheel},
+    {"nativePaste", "(J[BZ)[B", (void*)native_paste},
 };
 
 JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void* reserved) {
