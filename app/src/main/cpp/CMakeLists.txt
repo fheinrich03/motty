@@ -18,3 +18,14 @@ add_library(motty SHARED motty_jni.c)
 target_compile_options(motty PRIVATE -Wall -Wextra -Werror=implicit-function-declaration)
 target_link_libraries(motty PRIVATE ghostty-vt log)
 target_link_options(motty PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
+
+# PTY for child processes such as mosh-client (plan phase 3). mosh-client itself is not built
+# here: native/mosh/fetch-mosh-client.sh fetches it, and app/build.gradle.kts packages it.
+set(MOSH_CLIENT "${CMAKE_CURRENT_SOURCE_DIR}/../../../../native/out/mosh/jniLibs/${ANDROID_ABI}/libmosh-client.so")
+if(NOT EXISTS "${MOSH_CLIENT}")
+    message(FATAL_ERROR "Missing ${MOSH_CLIENT}. Run native/mosh/fetch-mosh-client.sh first.")
+endif()
+
+add_library(motty-pty SHARED pty.c)
+target_compile_options(motty-pty PRIVATE -Wall -Wextra -Werror=implicit-function-declaration)
+target_link_options(motty-pty PRIVATE -Wl,-z,max-page-size=16384)
