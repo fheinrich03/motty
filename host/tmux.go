@@ -1,0 +1,173 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// tmuxClient runs tmux. SSH exec channels and agent hooks often have a bare PATH, so the binary is
+// also looked for in the usual install locations.
+type tmuxClient struct {
+	bin    string
+	socket string // from $TMUX, so a hook talks to the server its agent runs in
+}
+
+func findTmux(e *env) *tmuxClient {
+	bin, err := exec.LookPath("tmux")
+	if err != nil {
+		bin = ""
+		for _, candidate := range []string{
+			"/opt/homebrew/bin/tmux",
+			"/usr/local/bin/tmux",
+			"/usr/bin/tmux",
+			"/opt/local/bin/tmux",
+			"/home/linuxbrew/.linuxbrew/bin/tmux",
+			filepath.Join(e.home, ".local", "bin", "tmux"),
+			filepath.Join(e.home, "bin", "tmux"),
+		} {
+			if info, err := os.Stat(candidate); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+				bin = candidate
+				break
+			}
+		}
+	}
+	if bin == "" {
+		return nil
+	}
+	t := &tmuxClient{bin: bin}
+	// $TMUX is "<socket>,<server pid>,<session index>".
+	if value := e.getenv("TMUX"); value != "" {
+		t.socket = strings.SplitN(value, ",", 2)[0]
+	}
+	return t
+}
+
+func (t *tmuxClient) run(args ...string) (string, error) {
+	if t.socket != "" {
+		args = append([]string{"-S", t.socket}, args...)
+	}
+	out, err := exec.Command(t.bin, args...).Output()
+	return strings.TrimRight(string(out), "\n"), err
+}
+
+type pane struct {
+	Tmux
+	pid     int
+	command string
+	path    string
+}
+
+const paneFormat = "#{session_name}\t#{window_index}\t#{pane_id}\t#{pane_pid}\t#{pane_current_command}\t#{pane_current_path}"
+
+func parsePane(line string) (pane, bool) {
+	fields := strings.Split(line, "\t")
+	if len(fields) != 6 {
+		return pane{}, false
+	}
+	pid, _ := strconv.Atoi(fields[3])
+	return pane{Tmux: Tmux{Session: fields[0], Window: fields[1], Pane: fields[2]}, pid: pid, command: fields[4], path: fields[5]}, true
+}
+
+// paneByID describes one pane. -t matters: without it tmux answers for the attached client's pane.
+func (t *tmuxClient) paneByID(id string) (pane, bool) {
+	out, err := t.run("display-message", "-p", "-t", id, paneFormat)
+	if err != nil {
+		return pane{}, false
+	}
+	return parsePane(out)
+}
+
+func (t *tmuxClient) panes() []pane {
+	out, err := t.run("list-panes", "-a", "-F", paneFormat)
+	if err != nil {
+		return nil
+	}
+	var result []pane
+	for _, line := range strings.Split(out, "\n") {
+		if p, ok := parsePane(line); ok {
+			result = append(result, p)
+		}
+	}
+	return result
+}
+
+type tmuxSession struct {
+	name     string
+	attached bool
+	windows  int
+	activity int64
+}
+
+func (t *tmuxClient) sessions() ([]tmuxSession, error) {
+	out, err := t.run("list-sessions", "-F", "#{session_name}\t#{session_attached}\t#{session_windows}\t#{session_activity}")
+	if err != nil {
+		// No server running means no sessions.
+		if _, ok := err.(*exec.ExitError); ok {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var result []tmuxSession
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.Split(line, "\t")
+		if len(fields) != 4 {
+			continue
+		}
+		attached, _ := strconv.Atoi(fields[1])
+		windows, _ := strconv.Atoi(fields[2])
+		activity, _ := strconv.ParseInt(fields[3], 10, 64)
+		result = append(result, tmuxSession{name: fields[0], attached: attached > 0, windows: windows, activity: activity})
+	}
+	return result, nil
+}
+
+// locateAgent finds the tmux pane the calling agent runs in: $TMUX_PANE if the agent passed its
+// environment on, else the pane whose shell is an ancestor of this process, else (for agents that
+// run hooks from a shared server, like OpenCode) a pane in cwd running a command named like the agent.
+func locateAgent(e *env, t *tmuxClient, agent, cwd string) (Tmux, bool) {
+	if t == nil {
+		return Tmux{}, false
+	}
+	if id := e.getenv("TMUX_PANE"); id != "" {
+		if p, ok := t.paneByID(id); ok {
+			return p.Tmux, true
+		}
+	}
+	panes := t.panes()
+	byPid := map[int]pane{}
+	for _, p := range panes {
+		byPid[p.pid] = p
+	}
+	for pid, depth := os.Getppid(), 0; pid > 1 && depth < 40; pid, depth = parentPid(pid), depth+1 {
+		if p, ok := byPid[pid]; ok {
+			return p.Tmux, true
+		}
+	}
+	if cwd != "" {
+		for _, p := range panes {
+			if p.path == cwd && strings.Contains(strings.ToLower(p.command), agent) {
+				return p.Tmux, true
+			}
+		}
+	}
+	return Tmux{}, false
+}
+
+func parentPid(pid int) int {
+	ps, err := exec.LookPath("ps")
+	if err != nil {
+		ps = "/bin/ps"
+		if _, err := os.Stat(ps); err != nil {
+			ps = "/usr/bin/ps"
+		}
+	}
+	out, err := exec.Command(ps, "-o", "ppid=", "-p", strconv.Itoa(pid)).Output()
+	if err != nil {
+		return 0
+	}
+	ppid, _ := strconv.Atoi(strings.TrimSpace(string(out)))
+	return ppid
+}
