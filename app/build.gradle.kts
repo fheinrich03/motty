@@ -17,6 +17,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
             // Keep in sync with ABIS in native/build-libghostty-vt.sh
@@ -69,4 +70,7 @@ dependencies {
     implementation(libs.bouncycastle.prov)
     implementation(libs.slf4j.api)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 }
