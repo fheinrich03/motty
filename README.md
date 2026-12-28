@@ -4,6 +4,8 @@
 
 Connect to your dev machine over SSH or Mosh, attach to your tmux sessions, and get a push notification when an agent finishes or needs your input.
 
+motty is free and open source - no paid tiers.
+
 > Status: early development. Nothing to install yet.
 
 ## Planned features
