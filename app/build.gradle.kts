@@ -8,6 +8,8 @@ android {
     // Compose 1.13 needs compile SDK 37.1 or later
     compileSdk = 37
     compileSdkMinor = 2
+    // Same NDK as libghostty-vt (native/build-libghostty-vt.sh); preinstalled on GitHub runners
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         applicationId = "dev.motty"
@@ -15,6 +17,18 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+
+        ndk {
+            // Keep in sync with ABIS in native/build-libghostty-vt.sh
+            abiFilters += setOf("arm64-v8a", "x86_64")
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.31.5"
+        }
     }
 
     buildTypes {
