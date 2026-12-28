@@ -8,6 +8,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import dev.motty.session.RequestNotificationPermission
+import dev.motty.tmux.TmuxPickerDialog
 import dev.motty.ui.HostEditScreen
 import dev.motty.ui.HostKeyDialog
 import dev.motty.ui.HostListScreen
@@ -23,11 +25,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handleIntent(intent)
+        // After an app kill, re-attach the tmux session that was live; no-op if one is open.
+        model.restoreLastSession()
         setContent {
             MottyTheme {
                 MottyApp(model)
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        model.onForeground()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -82,4 +91,6 @@ private fun MottyApp(model: MottyViewModel) {
     }
     model.passwordPrompt?.let { host -> PasswordDialog(host, model::answerPassword) }
     model.hostKeyPrompt?.let { prompt -> HostKeyDialog(prompt, model::answerHostKey) }
+    model.tmuxPicker?.let { request -> TmuxPickerDialog(request, model::answerTmux) }
+    if (model.session != null) RequestNotificationPermission()
 }

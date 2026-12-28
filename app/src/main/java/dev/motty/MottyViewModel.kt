@@ -6,26 +6,22 @@ import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import dev.motty.data.AuthMethod
 import dev.motty.data.Host
 import dev.motty.data.HostRepository
 import dev.motty.data.KnownHostRepository
 import dev.motty.data.SshKey
 import dev.motty.data.SshKeyRepository
-import dev.motty.mosh.MoshTransport
+import dev.motty.session.LinkState
+import dev.motty.session.SessionController
 import dev.motty.ssh.HostKeyPrompt
-import dev.motty.ssh.SshAuth
-import dev.motty.ssh.SshConnector
 import dev.motty.ssh.SshKeys
-import dev.motty.ssh.SshTransport
-import dev.motty.ssh.TofuHostKeyVerifier
 import dev.motty.terminal.TerminalSession
-import kotlinx.coroutines.CompletableDeferred
+import dev.motty.tmux.TmuxPickerRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 sealed interface Screen {
@@ -49,21 +45,21 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
     var keys by mutableStateOf(keyRepository.all())
         private set
 
-    var session by mutableStateOf<TerminalSession?>(null)
-        private set
-    var sessionHost by mutableStateOf<Host?>(null)
-        private set
-    var connected by mutableStateOf(false)
-        private set
+    // The live session belongs to the process, not to this activity, so it survives the activity.
+    private val sessions = SessionController.get(app)
+    val session: TerminalSession? get() = sessions.session
+    val sessionHost: Host? get() = sessions.host
+    val connected: Boolean get() = sessions.state == LinkState.CONNECTED
+    val passwordPrompt: Host? get() = sessions.passwordPrompt
+    val hostKeyPrompt: HostKeyPrompt? get() = sessions.hostKeyPrompt
+    val tmuxPicker: TmuxPickerRequest? get() = sessions.tmuxPicker
 
-    /** Host waiting for its password before connecting. */
-    var passwordPrompt by mutableStateOf<Host?>(null)
-        private set
-
-    /** Unknown host key waiting for the user's decision. */
-    var hostKeyPrompt by mutableStateOf<HostKeyPrompt?>(null)
-        private set
-    private var hostKeyAnswer: CompletableDeferred<Boolean>? = null
+    init {
+        // Show the terminal whenever a session starts: after the password, a deep link or a restore.
+        viewModelScope.launch {
+            snapshotFlow { sessions.session }.collect { if (it != null) screen = Screen.Terminal }
+        }
+    }
 
     fun saveHost(host: Host) {
         hostRepository.save(host)
@@ -113,111 +109,33 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Opens `motty://connect?host=<Host.id>[&tmux=<session>]`, the deep link that notifications
-     * use. The tmux parameter is reserved for the tmux picker (plan phase 2).
+     * use. With `tmux` it attaches that tmux session directly, without the picker.
      */
     fun openLink(uri: Uri) {
         if (uri.scheme != "motty" || uri.host != "connect") return
         val host = hosts.firstOrNull { it.id == uri.getQueryParameter("host") } ?: return
-        connect(host)
+        sessions.connect(host, uri.getQueryParameter("tmux"))
+        if (session != null) screen = Screen.Terminal
     }
 
-    fun connect(host: Host) {
-        if (host.auth == AuthMethod.PASSWORD) passwordPrompt = host else start(host, null)
-    }
+    fun connect(host: Host) = sessions.connect(host)
 
-    fun answerPassword(password: String?) {
-        val host = passwordPrompt ?: return
-        passwordPrompt = null
-        if (password != null) start(host, password)
-    }
+    fun answerPassword(password: String?) = sessions.answerPassword(password)
 
-    private fun start(host: Host, password: String?) {
-        closeSession()
-        val session = TerminalSession()
-        this.session = session
-        sessionHost = host
-        screen = Screen.Terminal
-        session.printLocal("Connecting to ${host.username}@${host.hostname}:${host.port} ...\n")
+    fun answerHostKey(trust: Boolean) = sessions.answerHostKey(trust)
 
-        viewModelScope.launch(Dispatchers.IO) {
-            val verifier = TofuHostKeyVerifier(knownHosts, ::askHostKey)
-            try {
-                val auth = when (host.auth) {
-                    AuthMethod.PASSWORD -> SshAuth.Password(password.orEmpty())
-                    AuthMethod.KEY -> {
-                        val keyId = checkNotNull(host.keyId) { "No key selected for this host" }
-                        SshAuth.PrivateKey(checkNotNull(keyRepository.privateKey(keyId)) { "The host's key was deleted" })
-                    }
-                }
-                val client = SshConnector.connect(host.hostname, host.port, host.username, auth, verifier)
-                val transport = if (host.useMosh) {
-                    session.printLocal("Starting mosh-server ...\n")
-                    MoshTransport.start(getApplication(), client, session.cols, session.rows)
-                } else {
-                    SshTransport.start(client, session.cols, session.rows)
-                }
-                if (this@MottyViewModel.session !== session) {
-                    transport.close()
-                    return@launch
-                }
-                withContext(Dispatchers.Main) { connected = true }
-                session.attach(transport) { error ->
-                    session.printLocal(if (error != null) "\r\n[connection lost: ${error.message}]\n" else "\r\n[connection closed]\n")
-                    viewModelScope.launch { if (this@MottyViewModel.session === session) connected = false }
-                }
-            } catch (e: Exception) {
-                val changed = verifier.changedKey
-                session.printLocal(
-                    if (changed != null) {
-                        "$RED WARNING: the host key for ${changed.address} has changed.$RESET\n" +
-                            "Trusted: ${changed.previousFingerprint}\nOffered: ${changed.fingerprint} (${changed.keyType})\n" +
-                            "If you expected this, forget the saved host key in the host's settings and connect again.\n"
-                    } else {
-                        "${RED}Connection failed: ${e.message ?: e.javaClass.simpleName}$RESET\n"
-                    },
-                )
-            }
-        }
-    }
+    fun answerTmux(name: String?) = sessions.answerTmux(name)
 
-    /** Called on the SSH thread; blocks until the user answers the dialog. */
-    private fun askHostKey(prompt: HostKeyPrompt): Boolean = runBlocking {
-        val answer = CompletableDeferred<Boolean>()
-        withContext(Dispatchers.Main) {
-            hostKeyAnswer = answer
-            hostKeyPrompt = prompt
-        }
-        answer.await()
-    }
+    /** After the app was killed, attaches the tmux session that was live, if any. */
+    fun restoreLastSession() = sessions.restore()
 
-    fun answerHostKey(trust: Boolean) {
-        hostKeyPrompt = null
-        hostKeyAnswer?.complete(trust)
-        hostKeyAnswer = null
-    }
+    /** The app is visible again: retry a lost connection right away. */
+    fun onForeground() = sessions.retryNow()
 
     fun disconnect() {
-        closeSession()
+        sessions.disconnect()
         screen = Screen.Hosts
     }
 
-    private fun closeSession() {
-        answerHostKey(false)
-        val old = session ?: return
-        session = null
-        sessionHost = null
-        connected = false
-        Thread({ old.close() }, "motty-close").start()
-    }
-
     private fun toast(text: String) = Toast.makeText(getApplication(), text, Toast.LENGTH_SHORT).show()
-
-    override fun onCleared() {
-        closeSession()
-    }
-
-    private companion object {
-        const val RED = "\u001b[31m"
-        const val RESET = "\u001b[0m"
-    }
 }
