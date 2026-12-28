@@ -31,7 +31,7 @@ motty-host install
 
 `install` sets up every agent whose config directory exists (`~/.claude`, `$CODEX_HOME` or `~/.codex`, `~/.config/opencode`); pick some with `--agents claude,codex`. It prints what it changed. The hooks call the binary by its absolute path, so run `install` again after moving it.
 
-Then pair your phone: in motty open **Push** (bell icon on the host list), install the ntfy app if motty asks for it, and enable the host. motty registers a UnifiedPush endpoint for this host and runs `motty-host pair <endpoint>` over SSH. To pair by hand, copy the endpoint from the app and run `motty-host pair '<endpoint>'`.
+Then pair your phone: in motty tap **Push** on the host list, install the ntfy app if motty asks for it, and enable the host. motty registers a UnifiedPush endpoint for this host and runs `motty-host pair <endpoint>` over SSH. To pair by hand, copy the endpoint from the app and run `motty-host pair '<endpoint>'`.
 
 Try the whole path without an agent: `motty-host test` (inside tmux, the notification opens that session).
 
