@@ -108,6 +108,10 @@ jobs:
           echo 'motty-test:motty-test-password' | sudo chpasswd
           sudo ssh-keygen -A
           sudo mkdir -p /run/sshd
+          # mosh-server for MoshTest, which needs a UTF-8 locale on the host
+          sudo apt-get update -q
+          sudo apt-get install -y mosh
+          sudo locale-gen en_US.UTF-8
           sudo /usr/sbin/sshd -p 2222 -o PasswordAuthentication=yes -o PubkeyAuthentication=yes -o KbdInteractiveAuthentication=no -o UsePAM=yes
 
       - name: Run instrumented tests
