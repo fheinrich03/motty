@@ -1,0 +1,205 @@
+package dev.motty.terminal
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.io.IOException
+import java.io.InputStream
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+/** A byte stream to a remote shell, such as an SSH channel with a PTY. */
+interface TerminalTransport {
+    val input: InputStream
+
+    fun write(bytes: ByteArray)
+
+    fun resize(cols: Int, rows: Int, widthPx: Int, heightPx: Int)
+
+    fun close()
+}
+
+/**
+ * One terminal: a [GhosttyTerminal] plus the transport it talks to. Output from the host is fed
+ * into the terminal on a reader thread; input goes out on a writer thread, so no network call
+ * ever runs on the UI or GL thread.
+ */
+class TerminalSession : AutoCloseable {
+    val terminal = GhosttyTerminal(DEFAULT_COLS, DEFAULT_ROWS)
+
+    /** Called from any thread when the screen content changed. */
+    @Volatile
+    var onScreenChanged: (() -> Unit)? = null
+
+    /** One-shot modifiers latched from the extra-keys row; they apply to the next key. */
+    var ctrlLatched by mutableStateOf(false)
+    var altLatched by mutableStateOf(false)
+
+    var cols = DEFAULT_COLS
+        private set
+    var rows = DEFAULT_ROWS
+        private set
+    private var cellWidth = 0
+    private var cellHeight = 0
+
+    @Volatile
+    private var transport: TerminalTransport? = null
+    private val writer: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "motty-writer") }
+    private var reader: Thread? = null
+
+    /** Shows local text, such as connection status, as if the host had sent it. */
+    fun printLocal(text: String) {
+        terminal.write(text.replace("\n", "\r\n").toByteArray())
+        onScreenChanged?.invoke()
+    }
+
+    /** Starts exchanging bytes with [transport]. [onClosed] runs on the reader thread at the end. */
+    fun attach(transport: TerminalTransport, onClosed: (IOException?) -> Unit) {
+        this.transport = transport
+        if (cellWidth > 0) writer.execute { transport.resize(cols, rows, cols * cellWidth, rows * cellHeight) }
+        reader = Thread({ readLoop(transport, onClosed) }, "motty-reader").apply { start() }
+    }
+
+    private fun readLoop(transport: TerminalTransport, onClosed: (IOException?) -> Unit) {
+        val buffer = ByteArray(BUFFER_SIZE)
+        var error: IOException? = null
+        try {
+            while (true) {
+                val read = transport.input.read(buffer)
+                if (read < 0) break
+                if (read == 0) continue
+                terminal.write(buffer, 0, read)?.let { reply -> send(reply) }
+                onScreenChanged?.invoke()
+            }
+        } catch (e: IOException) {
+            if (this.transport != null) error = e
+        }
+        this.transport = null
+        onClosed(error)
+    }
+
+    /** Sends raw bytes to the host. */
+    fun send(bytes: ByteArray) {
+        val target = transport ?: return
+        writer.execute {
+            try {
+                target.write(bytes)
+            } catch (_: IOException) {
+                // The reader notices the broken connection and reports it.
+            }
+        }
+    }
+
+    /** Types text from the soft keyboard or a hardware key, applying latched and [extraMods] modifiers. */
+    fun typeText(text: String, extraMods: Int = 0) {
+        var i = 0
+        val plain = StringBuilder()
+        while (i < text.length) {
+            val codepoint = text.codePointAt(i)
+            i += Character.charCount(codepoint)
+            val mods = extraMods or consumeLatchedMods()
+            if (mods == 0 && codepoint != '\n'.code && codepoint != '\r'.code) {
+                plain.appendCodePoint(codepoint)
+                continue
+            }
+            flushPlain(plain)
+            typeCodepoint(codepoint, mods)
+        }
+        flushPlain(plain)
+    }
+
+    private fun flushPlain(plain: StringBuilder) {
+        if (plain.isEmpty()) return
+        input(plain.toString().toByteArray())
+        plain.setLength(0)
+    }
+
+    private fun typeCodepoint(codepoint: Int, mods: Int) {
+        if (codepoint == '\n'.code || codepoint == '\r'.code) {
+            sendKey(TerminalKey.ENTER, mods, applyLatched = false)
+            return
+        }
+        val char = if (Character.isBmpCodePoint(codepoint)) codepoint.toChar() else null
+        val key = char?.let { TerminalKey.forChar(it) }
+        val text = String(Character.toChars(codepoint))
+        if (key != null) {
+            val shift = if (char.isUpperCase()) TerminalMods.SHIFT else 0
+            terminal.encodeKey(key, mods or shift, text.lowercase())?.let { input(it) }
+            return
+        }
+        val control = if (mods and TerminalMods.CTRL != 0) char?.let { controlCode(it) } else null
+        val bytes = if (control != null) byteArrayOf(control.toByte()) else text.toByteArray()
+        input(if (mods and TerminalMods.ALT != 0) byteArrayOf(ESC) + bytes else bytes)
+    }
+
+    /** Sends a special key, such as an arrow, with the given and the latched modifiers. */
+    fun sendKey(key: Int, mods: Int = 0, applyLatched: Boolean = true) {
+        val allMods = if (applyLatched) mods or consumeLatchedMods() else mods
+        terminal.encodeKey(key, allMods)?.let { input(it) }
+    }
+
+    private fun input(bytes: ByteArray) {
+        terminal.scrollToBottom()
+        send(bytes)
+        onScreenChanged?.invoke()
+    }
+
+    private fun consumeLatchedMods(): Int {
+        var mods = 0
+        if (ctrlLatched) mods = mods or TerminalMods.CTRL
+        if (altLatched) mods = mods or TerminalMods.ALT
+        ctrlLatched = false
+        altLatched = false
+        return mods
+    }
+
+    fun resize(cols: Int, rows: Int, cellWidth: Int, cellHeight: Int) {
+        if (cols == this.cols && rows == this.rows && cellWidth == this.cellWidth && cellHeight == this.cellHeight) return
+        this.cols = cols
+        this.rows = rows
+        this.cellWidth = cellWidth
+        this.cellHeight = cellHeight
+        terminal.resize(cols, rows, cellWidth, cellHeight)
+        transport?.let { t -> writer.execute { runCatching { t.resize(cols, rows, cols * cellWidth, rows * cellHeight) } } }
+        onScreenChanged?.invoke()
+    }
+
+    fun scroll(deltaRows: Int) {
+        terminal.scroll(deltaRows)
+        onScreenChanged?.invoke()
+    }
+
+    /** Closes the transport; the session stays readable until [close]. */
+    fun disconnect() {
+        val t = transport ?: return
+        transport = null
+        writer.execute { t.close() }
+    }
+
+    override fun close() {
+        disconnect()
+        writer.shutdown()
+        reader?.join(JOIN_TIMEOUT_MS)
+        terminal.close()
+    }
+
+    companion object {
+        const val DEFAULT_COLS = 80
+        const val DEFAULT_ROWS = 24
+        private const val BUFFER_SIZE = 16 * 1024
+        private const val JOIN_TIMEOUT_MS = 2000L
+        private const val ESC: Byte = 0x1b
+
+        /** The C0 control code for Ctrl plus a non-letter, or null. */
+        private fun controlCode(c: Char): Int? = when (c) {
+            '@', ' ' -> 0
+            '[' -> 27
+            '\\' -> 28
+            ']' -> 29
+            '^', '~' -> 30
+            '_', '/' -> 31
+            '?' -> 127
+            else -> null
+        }
+    }
+}
