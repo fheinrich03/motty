@@ -29,7 +29,32 @@ The host side is a small helper on your dev machine (macOS or Linux): it install
 
 ## Development
 
-Requirements: Android Studio, JDK 17+, Android SDK and NDK. Build instructions follow with the first app skeleton.
+Requirements:
+
+- Android Studio (a version that supports Android Gradle Plugin 9.5), or JDK 17+ and the Android SDK with platform `android-37`
+- The NDK is not needed yet; it comes with Mosh support
+
+Build and run:
+
+1. Open the repository root in Android Studio and let Gradle sync, or create `local.properties` with `sdk.dir=/path/to/Android/sdk` when you build from the command line.
+2. Build the debug APK and run lint:
+
+   ```sh
+   ./gradlew assembleDebug   # APK in app/build/outputs/apk/debug/
+   ./gradlew lint            # report in app/build/reports/
+   ```
+
+3. Install on a connected device or emulator with `./gradlew installDebug`, or use Run in Android Studio.
+
+Project layout:
+
+| Path | Content |
+| --- | --- |
+| `app/` | The Android app (Kotlin, Jetpack Compose, Material 3), package `dev.motty` |
+| `gradle/libs.versions.toml` | Version catalog for all plugins and libraries |
+| `.github/workflows/ci.yml` | CI: `./gradlew lint assembleDebug` on every push to `main` and every pull request |
+
+The app targets Android 8.0 (API 26) and up, and builds against API 37.
 
 ## Credits
 
