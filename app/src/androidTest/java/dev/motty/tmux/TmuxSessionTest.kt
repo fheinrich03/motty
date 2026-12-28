@@ -81,7 +81,9 @@ class TmuxSessionTest {
         val empty = shell.preflight()
         assertNotNull(empty.tmuxPath)
         assertEquals(emptyList<TmuxSession>(), empty.sessions)
-        shell.run("tmux new -d -s motty-ci")
+        // No config: the runner's PAM environment points XDG_CONFIG_HOME at an unreadable directory,
+        // and tmux would open its config error in copy mode, which swallows typed input.
+        shell.run("tmux -f /dev/null new -d -s motty-ci")
         val found = shell.preflight().sessions.single()
         assertEquals("motty-ci", found.name)
         assertEquals(1, found.windows)
