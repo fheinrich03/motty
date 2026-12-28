@@ -26,20 +26,28 @@ internal fun SSHClient.disconnectQuietly() {
 
 object SshConnector {
     private const val CONNECT_TIMEOUT_MS = 15_000
+    private const val TIMEOUT_MS = 30_000
     private const val KEEPALIVE_SECONDS = 30
+
+    // Key exchange waits while the user checks an unknown host key in a dialog (the verifier
+    // blocks), so it gets far longer than the usual timeout; the transport is set back afterwards.
+    private const val KEX_TIMEOUT_MS = 10 * 60_000
 
     /** Connects and authenticates. Blocks; call off the main thread. The caller owns the client. */
     fun connect(hostname: String, port: Int, username: String, auth: SshAuth, verifier: HostKeyVerifier): SSHClient {
-        val client = SSHClient(DefaultConfig())
+        val client = SSHClient(DefaultConfig().apply { timeoutMs = KEX_TIMEOUT_MS })
         client.addHostKeyVerifier(verifier)
         client.connectTimeout = CONNECT_TIMEOUT_MS
+        client.connection.timeoutMs = TIMEOUT_MS
+        // The keepalive thread only starts in connect() if it is enabled by then.
+        client.connection.keepAlive.keepAliveInterval = KEEPALIVE_SECONDS
         try {
             client.connect(hostname, port)
+            client.transport.timeoutMs = TIMEOUT_MS
             when (auth) {
                 is SshAuth.Password -> client.authPassword(username, auth.password)
                 is SshAuth.PrivateKey -> client.authPublickey(username, client.loadKeys(auth.privateKey, null, null))
             }
-            client.connection.keepAlive.keepAliveInterval = KEEPALIVE_SECONDS
             return client
         } catch (e: Exception) {
             client.disconnectQuietly()
