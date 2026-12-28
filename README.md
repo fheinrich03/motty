@@ -56,7 +56,7 @@ Project layout:
 
 The app targets Android 8.0 (API 26) and up, and builds against API 37.
 
-## Credits
+## Acknowledgements
 
 - [mosh](https://mosh.org/) - the mobile shell
 - [rjyo/mosh-android](https://github.com/rjyo/mosh-android) - prebuilt mosh libraries for the Android NDK
