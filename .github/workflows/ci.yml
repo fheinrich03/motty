@@ -51,6 +51,23 @@ jobs:
       - name: Fetch mosh-client
         run: native/mosh/fetch-mosh-client.sh
 
+      # Snapshot signing key from the repository secrets; absent in fork PRs.
+      - name: Set up snapshot signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MOTTY_SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.MOTTY_SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MOTTY_SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.MOTTY_SIGNING_KEY_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE_BASE64" ] || { echo "No signing secret, using the default debug key"; exit 0; }
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/motty-snapshot.keystore"
+          {
+            echo "MOTTY_SIGNING_KEYSTORE=$RUNNER_TEMP/motty-snapshot.keystore"
+            echo "MOTTY_SIGNING_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "MOTTY_SIGNING_KEY_ALIAS=$KEY_ALIAS"
+            echo "MOTTY_SIGNING_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
       - name: Lint and assemble debug APK
         run: ./gradlew lint assembleDebug
 
@@ -67,6 +84,40 @@ jobs:
         with:
           name: motty-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+
+  # One pre-release per branch under a fixed tag, replaced on every push. Never marked latest.
+  snapshot:
+    name: Publish snapshot APK
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: snapshot-${{ github.ref_name }}
+      cancel-in-progress: true
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: motty-debug-apk
+          path: apk
+
+      - name: Replace snapshot release
+        run: |
+          tag="snapshot-${GITHUB_REF_NAME//\//-}"
+          asset="motty-$tag.apk"
+          cp apk/*.apk "$asset"
+          gh release delete "$tag" --cleanup-tag --yes || true
+          gh release create "$tag" "$asset" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --latest=false \
+            --title "Snapshot $GITHUB_REF_NAME (${GITHUB_SHA::7})" \
+            --notes "Not a release: debug build of $GITHUB_REF_NAME at $GITHUB_SHA, replaced on every push. Download: https://github.com/$GH_REPO/releases/download/$tag/$asset"
 
   host:
     name: Host helper (${{ matrix.os }})

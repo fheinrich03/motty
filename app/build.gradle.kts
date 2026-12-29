@@ -32,7 +32,23 @@ android {
         }
     }
 
+    signingConfigs {
+        // CI signs snapshot builds with one fixed key so each snapshot installs over the last.
+        // Without the variables (local builds, fork PRs) the default debug key is used.
+        providers.environmentVariable("MOTTY_SIGNING_KEYSTORE").orNull?.let { keystore ->
+            create("snapshot") {
+                storeFile = file(keystore)
+                storePassword = providers.environmentVariable("MOTTY_SIGNING_STORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("MOTTY_SIGNING_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("MOTTY_SIGNING_KEY_PASSWORD").get()
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfigs.findByName("snapshot")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
         }
