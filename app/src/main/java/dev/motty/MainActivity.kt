@@ -160,7 +160,7 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
                             ?: Features.agents.agents.first()
                         nav.push(Route.Chat(agent.id))
                     },
-                    onOpenToolbarSettings = { nav.push(Route.Toolbar) },
+                    onOpenHistory = { nav.sheet = Sheet.History },
                     sidebar = { close ->
                         SessionSidebar(
                             live = LiveTarget(model.sessionHost?.label.orEmpty(), model.tmuxSession, model.connected),

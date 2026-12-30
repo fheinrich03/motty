@@ -2,6 +2,7 @@ package dev.motty.ui
 
 import android.os.SystemClock
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,9 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,9 +30,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import dev.motty.input.DpadSide
 import dev.motty.input.InputSettings
@@ -44,16 +44,21 @@ import dev.motty.input.Shortcuts
 import dev.motty.input.sendSteps
 import dev.motty.terminal.TerminalKey
 import dev.motty.terminal.TerminalSession
+import dev.motty.ui.design.FloatingKeyBar
+import dev.motty.ui.design.Keycap
+import dev.motty.ui.design.KeycapBox
+import dev.motty.ui.design.MottyColors
+import dev.motty.ui.design.MottyShapes
+import dev.motty.ui.design.MottyType
+import dev.motty.ui.design.PillChip
+import dev.motty.ui.design.Text
 import kotlin.math.abs
 import kotlin.math.hypot
 
-private val BarColor = Color(0xFF1C1F24)
-private val KeyColor = Color(0xFF2C3038)
-private val ActiveColor = Color(0xFF7FE0B4)
-
 /**
- * The input row under the terminal: the keys a phone keyboard lacks, an optional D-pad and a
- * button for the shortcut panel, which opens above the row.
+ * The floating key bar under the terminal: the keys a phone keyboard lacks, an optional D-pad
+ * and [extras] scroll; [trailing] and the shortcut-panel key (✳) stay put on the right. The panel
+ * opens above the keys inside the bar.
  */
 @Composable
 fun TerminalToolbar(
@@ -63,42 +68,42 @@ fun TerminalToolbar(
     onTogglePanel: () -> Unit,
     onSelectGroup: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    extras: @Composable RowScope.() -> Unit = {},
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth().background(BarColor)) {
-        if (panelOpen) ShortcutPanel(session, settings, onSelectGroup, onOpenSettings)
-        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            ToolbarKey("⌘", active = panelOpen, onPress = onTogglePanel)
-            if (settings.dpad == DpadSide.LEFT) Dpad(session, Modifier.padding(start = 4.dp))
-            Row(
-                Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                for (key in settings.visibleKeys) {
-                    ToolbarKey(key.label, active = key.isLatched(session), repeats = key.repeats) {
-                        key.press(session, settings.prefixSteps)
-                    }
+    FloatingKeyBar(
+        Modifier.testTag("terminal-toolbar"),
+        panel = if (panelOpen) ({ ShortcutPanel(session, settings, onSelectGroup, onOpenSettings) }) else null,
+    ) {
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (settings.dpad == DpadSide.LEFT) Dpad(session)
+            for (key in settings.visibleKeys) {
+                ToolbarKey(key.label, active = key.isLatched(session), repeats = key.repeats) {
+                    key.press(session, settings.prefixSteps)
                 }
             }
             if (settings.dpad == DpadSide.RIGHT) Dpad(session)
-            trailing()
+            extras()
         }
+        ToolbarKey("✳", active = panelOpen, plain = true, onPress = onTogglePanel)
+        trailing()
     }
 }
 
 /** A key that fires on release, or while held when it [repeats]; a scroll of the row cancels it. */
 @Composable
-private fun ToolbarKey(label: String, active: Boolean = false, repeats: Boolean = false, onPress: () -> Unit) {
+private fun ToolbarKey(label: String, active: Boolean = false, repeats: Boolean = false, plain: Boolean = false, onPress: () -> Unit) {
     var pressed by remember { mutableStateOf(false) }
     val currentOnPress by rememberUpdatedState(onPress)
-    Surface(
-        color = when {
-            active -> ActiveColor
-            pressed -> Color(0xFF454B57)
-            else -> KeyColor
-        },
-        contentColor = if (active) Color.Black else Color.White,
-        shape = MaterialTheme.shapes.small,
+    Keycap(
+        label = label,
+        active = active,
+        pressed = pressed,
+        plain = plain,
         modifier = Modifier.pointerInput(repeats) {
             awaitEachGesture {
                 awaitFirstDown()
@@ -123,9 +128,7 @@ private fun ToolbarKey(label: String, active: Boolean = false, repeats: Boolean 
                 }
             }
         },
-    ) {
-        Text(label, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp))
-    }
+    )
 }
 
 /**
@@ -136,10 +139,9 @@ private fun ToolbarKey(label: String, active: Boolean = false, repeats: Boolean 
 private fun Dpad(session: TerminalSession, modifier: Modifier = Modifier) {
     var direction by remember { mutableStateOf<Int?>(null) }
     val currentSession by rememberUpdatedState(session)
-    Box(
+    KeycapBox(
         modifier
             .size(width = 72.dp, height = 44.dp)
-            .background(KeyColor, MaterialTheme.shapes.small)
             .pointerInput(Unit) {
                 val threshold = 12.dp.toPx()
                 awaitEachGesture {
@@ -196,8 +198,8 @@ private fun BoxScope.DpadArrow(
 ) {
     Text(
         glyph,
-        color = if (active == key) ActiveColor else Color(0xFFB0B0B0),
-        style = MaterialTheme.typography.labelSmall,
+        color = if (active == key) MottyColors.accent else MottyColors.textSecondary,
+        fontSize = 11.sp,
         modifier = Modifier.align(alignment).padding(horizontal = 8.dp, vertical = 2.dp),
     )
 }
@@ -219,10 +221,10 @@ private fun ShortcutPanel(
 ) {
     val groups = Shortcuts.groups(settings.shortcuts)
     val group = groups.firstOrNull { it.id == settings.panelGroup } ?: groups.first()
-    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(top = 4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 6.dp)) {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             for (g in groups) {
                 PanelChip(g.title, selected = g.id == group.id) { onSelectGroup(g.id) }
@@ -230,15 +232,15 @@ private fun ShortcutPanel(
             PanelChip("Settings", selected = false, onClick = onOpenSettings)
         }
         FlowRow(
-            Modifier.fillMaxWidth().heightIn(max = 168.dp).verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            Modifier.fillMaxWidth().heightIn(max = 168.dp).verticalScroll(rememberScrollState()).padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (group.shortcuts.isEmpty()) {
                 Text(
                     "No shortcuts of your own yet. Add them in Settings.",
-                    color = Color(0xFFB0B0B0),
-                    style = MaterialTheme.typography.bodySmall,
+                    color = MottyColors.textSecondary,
+                    style = MottyType.rowSubtitle,
                     modifier = Modifier.padding(8.dp),
                 )
             }
@@ -255,23 +257,14 @@ private fun send(session: TerminalSession, shortcut: Shortcut, settings: InputSe
 
 @Composable
 private fun PanelChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        color = if (selected) ActiveColor else Color.Transparent,
-        contentColor = if (selected) Color.Black else Color(0xFFB0B0B0),
-        shape = MaterialTheme.shapes.small,
-    ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-    }
+    PillChip(label, selected = selected, onClick = onClick)
 }
 
 @Composable
 private fun ShortcutButton(shortcut: Shortcut, onClick: () -> Unit) {
-    Surface(onClick = onClick, color = KeyColor, contentColor = Color.White, shape = MaterialTheme.shapes.small) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-            Text(shortcut.label.ifBlank { shortcut.keys }, style = MaterialTheme.typography.labelLarge)
-            Text(shortcut.keys, color = Color(0xFF9AA0AA), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
-        }
+    Column(Modifier.clip(MottyShapes.small).background(MottyColors.card).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Text(shortcut.label.ifBlank { shortcut.keys }, color = MottyColors.text, style = MottyType.rowSubtitle)
+        Text(shortcut.keys, color = MottyColors.textSecondary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
     }
 }
 

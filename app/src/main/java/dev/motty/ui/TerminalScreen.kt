@@ -1,8 +1,14 @@
 package dev.motty.ui
 
+import android.content.ClipboardManager
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,36 +17,30 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.ViewSidebar
-import androidx.compose.material.icons.filled.AccountTree
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.KeyboardHide
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.automirrored.outlined.ViewSidebar
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.KeyboardHide
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -48,22 +48,27 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.motty.input.InputSettingsStore
 import dev.motty.input.VolumeKeys
 import dev.motty.terminal.TerminalSession
 import dev.motty.terminal.render.TerminalSurfaceView
-import dev.motty.ui.common.PreviewTag
-import dev.motty.ui.common.previewToast
+import dev.motty.ui.design.Icon
+import dev.motty.ui.design.Keycap
 import dev.motty.ui.design.MottyColors
-
-private val HeaderColor = Color(0xFF1C1F24)
-private val HeaderContent = Color(0xFFE2E6EA)
+import dev.motty.ui.design.PreviewMarker
+import dev.motty.ui.design.RoundIconButton
+import dev.motty.ui.design.TerminalSheetTop
+import dev.motty.ui.design.Text
+import dev.motty.ui.design.TransportPill
+import dev.motty.ui.design.previewToast
+import dev.motty.ui.design.toast
 
 /**
- * The terminal: header with minimize, sidebar, title, transport and the diff and preview
- * buttons; the terminal itself; the key toolbar with dictation, Chat View and keyboard at its
- * end. Back minimizes, so the session waits on Home.
+ * The terminal, laid out like a sheet over Home: a grab handle and one-line header (minimize,
+ * sidebar, `host: session`, transport, code panel, preview), the terminal, and the floating key
+ * bar. Back or a drag down on the header minimizes, so the session waits on Home.
  */
 @Composable
 fun TerminalScreen(
@@ -77,7 +82,7 @@ fun TerminalScreen(
     onOpenCode: () -> Unit = {},
     onOpenPreview: () -> Unit = {},
     onOpenChat: () -> Unit = {},
-    onOpenToolbarSettings: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
     sidebar: (@Composable (onClose: () -> Unit) -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -88,55 +93,39 @@ fun TerminalScreen(
     var sidebarOpen by rememberSaveable { mutableStateOf(false) }
     var dictating by remember { mutableStateOf(false) }
     var keyboardShown by remember { mutableStateOf(true) }
-    var menu by remember { mutableStateOf(false) }
+    var dragged by remember { mutableFloatStateOf(0f) }
     var terminalView by remember { mutableStateOf<TerminalSurfaceView?>(null) }
     fun refocus() {
         terminalView?.requestFocus()
     }
     BackHandler(onBack = onMinimize)
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
-            Row(
-                Modifier.fillMaxWidth().background(HeaderColor).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(top = 6.dp)) {
+            TerminalSheetTop(
+                Modifier.draggable(
+                    orientation = Orientation.Vertical,
+                    state = rememberDraggableState { delta -> dragged += delta },
+                    onDragStarted = { dragged = 0f },
+                    onDragStopped = { if (dragged > MINIMIZE_DRAG_PX) onMinimize() },
+                ),
             ) {
-                HeaderButton(Icons.Filled.Remove, "Minimize", MottyColors.attention, onMinimize)
-                HeaderButton(Icons.AutoMirrored.Filled.ViewSidebar, "Sidebar", MottyColors.ok) { sidebarOpen = true }
-                Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                    Text(
-                        title,
-                        color = HeaderContent,
-                        fontFamily = FontFamily.Monospace,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        listOfNotNull(subtitle, if (connected) "connected" else "offline").joinToString(" · "),
-                        color = if (connected) Color(0xFF7FE0B4) else Color(0xFFB0B0B0),
-                        fontFamily = FontFamily.Monospace,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                    )
-                }
-                Surface(color = Color(0xFF2C3E50), contentColor = Color(0xFF9FD3FF), shape = MaterialTheme.shapes.small) {
-                    Text(transport, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                }
-                HeaderButton(Icons.Filled.AccountTree, "Diff", Color(0xFFF08A4B), onOpenCode)
-                HeaderButton(Icons.Filled.Language, "Web preview", Color(0xFF8C8CF0), onOpenPreview)
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = HeaderContent) }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("Toolbar & shortcuts") }, onClick = {
-                            menu = false
-                            onOpenToolbarSettings()
-                        })
-                        DropdownMenuItem(text = { Text("Close session") }, onClick = {
-                            menu = false
-                            onDisconnect()
-                        })
-                    }
-                }
+                HeaderCircle(Icons.Outlined.Remove, "Minimize", MottyColors.minimize, onMinimize)
+                Spacer(Modifier.width(8.dp))
+                HeaderCircle(Icons.AutoMirrored.Outlined.ViewSidebar, "Sidebar", MottyColors.sidebar) { sidebarOpen = true }
+                Text(
+                    listOfNotNull(title, subtitle?.substringAfter(" · ")).joinToString(": "),
+                    color = if (connected) MottyColors.text else MottyColors.textSecondary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp).testTag("terminal-title"),
+                )
+                TransportPill(if (connected) transport else "offline", Modifier.testTag("terminal-transport"))
+                Spacer(Modifier.width(8.dp))
+                HeaderCircle(Icons.Outlined.AccountTree, "Diff", MottyColors.diff, onOpenCode)
+                Spacer(Modifier.width(8.dp))
+                HeaderCircle(Icons.Outlined.Explore, "Web preview", MottyColors.compass, onOpenPreview)
             }
             AndroidView(
                 factory = { context ->
@@ -169,10 +158,23 @@ fun TerminalScreen(
                     onTogglePanel = { panelOpen = !panelOpen },
                     onSelectGroup = { group -> store.update { it.copy(panelGroup = group) } },
                     onOpenSettings = { settingsOpen = true },
+                    extras = {
+                        ToolbarIcon(Icons.AutoMirrored.Outlined.FormatListBulleted, "Sessions") { sidebarOpen = true }
+                        ToolbarIcon(Icons.Outlined.ContentPaste, "Paste") {
+                            val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
+                            val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+                            if (text.isNullOrEmpty()) {
+                                toast(context, "Clipboard is empty")
+                            } else if (!session.paste(text)) {
+                                toast(context, "Not pasted: the text has control characters")
+                            }
+                        }
+                        ToolbarIcon(Icons.Outlined.History, "History", onOpenHistory)
+                        ToolbarIcon(Icons.Outlined.Mic, "Dictate") { dictating = true }
+                        ToolbarIcon(Icons.AutoMirrored.Outlined.Chat, "Chat View", onOpenChat)
+                    },
                 ) {
-                    ToolbarIcon(Icons.Filled.Mic, "Dictate") { dictating = true }
-                    ToolbarIcon(Icons.AutoMirrored.Filled.Chat, "Chat View", onOpenChat)
-                    ToolbarIcon(if (keyboardShown) Icons.Filled.KeyboardHide else Icons.Filled.Keyboard, "Keyboard") {
+                    ToolbarIcon(if (keyboardShown) Icons.Outlined.KeyboardHide else Icons.Outlined.Keyboard, "Keyboard", plain = true) {
                         val view = terminalView ?: return@ToolbarIcon
                         if (keyboardShown) {
                             context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
@@ -205,42 +207,48 @@ fun TerminalScreen(
 }
 
 @Composable
-private fun HeaderButton(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
-    FilledIconButton(
-        onClick = onClick,
-        colors = IconButtonDefaults.filledIconButtonColors(containerColor = color, contentColor = Color.Black),
-        modifier = Modifier.padding(horizontal = 2.dp).size(32.dp).testTag("terminal-$label"),
-    ) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(18.dp))
-    }
+private fun HeaderCircle(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
+    RoundIconButton(
+        icon,
+        label,
+        onClick,
+        modifier = Modifier.testTag("terminal-$label"),
+        container = color,
+        tint = Color.Black,
+        size = 28.dp,
+        iconSize = 17.dp,
+    )
 }
 
 @Composable
-private fun ToolbarIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
-        Icon(icon, contentDescription = label, tint = Color.White)
-    }
+private fun ToolbarIcon(icon: ImageVector, label: String, plain: Boolean = false, onClick: () -> Unit) {
+    Keycap(Modifier.clip(CircleShape).clickable(onClick = onClick), icon = icon, contentDescription = label, plain = plain)
 }
 
-/** Shown instead of the toolbar while dictating. */
+/** Shown instead of the key bar while dictating. */
 @Composable
 private fun DictationBar(onStop: () -> Unit) {
     val context = LocalContext.current
     Row(
-        Modifier.fillMaxWidth().background(HeaderColor).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).background(Color.Black, CircleShape).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.Mic, contentDescription = null, tint = Color(0xFFFF6B6B))
+        Icon(Icons.Outlined.Mic, contentDescription = null, tint = MottyColors.destructive)
         Spacer(Modifier.width(12.dp))
-        Text("Dictating…", color = Color.White, modifier = Modifier.weight(1f))
-        PreviewTag()
+        Text("Dictating…", color = MottyColors.text, modifier = Modifier.weight(1f))
+        PreviewMarker()
         Spacer(Modifier.width(12.dp))
-        FilledIconButton(
+        RoundIconButton(
+            Icons.Outlined.Pause,
+            "Stop dictation",
             onClick = {
                 previewToast(context, "the transcript would be typed into the terminal")
                 onStop()
             },
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFFF6B6B), contentColor = Color.White),
-        ) { Icon(Icons.Filled.Pause, contentDescription = "Stop dictation") }
+            container = MottyColors.destructive,
+        )
     }
 }
+
+/** How far the header must be dragged down to minimize. */
+private const val MINIMIZE_DRAG_PX = 120f
