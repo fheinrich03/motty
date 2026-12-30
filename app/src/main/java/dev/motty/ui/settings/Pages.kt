@@ -43,12 +43,13 @@ enum class Page(val title: String, val moshi: String, val status: Status = Statu
     VOICE("Voice", "Settings › Voice"),
     GESTURES("Gestures", "Settings › Gestures"),
     RUNES("Runes", "Settings › Runes"),
-    HARDWARE_KEYBOARD("Hardware keyboard", "Settings › Hardware Keyboard"),
+    HARDWARE_KEYBOARD("External keyboard", "Settings › Input › External Keyboard"),
     ADVANCED("Advanced", "Settings › Advanced"),
     THEME("Theme", "Settings › Theme"),
     FONTS("Fonts & size", "Settings › Fonts & Size"),
-    SECURITY("Security", "Settings › Security & Sync"),
-    SUPPORT("Support", "Settings › Support"),
+    SUPPORT("Support", "Settings › Help › Support"),
+    WHATS_NEW("What's new", "Settings › Help › What's New"),
+    PREVIEW_FEATURES("Preview features", "motty only: what is still sample data", Status.REAL),
     HOST_AGENTS("Agents", "Host › Agents"),
     HOST_OPTIONS("Options", "Host › Options"),
     HOST_DOCTOR("Doctor", "Host › Doctor"),
@@ -91,6 +92,8 @@ sealed interface PageRow {
 }
 
 data class PageSection(val title: String?, val rows: List<PageRow>, val footer: String? = null)
+
+private val hostPages = setOf(Page.HOST_AGENTS, Page.HOST_OPTIONS, Page.HOST_DOCTOR, Page.HOST_PAIRING)
 
 /** Values of the sample settings, kept for the life of the process. */
 object PreviewSettings {
@@ -324,16 +327,6 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
         PageSection("Chat View text", listOf(PageRow.Choice("font.chatSize", "Size", listOf("14", "15", "16", "18"), default = 2))),
         PageSection(null, listOf(PageRow.Action("Import font…", Icons.Filled.Add, run = preview("import a TTF or OTF file")))),
     )
-    Page.SECURITY -> listOf(
-        PageSection(
-            null,
-            listOf(
-                PageRow.Toggle("sec.bioKeys", "Biometrics for keys", false, Icons.Filled.Fingerprint, "Ask before a private key is used or copied"),
-                PageRow.Toggle("sec.bioResume", "Biometrics on resume", false, Icons.Filled.Lock),
-            ),
-            footer = "motty keeps keys encrypted with the Android Keystore today.",
-        ),
-    )
     Page.SUPPORT -> listOf(
         PageSection(
             null,
@@ -344,6 +337,51 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
                 PageRow.Action("Open an issue on GitHub", Icons.Filled.BugReport, run = preview("open a prefilled GitHub issue")),
                 PageRow.Action("Copy diagnostic info", Icons.Filled.ContentCopy, run = preview("copy version and device info")),
             ),
+        ),
+    )
+    Page.WHATS_NEW -> listOf(
+        PageSection(
+            "This build",
+            listOf(
+                PageRow.Paragraph("Home shows your agents: Inbox by what needs you, Spaces by host and workspace."),
+                PageRow.Paragraph("The terminal opens like a sheet with a floating key bar; drag the header down to minimize."),
+                PageRow.Paragraph("Settings are grouped like Moshi's: connections, terminal, agents, input, security, general, help."),
+            ),
+        ),
+    )
+    Page.PREVIEW_FEATURES -> listOf(
+        PageSection(
+            null,
+            listOf(
+                PageRow.Paragraph(
+                    "These parts of motty show sample data until motty-host reports real agents. They carry a small grey dot next to their title.",
+                ),
+            ),
+        ),
+        PageSection(
+            "Screens",
+            listOf(
+                PageRow.Info("Agents on Home (Inbox, Spaces)", "Sample"),
+                PageRow.Nav("Chief") { it.open(Route.Chief) },
+                PageRow.Nav("Code panel") { it.open(Route.Code()) },
+                PageRow.Nav("Web preview") { it.open(Route.Browser("vite")) },
+                PageRow.Nav("Inbox page") { it.open(Route.Inbox) },
+            ),
+        ),
+        PageSection(
+            "Sheets",
+            listOf(
+                PageRow.Info("Agent details and replies", "Sample"),
+                PageRow.Info("Usage, cost and servers", "Sample"),
+                PageRow.Info("Devices and web servers", "Sample"),
+                PageRow.Info("Terminal history and dictation", "Sample"),
+            ),
+        ),
+        PageSection(
+            "Settings pages",
+            Page.entries.filter { it.status != Status.REAL && it !in hostPages }.map { page ->
+                PageRow.Nav(page.title, if (page.status == Status.PARTLY) "Partly real" else null) { it.open(Route.SettingsPage(page)) }
+            },
         ),
     )
     Page.HOST_AGENTS -> listOf(

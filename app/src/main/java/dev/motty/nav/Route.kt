@@ -43,7 +43,7 @@ sealed class Route(val title: String, val moshi: String, val status: Status) {
 
     data object Toolbar : Route("Toolbar & shortcuts", "Settings › Toolbar / Shortcuts", Status.REAL)
 
-    data object HomeSettings : Route("Home", "Settings › Home", Status.PARTLY)
+    data object HomeSettings : Route("Start", "Settings › General › Start", Status.PARTLY)
 
     data class SettingsPage(val page: Page) : Route(page.title, page.moshi, page.status)
 
