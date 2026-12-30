@@ -176,7 +176,6 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
             hostCount = model.hosts.size,
             keyCount = model.keys.size,
             onOpen = nav::push,
-            onPush = actions::openPush,
             onAbout = actions::openAbout,
             onBack = back,
             startValue = if (model.homeStyle == HomeStyle.AGENT) "Agent-focused" else "Terminal-focused",

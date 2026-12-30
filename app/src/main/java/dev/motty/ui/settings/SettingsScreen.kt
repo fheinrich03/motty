@@ -63,7 +63,6 @@ fun SettingsScreen(
     hostCount: Int,
     keyCount: Int,
     onOpen: (Route) -> Unit,
-    onPush: () -> Unit,
     onAbout: () -> Unit,
     onBack: () -> Unit,
     startValue: String = "",
