@@ -169,9 +169,9 @@ fun TerminalScreen(
                                 toast(context, "Not pasted: the text has control characters")
                             }
                         }
-                        ToolbarIcon(Icons.Outlined.History, "History", onOpenHistory)
+                        ToolbarIcon(Icons.Outlined.History, "History", onClick = onOpenHistory)
                         ToolbarIcon(Icons.Outlined.Mic, "Dictate") { dictating = true }
-                        ToolbarIcon(Icons.AutoMirrored.Outlined.Chat, "Chat View", onOpenChat)
+                        ToolbarIcon(Icons.AutoMirrored.Outlined.Chat, "Chat View", onClick = onOpenChat)
                     },
                 ) {
                     ToolbarIcon(if (keyboardShown) Icons.Outlined.KeyboardHide else Icons.Outlined.Keyboard, "Keyboard", plain = true) {
