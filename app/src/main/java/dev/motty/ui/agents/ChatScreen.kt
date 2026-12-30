@@ -79,7 +79,7 @@ import dev.motty.features.chat.ChatItem
 import dev.motty.nav.Route
 import dev.motty.ui.common.PreviewTag
 import dev.motty.ui.common.previewToast
-import dev.motty.ui.theme.StatusColors
+import dev.motty.ui.design.MottyColors
 
 /** What Chat View can open around it. */
 class ChatActions(
@@ -208,8 +208,8 @@ private fun ChatItemView(item: ChatItem, actions: ChatActions) {
                         Icon(Icons.Filled.Terminal, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                         Text(item.name, style = MaterialTheme.typography.labelLarge, fontFamily = FontFamily.Monospace)
                         Text(item.target, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text(item.summary, style = MaterialTheme.typography.labelSmall, color = StatusColors.ok)
-                        if (item.ok) Icon(Icons.Filled.Check, contentDescription = "Succeeded", modifier = Modifier.size(16.dp), tint = StatusColors.ok)
+                        Text(item.summary, style = MaterialTheme.typography.labelSmall, color = MottyColors.ok)
+                        if (item.ok) Icon(Icons.Filled.Check, contentDescription = "Succeeded", modifier = Modifier.size(16.dp), tint = MottyColors.ok)
                     }
                     if (open) {
                         HorizontalDivider(Modifier.padding(vertical = 8.dp))

@@ -73,7 +73,7 @@ import dev.motty.nav.Route
 import dev.motty.ui.common.MottyScaffold
 import dev.motty.ui.common.SectionHeader
 import dev.motty.ui.common.previewToast
-import dev.motty.ui.theme.StatusColors
+import dev.motty.ui.design.MottyColors
 
 private val AddedColor = Color(0x3329B36B)
 private val RemovedColor = Color(0x33E0525A)
@@ -202,7 +202,7 @@ private fun ChangesTab(onOpen: (Route) -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Text("+${changes.sumOf { it.added }}", color = StatusColors.ok, style = MaterialTheme.typography.labelMedium)
+                Text("+${changes.sumOf { it.added }}", color = MottyColors.ok, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.width(6.dp))
                 Text("−${changes.sumOf { it.removed }}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
             }
@@ -234,7 +234,7 @@ private fun ChangeRow(change: FileChange, onClick: () -> Unit, onStage: (Boolean
             Text(change.name, style = MaterialTheme.typography.bodyLarge)
             Text(change.folder, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text("+${change.added}", color = StatusColors.ok, style = MaterialTheme.typography.labelMedium)
+        Text("+${change.added}", color = MottyColors.ok, style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.width(6.dp))
         if (change.removed > 0) Text("−${change.removed}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
         val staged = change.area == ChangeArea.STAGED
@@ -301,9 +301,9 @@ private fun BranchesTab() {
                 }
                 branch.ci?.let { ci ->
                     val color = when (ci) {
-                        "passing" -> StatusColors.ok
+                        "passing" -> MottyColors.ok
                         "failing" -> MaterialTheme.colorScheme.error
-                        else -> StatusColors.busy
+                        else -> MottyColors.busy
                     }
                     Text(ci, color = color, style = MaterialTheme.typography.labelMedium)
                 }

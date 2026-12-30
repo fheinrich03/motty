@@ -37,7 +37,6 @@ import dev.motty.data.HomeStyle
 import dev.motty.nav.Route
 import dev.motty.ui.common.GroupDivider
 import dev.motty.ui.common.MottyScaffold
-import dev.motty.ui.common.PreviewNote
 import dev.motty.ui.common.SectionHeader
 import dev.motty.ui.common.SettingsGroup
 import dev.motty.ui.common.SettingsRow
@@ -70,7 +69,6 @@ fun HomeSettingsScreen(style: HomeStyle, onStyle: (HomeStyle) -> Unit, onBack: (
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(16.dp),
             )
-            PreviewNote("The style works; the options below are samples.")
             Spacer(Modifier.height(8.dp))
             SettingsGroup(footer = "Screen stays on while Home is open.") {
                 PreviewToggle("home.keepOn", "Keep screen on", Icons.Filled.LightMode)

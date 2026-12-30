@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Window theme only; the UI itself is styled by Compose (MottyTheme). -->
-    <style name="Theme.Motty" parent="android:Theme.Material.NoActionBar" />
+    <!-- Window theme only; the UI itself is styled by Compose (MottyTheme in dev.motty.ui.design). -->
+    <style name="Theme.Motty" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/motty_background</item>
+        <item name="android:colorBackground">@color/motty_background</item>
+    </style>
 </resources>

@@ -48,7 +48,7 @@ import dev.motty.features.usage.UsageWindow
 import dev.motty.ui.agents.AgentAvatar
 import dev.motty.ui.common.SheetTitle
 import dev.motty.ui.common.previewToast
-import dev.motty.ui.theme.StatusColors
+import dev.motty.ui.design.MottyColors
 import java.util.Locale
 
 /** Usage, cost and server load: the sheet behind the usage pill. */
@@ -128,7 +128,7 @@ private fun WindowRow(window: UsageWindow) {
         Box(Modifier.weight(1f).height(8.dp)) {
             LinearProgressIndicator(
                 progress = { window.percent / 100f },
-                color = if (window.percent >= 90) StatusColors.attention else MaterialTheme.colorScheme.primary,
+                color = if (window.percent >= 90) MottyColors.attention else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxWidth().fillMaxHeight(),
             )
             window.pace?.let { pace ->
@@ -230,7 +230,7 @@ private fun ServerOverview(server: ServerStats) {
                     Modifier
                         .weight(1f)
                         .height((56 * load / 100).coerceAtLeast(2).dp)
-                        .background(if (load > 60) StatusColors.attention else MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraSmall),
+                        .background(if (load > 60) MottyColors.attention else MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraSmall),
                 )
             }
         }

@@ -5,7 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import dev.motty.ui.design.enableMottyEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,13 +24,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.motty.terminal.GhosttyTerminal
-import dev.motty.ui.theme.MottyTheme
+import dev.motty.ui.design.MottyTheme
 
 /** Version, license and third-party notices. Opened from Settings › About. */
 class AboutActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableMottyEdgeToEdge()
         val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         val notices = readAsset(this, NOTICES_ASSET)
         val license = readAsset(this, LICENSE_ASSET)

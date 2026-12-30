@@ -55,7 +55,7 @@ import dev.motty.terminal.TerminalSession
 import dev.motty.terminal.render.TerminalSurfaceView
 import dev.motty.ui.common.PreviewTag
 import dev.motty.ui.common.previewToast
-import dev.motty.ui.theme.StatusColors
+import dev.motty.ui.design.MottyColors
 
 private val HeaderColor = Color(0xFF1C1F24)
 private val HeaderContent = Color(0xFFE2E6EA)
@@ -100,8 +100,8 @@ fun TerminalScreen(
                 Modifier.fillMaxWidth().background(HeaderColor).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                HeaderButton(Icons.Filled.Remove, "Minimize", StatusColors.attention, onMinimize)
-                HeaderButton(Icons.AutoMirrored.Filled.ViewSidebar, "Sidebar", StatusColors.ok) { sidebarOpen = true }
+                HeaderButton(Icons.Filled.Remove, "Minimize", MottyColors.attention, onMinimize)
+                HeaderButton(Icons.AutoMirrored.Filled.ViewSidebar, "Sidebar", MottyColors.ok) { sidebarOpen = true }
                 Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
                     Text(
                         title,

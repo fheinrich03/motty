@@ -76,7 +76,7 @@ import dev.motty.ui.common.previewToast
 import dev.motty.ui.settings.HostRow
 import dev.motty.ui.settings.Page
 import dev.motty.ui.settings.PreviewSettings
-import dev.motty.ui.theme.StatusColors
+import dev.motty.ui.design.MottyColors
 
 /** Home in the style chosen under Settings › Home. */
 @Composable
@@ -140,7 +140,7 @@ private fun TerminalHome(model: MottyViewModel) {
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            StatusDot(StatusColors.ok)
+                            StatusDot(MottyColors.ok)
                             Text("motty-host", style = MaterialTheme.typography.labelMedium)
                         }
                     }
@@ -189,7 +189,7 @@ private fun LiveSessionCard(model: MottyViewModel) {
                 Modifier
                     .fillMaxWidth()
                     .height(120.dp)
-                    .background(StatusColors.terminal, MaterialTheme.shapes.large)
+                    .background(MottyColors.terminal, MaterialTheme.shapes.large)
                     .padding(10.dp),
             ) {
                 Column {
@@ -216,7 +216,7 @@ private fun LiveSessionCard(model: MottyViewModel) {
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Filled.Dns, contentDescription = null, modifier = Modifier.size(16.dp))
                 Text(host.label, style = MaterialTheme.typography.titleSmall)
-                StatusDot(if (model.linkState == LinkState.CONNECTED) StatusColors.ok else StatusColors.attention)
+                StatusDot(if (model.linkState == LinkState.CONNECTED) MottyColors.ok else MottyColors.attention)
             }
             Text(
                 model.tmuxSession?.let { ">_ $it" } ?: ">_ shell",
@@ -332,7 +332,7 @@ private fun LiveSessionBar(model: MottyViewModel) {
                 Text(host.label, style = MaterialTheme.typography.titleSmall)
                 Text(model.tmuxSession ?: "shell", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
             }
-            StatusDot(if (model.linkState == LinkState.CONNECTED) StatusColors.ok else StatusColors.attention)
+            StatusDot(if (model.linkState == LinkState.CONNECTED) MottyColors.ok else MottyColors.attention)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         }
     }

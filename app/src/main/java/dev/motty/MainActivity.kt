@@ -6,7 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import dev.motty.ui.design.enableMottyEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -50,14 +50,14 @@ import dev.motty.ui.settings.SettingsScreen
 import dev.motty.ui.settings.transport
 import dev.motty.ui.terminal.LiveTarget
 import dev.motty.ui.terminal.SessionSidebar
-import dev.motty.ui.theme.MottyTheme
+import dev.motty.ui.design.MottyTheme
 
 class MainActivity : ComponentActivity() {
     private val model: MottyViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableMottyEdgeToEdge()
         if (savedInstanceState == null) handleIntent(intent)
         // After an app kill, re-attach the tmux session that was live; no-op if one is open.
         model.restoreLastSession()

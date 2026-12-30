@@ -1,0 +1,202 @@
+package dev.motty.ui.design
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/** Grey all-caps label above a group, with optional content on the right (a count, a text action). */
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text.uppercase(), style = MottyType.sectionLabel, color = MottyColors.textSecondary, modifier = Modifier.weight(1f))
+        trailing()
+    }
+}
+
+/** A rounded dark card holding rows, with an optional grey footnote under it. */
+@Composable
+fun CardGroup(modifier: Modifier = Modifier, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxWidth().clip(MottyShapes.card).background(MottyColors.card), content = content)
+        if (footer != null) Footnote(footer, Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
+    }
+}
+
+/** Grey explanatory text under a group or on an empty page. */
+@Composable
+fun Footnote(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MottyType.rowSubtitle, color = MottyColors.textSecondary, modifier = modifier)
+}
+
+/** The hairline between two rows of a [CardGroup]. */
+@Composable
+fun RowDivider(modifier: Modifier = Modifier, inset: Dp = 16.dp) =
+    HorizontalDivider(modifier.padding(start = inset), thickness = 1.dp, color = MottyColors.separator)
+
+/**
+ * One row of a group: line icon, title, optional subtitle, a grey value on the right and a chevron
+ * when it opens something. [trailing] replaces the chevron, e.g. with a switch.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ListRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    iconTint: Color = MottyColors.textSecondary,
+    subtitle: String? = null,
+    subtitleMono: Boolean = false,
+    value: String? = null,
+    valueColor: Color = MottyColors.textSecondary,
+    titleColor: Color = MottyColors.text,
+    badge: String? = null,
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val clickable = onClick != null || onLongClick != null
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .then(if (clickable) Modifier.combinedClickable(onClick = onClick ?: {}, onLongClick = onLongClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(16.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MottyType.rowTitle, color = titleColor)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = if (subtitleMono) MottyType.meta else MottyType.rowSubtitle,
+                    color = MottyColors.textSecondary,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (value != null) {
+            Text(
+                value,
+                style = MottyType.rowTitle,
+                color = valueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 12.dp),
+            )
+        }
+        if (badge != null) Badge(badge, Modifier.padding(start = 8.dp))
+        when {
+            trailing != null -> Box(Modifier.padding(start = 12.dp)) { trailing() }
+            onClick != null -> Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MottyColors.textSecondary,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
+    }
+}
+
+/** A row whose only control is a switch; tapping the row toggles it too. */
+@Composable
+fun SwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    subtitle: String? = null,
+) {
+    ListRow(
+        title,
+        modifier = modifier,
+        icon = icon,
+        subtitle = subtitle,
+        onClick = { onCheckedChange(!checked) },
+        trailing = { AccentSwitch(checked, onCheckedChange) },
+    )
+}
+
+/** Material's switch in motty's colours: black thumb on green when on, white on grey when off. */
+@Composable
+fun AccentSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = MottyColors.onAccent,
+            checkedTrackColor = MottyColors.accent,
+            checkedBorderColor = MottyColors.accent,
+            uncheckedThumbColor = Color.White,
+            uncheckedTrackColor = Color(0xFF3A3D41),
+            uncheckedBorderColor = Color.Transparent,
+        ),
+    )
+}
+
+/** A tiny green label, e.g. "In use". */
+@Composable
+fun Badge(text: String, modifier: Modifier = Modifier, color: Color = MottyColors.accent, container: Color = MottyColors.accentContainer) {
+    Text(
+        text,
+        style = MottyType.rowSubtitle.copy(fontWeight = FontWeight.Medium),
+        color = color,
+        modifier = modifier.clip(MottyShapes.small).background(container).padding(horizontal = 6.dp, vertical = 1.dp),
+    )
+}
+
+@Composable
+fun StatusDot(color: Color, modifier: Modifier = Modifier, size: Dp = 8.dp) {
+    Box(modifier.size(size).background(color, CircleShape))
+}
+
+/** Grey monospace metadata such as `branch · 2 shells` or `host · workspace`. */
+@Composable
+fun MetaText(text: String, modifier: Modifier = Modifier, color: Color = MottyColors.textSecondary) {
+    Text(text, style = MottyType.meta, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+}
+
+/** Row content laid out in a line with the usual small gaps. */
+@Composable
+fun InlineRow(modifier: Modifier = Modifier, gap: Dp = 6.dp, content: @Composable RowScope.() -> Unit) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap), content = content)
+}

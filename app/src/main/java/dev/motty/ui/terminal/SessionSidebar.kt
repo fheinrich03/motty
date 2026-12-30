@@ -59,7 +59,7 @@ import dev.motty.ui.common.PreviewTag
 import dev.motty.ui.common.SectionHeader
 import dev.motty.ui.common.StatusDot
 import dev.motty.ui.common.previewToast
-import dev.motty.ui.theme.StatusColors
+import dev.motty.ui.design.MottyColors
 
 /** What the live session is, for the top of the sidebar. */
 data class LiveTarget(val host: String, val tmuxSession: String?, val connected: Boolean)
@@ -109,7 +109,7 @@ fun SessionSidebar(live: LiveTarget, onAgentMenu: (Agent) -> Unit, onClose: () -
                                     if (host == name) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                     size = 40.dp,
                                 )
-                                StatusDot(StatusColors.ok, Modifier.align(Alignment.BottomEnd))
+                                StatusDot(MottyColors.ok, Modifier.align(Alignment.BottomEnd))
                             }
                         }
                     }
@@ -141,7 +141,7 @@ fun SessionSidebar(live: LiveTarget, onAgentMenu: (Agent) -> Unit, onClose: () -
                                     Text(live.host, style = MaterialTheme.typography.bodyLarge)
                                     Text(live.tmuxSession?.let { "tmux · $it" } ?: "plain shell", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                                 }
-                                StatusDot(if (live.connected) StatusColors.ok else StatusColors.attention)
+                                StatusDot(if (live.connected) MottyColors.ok else MottyColors.attention)
                             }
                         }
                         item {

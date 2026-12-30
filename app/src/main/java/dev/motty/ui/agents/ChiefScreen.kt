@@ -50,7 +50,7 @@ import dev.motty.features.chat.ChiefItem
 import dev.motty.ui.common.PreviewTag
 import dev.motty.ui.common.StatusDot
 import dev.motty.ui.common.previewToast
-import dev.motty.ui.theme.StatusColors
+import dev.motty.ui.design.MottyColors
 
 /** The Chief: one conversation about all agents, with their open work and what waits on you. */
 @Composable
@@ -95,8 +95,8 @@ fun ChiefScreen(actions: ChatActions) {
             ) {
                 Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StatusDot(StatusColors.attention)
-                        Text("Waiting on you", style = MaterialTheme.typography.labelLarge, color = StatusColors.attention)
+                        StatusDot(MottyColors.attention)
+                        Text("Waiting on you", style = MaterialTheme.typography.labelLarge, color = MottyColors.attention)
                     }
                     Text(waiting.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
                 }
@@ -126,7 +126,7 @@ private fun ChiefItemView(item: ChiefItem) {
                 if (open) {
                     for (update in item.updates) {
                         Row(Modifier.padding(start = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp), tint = StatusColors.ok)
+                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp), tint = MottyColors.ok)
                             Spacer(Modifier.width(6.dp))
                             Text(update, style = MaterialTheme.typography.bodySmall)
                         }

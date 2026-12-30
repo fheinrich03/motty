@@ -11,7 +11,7 @@ import dev.motty.input.InputSettings
 import dev.motty.input.Shortcut
 import dev.motty.terminal.TerminalSession
 import dev.motty.terminal.render.TerminalSurfaceView
-import dev.motty.ui.theme.MottyTheme
+import dev.motty.ui.design.MottyTheme
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith

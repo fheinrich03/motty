@@ -10,7 +10,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import dev.motty.ui.design.enableMottyEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
@@ -41,7 +41,7 @@ import dev.motty.data.AuthMethod
 import dev.motty.data.Host
 import dev.motty.ui.HostKeyDialog
 import dev.motty.ui.PasswordDialog
-import dev.motty.ui.theme.MottyTheme
+import dev.motty.ui.design.MottyTheme
 
 /** Push setup: enable agent notifications per host. Opened from Settings. */
 class PushActivity : ComponentActivity() {
@@ -49,7 +49,7 @@ class PushActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableMottyEdgeToEdge()
         setContent {
             MottyTheme {
                 val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}

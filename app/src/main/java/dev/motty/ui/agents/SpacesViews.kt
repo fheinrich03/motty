@@ -35,7 +35,7 @@ import dev.motty.features.agents.AgentState
 import dev.motty.features.agents.Workspace
 import dev.motty.features.agents.ago
 import dev.motty.ui.common.StatusDot
-import dev.motty.ui.theme.StatusColors
+import dev.motty.ui.design.MottyColors
 
 /** Host chips over the spaces list: All plus one per host. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -180,7 +180,7 @@ private fun WorkspaceCard(
 @Composable
 fun CountDot(count: Int, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        StatusDot(StatusColors.ok)
+        StatusDot(MottyColors.ok)
         Text(count.toString(), style = MaterialTheme.typography.labelMedium)
     }
 }

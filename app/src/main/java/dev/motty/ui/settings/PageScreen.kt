@@ -36,7 +36,6 @@ import dev.motty.nav.Route
 import dev.motty.nav.Status
 import dev.motty.ui.common.GroupDivider
 import dev.motty.ui.common.MottyScaffold
-import dev.motty.ui.common.PreviewNote
 import dev.motty.ui.common.SectionHeader
 import dev.motty.ui.common.SettingsGroup
 import dev.motty.ui.common.SettingsRow
@@ -49,9 +48,6 @@ fun SettingsPageScreen(route: Route.SettingsPage, actions: PageActions, onBack: 
     val sections = pageSections(page)
     MottyScaffold(route, onBack = onBack) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-            if (page.status == Status.PARTLY) {
-                item { PreviewNote("Rows marked Preview are samples; the others work.") }
-            }
             itemsIndexed(sections) { _, section ->
                 if (section.title != null) SectionHeader(section.title) else Spacer(Modifier.height(12.dp))
                 SettingsGroup(footer = section.footer) {

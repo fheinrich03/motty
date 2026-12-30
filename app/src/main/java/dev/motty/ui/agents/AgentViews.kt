@@ -48,28 +48,28 @@ import dev.motty.features.agents.Ask
 import dev.motty.features.agents.ago
 import dev.motty.features.usage.UsageAccount
 import dev.motty.ui.common.Chip
-import dev.motty.ui.common.LetterAvatar
+import dev.motty.ui.design.LetterMark
 import dev.motty.ui.common.SectionHeader
 import dev.motty.ui.common.StatusDot
-import dev.motty.ui.theme.StatusColors
+import dev.motty.ui.design.MottyColors
 
-/** Letter avatar per agent kind, in theme containers instead of vendor logos. */
+/** Letter mark per agent kind, in a colour of its own instead of a vendor logo. */
 @Composable
-fun AgentAvatar(kind: AgentKind, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 28.dp) {
-    val scheme = MaterialTheme.colorScheme
-    val (container, content) = when (kind) {
-        AgentKind.CLAUDE -> scheme.primaryContainer to scheme.onPrimaryContainer
-        AgentKind.CODEX -> scheme.secondaryContainer to scheme.onSecondaryContainer
-        AgentKind.OPENCODE -> scheme.tertiaryContainer to scheme.onTertiaryContainer
-    }
-    LetterAvatar(kind.letters, container, content, modifier, size)
+fun AgentAvatar(kind: AgentKind, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 22.dp) {
+    LetterMark(kind.letters, kind.color(), modifier, size)
+}
+
+fun AgentKind.color(): Color = when (this) {
+    AgentKind.CLAUDE -> Color(0xFFE8825A)
+    AgentKind.CODEX -> Color(0xFF5CC8B4)
+    AgentKind.OPENCODE -> Color(0xFFA78BFA)
 }
 
 fun AgentState.color(): Color = when (this) {
-    AgentState.NEEDS_YOU -> StatusColors.attention
-    AgentState.WORKING -> StatusColors.busy
-    AgentState.DONE -> StatusColors.ok
-    AgentState.IDLE -> StatusColors.idle
+    AgentState.NEEDS_YOU -> MottyColors.attention
+    AgentState.WORKING -> MottyColors.busy
+    AgentState.DONE -> MottyColors.ok
+    AgentState.IDLE -> MottyColors.idle
 }
 
 /** Dot for most states, a small spinner while the agent works. */
@@ -115,7 +115,7 @@ fun AgentRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (agent.chief) Icon(Icons.Filled.EmojiEvents, "Chief", Modifier.size(16.dp), tint = StatusColors.attention)
+                    if (agent.chief) Icon(Icons.Filled.EmojiEvents, "Chief", Modifier.size(16.dp), tint = MottyColors.attention)
                     if (agent.muted) Icon(Icons.Filled.NotificationsOff, "Muted", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(
@@ -157,7 +157,7 @@ fun ApprovalStrip(ask: Ask.Approval, onApprove: () -> Unit, onDeny: () -> Unit, 
         FilledTonalIconButton(onClick = onDeny) { Icon(Icons.Filled.Close, contentDescription = "Deny") }
         FilledIconButton(
             onClick = onApprove,
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = StatusColors.ok, contentColor = Color.Black),
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = MottyColors.ok, contentColor = Color.Black),
         ) { Icon(Icons.Filled.Check, contentDescription = "Allow") }
     }
 }
@@ -190,7 +190,7 @@ fun LazyListScope.inboxItems(
             item(key = "header-$state") {
                 SectionHeader(state.label, Modifier.then(if (collapsible) Modifier.clickable(onClick = onToggleIdle) else Modifier)) {
                     if (state == AgentState.NEEDS_YOU) {
-                        Text("${list.size} need you", style = MaterialTheme.typography.labelMedium, color = StatusColors.attention)
+                        Text("${list.size} need you", style = MaterialTheme.typography.labelMedium, color = MottyColors.attention)
                     } else {
                         Text(list.size.toString(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

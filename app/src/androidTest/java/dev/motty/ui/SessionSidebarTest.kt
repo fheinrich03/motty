@@ -11,7 +11,7 @@ import dev.motty.terminal.TerminalSession
 import dev.motty.terminal.render.TerminalSurfaceView
 import dev.motty.ui.terminal.LiveTarget
 import dev.motty.ui.terminal.SessionSidebar
-import dev.motty.ui.theme.MottyTheme
+import dev.motty.ui.design.MottyTheme
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
