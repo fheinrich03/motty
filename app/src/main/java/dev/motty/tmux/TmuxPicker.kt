@@ -10,27 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.automirrored.filled.ViewQuilt
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalBottomSheetProperties
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material.icons.automirrored.outlined.ViewQuilt
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,12 +27,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.motty.features.Features
 import dev.motty.ui.agents.AgentAvatar
-import dev.motty.ui.common.PreviewTag
-import dev.motty.ui.common.previewToast
+import dev.motty.ui.design.Badge
+import dev.motty.ui.design.FilledField
+import dev.motty.ui.design.Icon
+import dev.motty.ui.design.LockedSheet
+import dev.motty.ui.design.MetaText
+import dev.motty.ui.design.MottyColors
+import dev.motty.ui.design.MottyType
+import dev.motty.ui.design.PreviewMarker
+import dev.motty.ui.design.RowDivider
+import dev.motty.ui.design.Segment
+import dev.motty.ui.design.SegmentPill
+import dev.motty.ui.design.Text
+import dev.motty.ui.design.TextAction
+import dev.motty.ui.design.previewToast
 import kotlinx.coroutines.CompletableDeferred
 
 /** Sessions found on the host, waiting for the user's pick. */
@@ -62,67 +59,52 @@ class TmuxPickerRequest(
  * The session picker after connecting: tabs for tmux (real), herdr and recent project folders
  * (previews), and Skip or Back for a plain shell.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TmuxPickerDialog(request: TmuxPickerRequest, onAnswer: (String?) -> Unit) {
     val context = LocalContext.current
     var tab by remember { mutableIntStateOf(0) }
     var newName by remember { mutableStateOf(suggestName(request.sessions)) }
     val tabs = listOf("Tmux", "Herdr", "Recent")
-    ModalBottomSheet(
-        onDismissRequest = { onAnswer(null) },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        // A stray swipe or tap beside the sheet must not pick a plain shell; Back and Skip do.
-        sheetGesturesEnabled = false,
-        properties = ModalBottomSheetProperties(shouldDismissOnClickOutside = false),
-        modifier = Modifier.testTag("session-picker"),
-    ) {
+    // A stray swipe or tap beside the sheet must not pick a plain shell; Back and Skip do.
+    LockedSheet(onDismissRequest = { onAnswer(null) }, modifier = Modifier.testTag("session-picker")) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                    tabs.forEachIndexed { index, label ->
-                        SegmentedButton(
-                            selected = tab == index,
-                            onClick = { tab = index },
-                            shape = SegmentedButtonDefaults.itemShape(index, tabs.size),
-                        ) { Text(label) }
-                    }
-                }
-                TextButton(onClick = { onAnswer(null) }) {
-                    Text("Skip")
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
-                }
+                SegmentPill(tabs.map { Segment(it) }, selected = tab, onSelect = { tab = it }, container = MottyColors.background)
+                Spacer(Modifier.weight(1f))
+                TextAction("Skip", { onAnswer(null) })
             }
-            Text(
-                "on ${request.hostLabel}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-            )
+            MetaText("on ${request.hostLabel}", Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 when (tab) {
                     0 -> {
                         for (session in request.sessions) {
                             SessionRow(session) { onAnswer(session.name) }
-                            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                            RowDivider(inset = 20.dp)
                         }
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                newName, { newName = it },
-                                label = { Text("New session") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
+                        val name = TmuxCommands.newSessionName(newName)
+                        val valid = TmuxCommands.isValidName(name)
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            FilledField(
+                                newName,
+                                { newName = it },
+                                Modifier.weight(1f),
+                                placeholder = "New session",
+                                mono = true,
+                                container = MottyColors.high,
                             )
-                            val name = TmuxCommands.newSessionName(newName)
-                            TextButton(onClick = { onAnswer(name) }, enabled = TmuxCommands.isValidName(name)) { Text("Start") }
+                            Spacer(Modifier.width(8.dp))
+                            TextAction(
+                                "Start",
+                                { if (valid) onAnswer(name) },
+                                color = if (valid) MottyColors.accent else MottyColors.textTertiary,
+                            )
                         }
                     }
                     1 -> {
                         PreviewHint("herdr workspaces will be attached once the herdr integration lands.")
                         for (workspace in Features.picker.herdr(request.hostLabel)) {
                             PickerRow(
-                                icon = { Icon(Icons.AutoMirrored.Filled.ViewQuilt, contentDescription = null) },
+                                icon = { Icon(Icons.AutoMirrored.Outlined.ViewQuilt, contentDescription = null, tint = MottyColors.textSecondary) },
                                 title = workspace.name,
                                 subtitle = workspace.session,
                                 badge = if (workspace.focused) "Focused" else null,
@@ -149,8 +131,8 @@ fun TmuxPickerDialog(request: TmuxPickerRequest, onAnswer: (String?) -> Unit) {
 @Composable
 private fun PreviewHint(text: String) {
     Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        PreviewTag()
-        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        PreviewMarker()
+        Text(text, style = MottyType.rowSubtitle, color = MottyColors.textSecondary)
     }
 }
 
@@ -163,17 +145,10 @@ private fun PickerRow(icon: @Composable () -> Unit, title: String, subtitle: Str
         icon()
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MottyType.rowTitle, color = MottyColors.text)
+            MetaText(subtitle)
         }
         if (badge != null) Badge(badge)
-    }
-}
-
-@Composable
-private fun Badge(text: String) {
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.small) {
-        Text(text, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
     }
 }
 
@@ -183,13 +158,13 @@ private fun SessionRow(session: TmuxSession, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.Terminal, contentDescription = null)
+        Icon(Icons.Outlined.Terminal, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(session.name, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleSmall)
+            Text(session.name, style = MottyType.meta.copy(fontSize = MottyType.rowTitle.fontSize), color = MottyColors.text)
             val windows = if (session.windows == 1) "1 window" else "${session.windows} windows"
             val active = DateUtils.getRelativeTimeSpanString(session.lastActivity * 1000)
-            Text("$windows · active $active", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            MetaText("$windows · active $active")
         }
         if (session.attached > 0) Badge("In use")
     }

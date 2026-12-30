@@ -8,9 +8,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import dev.motty.ui.design.enableMottyEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -18,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import dev.motty.data.HomeStyle
 import dev.motty.features.Features
 import dev.motty.input.InputSettingsStore
 import dev.motty.nav.Route
@@ -52,6 +50,9 @@ import dev.motty.ui.settings.SettingsScreen
 import dev.motty.ui.settings.transport
 import dev.motty.ui.terminal.LiveTarget
 import dev.motty.ui.terminal.SessionSidebar
+import dev.motty.ui.design.DialogAction
+import dev.motty.ui.design.DialogText
+import dev.motty.ui.design.MottyDialog
 import dev.motty.ui.design.MottyTheme
 import dev.motty.ui.design.popoverBackdrop
 
@@ -115,13 +116,14 @@ fun MottyApp(model: MottyViewModel) {
     model.hostKeyPrompt?.let { prompt -> HostKeyDialog(prompt, model::answerHostKey) }
     model.tmuxPicker?.let { request -> TmuxPickerDialog(request, model::answerTmux) }
     model.switchPrompt?.let { host ->
-        AlertDialog(
+        MottyDialog(
+            title = "Connect to ${host.label}?",
             onDismissRequest = { model.answerSwitch(false) },
-            title = { Text("Connect to ${host.label}?") },
-            text = { Text("motty keeps one terminal open. The session on ${model.sessionHost?.label.orEmpty()} closes; its tmux session keeps running on the host.") },
-            confirmButton = { TextButton(onClick = { model.answerSwitch(true) }) { Text("Close and connect") } },
-            dismissButton = { TextButton(onClick = { model.answerSwitch(false) }) { Text("Cancel") } },
-        )
+            confirm = DialogAction("Close and connect") { model.answerSwitch(true) },
+            dismiss = DialogAction("Cancel") { model.answerSwitch(false) },
+        ) {
+            DialogText("motty keeps one terminal open. The session on ${model.sessionHost?.label.orEmpty()} closes; its tmux session keeps running on the host.")
+        }
     }
     if (model.session != null) RequestNotificationPermission()
 }
@@ -177,6 +179,7 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
             onPush = actions::openPush,
             onAbout = actions::openAbout,
             onBack = back,
+            startValue = if (model.homeStyle == HomeStyle.AGENT) "Agent-focused" else "Terminal-focused",
         )
         Route.Hosts -> HostsScreen(model.hosts, model.hostActions, onAdd = { nav.sheet = Sheet.NewHost }, onBack = back)
         is Route.HostPage -> {

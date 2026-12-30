@@ -12,19 +12,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.motty.terminal.GhosttyTerminal
+import dev.motty.ui.design.CardGroup
+import dev.motty.ui.design.ListRow
+import dev.motty.ui.design.MottyColors
 import dev.motty.ui.design.MottyTheme
+import dev.motty.ui.design.MottyType
+import dev.motty.ui.design.PageScaffold
+import dev.motty.ui.design.RowDivider
+import dev.motty.ui.design.SectionLabel
+import dev.motty.ui.design.Text
 
 /** Version, license and third-party notices. Opened from Settings › About. */
 class AboutActivity : ComponentActivity() {
@@ -53,27 +53,26 @@ class AboutActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AboutScreen(version: String, notices: String, license: String, onBack: () -> Unit) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("About motty") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-            )
-        },
-    ) { padding ->
+    PageScaffold("About motty", onBack = onBack) { padding ->
         SelectionContainer {
-            LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
+            LazyColumn(Modifier.fillMaxSize().padding(padding)) {
                 item {
-                    Text("motty $version", style = MaterialTheme.typography.titleMedium)
+                    CardGroup(Modifier.padding(top = 8.dp)) {
+                        ListRow("Version", value = version)
+                        RowDivider()
+                        ListRow("License", value = "GPL-3.0-or-later")
+                        RowDivider()
+                        ListRow("Source code", subtitle = "https://github.com/fheinrich03/motty", subtitleMono = true)
+                        RowDivider()
+                        ListRow("Terminal emulation", subtitle = "libghostty-vt ${GhosttyTerminal.libraryVersion}", subtitleMono = true)
+                    }
                     Text(
-                        "Free software under the GNU General Public License, version 3 or later. " +
-                            "Source code: https://github.com/fheinrich03/motty\n" +
-                            "Terminal emulation: libghostty-vt ${GhosttyTerminal.libraryVersion}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(vertical = 8.dp),
+                        "motty is free software under the GNU General Public License, version 3 or later.",
+                        style = MottyType.rowSubtitle,
+                        color = MottyColors.textSecondary,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                     )
                 }
                 licenseText("Third-party notices", notices)
@@ -85,16 +84,13 @@ private fun AboutScreen(version: String, notices: String, license: String, onBac
 
 /** A long text as one item per paragraph, so the list only lays out what is on screen. */
 private fun LazyListScope.licenseText(title: String, text: String) {
-    item {
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 8.dp))
-    }
+    item { SectionLabel(title) }
     items(text.split("\n\n")) { paragraph ->
         Text(
             paragraph,
-            fontFamily = FontFamily.Monospace,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(bottom = 8.dp),
+            style = MottyType.meta,
+            color = MottyColors.textSecondary,
+            modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp),
         )
     }
 }

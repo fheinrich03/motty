@@ -16,32 +16,33 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.motty.data.AuthMethod
 import dev.motty.data.Host
 import dev.motty.ui.HostKeyDialog
 import dev.motty.ui.PasswordDialog
+import dev.motty.ui.design.CardGroup
+import dev.motty.ui.design.MetaText
+import dev.motty.ui.design.MottyColors
 import dev.motty.ui.design.MottyTheme
+import dev.motty.ui.design.MottyType
+import dev.motty.ui.design.PageScaffold
+import dev.motty.ui.design.SectionLabel
+import dev.motty.ui.design.SmallButton
+import dev.motty.ui.design.StatusDot
+import dev.motty.ui.design.Text
+import dev.motty.ui.design.TextAction
 
 /** Push setup: enable agent notifications per host. Opened from Settings. */
 class PushActivity : ComponentActivity() {
@@ -89,7 +90,6 @@ class PushActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PushScreen(
     model: PushViewModel,
@@ -99,38 +99,34 @@ private fun PushScreen(
     onBack: () -> Unit,
 ) {
     val registrations by model.push.registrations.collectAsState()
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Push") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-            )
-        },
-    ) { padding ->
+    PageScaffold("Agent push", onBack = onBack) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
             item {
-                Card(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CardGroup(Modifier.padding(top = 8.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             "When an agent in tmux finishes or needs you, motty-host on the host sends a wake-up " +
                                 "signal without content through ntfy. motty then asks the host over SSH what happened. " +
                                 "Install motty-host on the host first: motty-host install (see host/README.md).",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MottyType.rowSubtitle,
+                            color = MottyColors.textSecondary,
                         )
                         if (model.distributors.isEmpty()) {
                             Text(
                                 "No push service found. Install the ntfy app (F-Droid or Google Play), then come back.",
-                                color = MaterialTheme.colorScheme.error,
+                                style = MottyType.rowSubtitle,
+                                color = MottyColors.destructive,
                             )
-                            OutlinedButton(onClick = onGetDistributor) { Text("Get ntfy") }
+                            SmallButton("Get ntfy", onGetDistributor)
                         } else {
-                            Text("Push service: ${model.distributors.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                            MetaText("Push service: ${model.distributors.joinToString()}")
                         }
                     }
                 }
             }
+            item { SectionLabel("Hosts") }
             if (model.hosts.isEmpty()) {
-                item { Text("Add a host first.", Modifier.padding(16.dp)) }
+                item { Text("Add a host first.", style = MottyType.rowSubtitle, color = MottyColors.textSecondary, modifier = Modifier.padding(horizontal = 20.dp)) }
             }
             items(model.hosts, key = { it.id }) { host ->
                 HostPushRow(
@@ -143,7 +139,7 @@ private fun PushScreen(
                     onTest = { model.test(host) },
                     onCopyEndpoint = onCopyEndpoint,
                 )
-                HorizontalDivider()
+                Spacer(Modifier.height(10.dp))
             }
         }
     }
@@ -160,36 +156,41 @@ private fun HostPushRow(
     onTest: () -> Unit,
     onCopyEndpoint: (String) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(host.label, style = MaterialTheme.typography.titleMedium)
-        Text("${host.username}@${host.hostname}:${host.port}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-        val state = when {
-            busy != null -> busy
-            registration == null -> "Off"
-            registration.isPaired -> "On" + (registration.helperPath?.let { " · $it" } ?: "")
-            registration.endpoint == null -> "Waiting for the push service"
-            else -> "Not paired with motty-host yet"
-        }
-        Text(state, style = MaterialTheme.typography.bodyMedium)
-        registration?.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        if (host.auth != AuthMethod.KEY) {
-            Text(
-                "Password login: notifications open the host but cannot show details. Use a key for this host to see them.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (registration == null || !registration.isPaired) {
-                OutlinedButton(onClick = onEnable, enabled = canEnable && busy == null) { Text(if (registration == null) "Enable" else "Pair again") }
+    CardGroup {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(host.label, style = MottyType.rowTitle, color = MottyColors.text, modifier = Modifier.weight(1f))
+                StatusDot(if (registration?.isPaired == true) MottyColors.ok else MottyColors.idle)
             }
-            if (registration != null) {
-                if (registration.isPaired) OutlinedButton(onClick = onTest, enabled = busy == null) { Text("Test") }
-                OutlinedButton(onClick = onDisable, enabled = busy == null) { Text("Disable") }
+            MetaText("${host.username}@${host.hostname}:${host.port}")
+            val state = when {
+                busy != null -> busy
+                registration == null -> "Off"
+                registration.isPaired -> "On" + (registration.helperPath?.let { " · $it" } ?: "")
+                registration.endpoint == null -> "Waiting for the push service"
+                else -> "Not paired with motty-host yet"
             }
-        }
-        registration?.endpoint?.let { endpoint ->
-            TextButton(onClick = { onCopyEndpoint(endpoint) }) { Text("Copy pair command for manual setup") }
+            Text(state, style = MottyType.rowSubtitle, color = MottyColors.text)
+            registration?.error?.let { Text(it, style = MottyType.rowSubtitle, color = MottyColors.destructive) }
+            if (host.auth != AuthMethod.KEY) {
+                Text(
+                    "Password login: notifications open the host but cannot show details. Use a key for this host to see them.",
+                    style = MottyType.rowSubtitle,
+                    color = MottyColors.textSecondary,
+                )
+            }
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (registration == null || !registration.isPaired) {
+                    SmallButton(if (registration == null) "Enable" else "Pair again", onEnable, enabled = canEnable && busy == null)
+                }
+                if (registration != null) {
+                    if (registration.isPaired) SmallButton("Test", onTest, enabled = busy == null)
+                    SmallButton("Disable", onDisable, enabled = busy == null, contentColor = MottyColors.destructive)
+                }
+            }
+            registration?.endpoint?.let { endpoint ->
+                TextAction("Copy pair command for manual setup", { onCopyEndpoint(endpoint) })
+            }
         }
     }
 }
