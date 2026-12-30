@@ -21,20 +21,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.CallSplit
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.VerticalSplit
+import androidx.compose.material.icons.outlined.HorizontalSplit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,159 +48,159 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.motty.features.Features
 import dev.motty.features.agents.Agent
 import dev.motty.features.agents.AgentState
+import dev.motty.features.agents.Workspace
 import dev.motty.features.agents.ago
 import dev.motty.ui.agents.AgentAvatar
+import dev.motty.ui.agents.AgentPopover
 import dev.motty.ui.agents.AgentStateIndicator
-import dev.motty.ui.common.LetterAvatar
-import dev.motty.ui.common.PreviewTag
-import dev.motty.ui.common.SectionHeader
-import dev.motty.ui.common.StatusDot
-import dev.motty.ui.common.previewToast
+import dev.motty.ui.agents.ReplyDialog
+import dev.motty.ui.design.FilledField
+import dev.motty.ui.design.Icon
+import dev.motty.ui.design.MetaText
 import dev.motty.ui.design.MottyColors
+import dev.motty.ui.design.MottyShapes
+import dev.motty.ui.design.MottyType
+import dev.motty.ui.design.PopoverBack
+import dev.motty.ui.design.PopoverGap
+import dev.motty.ui.design.PopoverItem
+import dev.motty.ui.design.PopoverMenu
+import dev.motty.ui.design.PreviewMarker
+import dev.motty.ui.design.SectionLabel
+import dev.motty.ui.design.Segment
+import dev.motty.ui.design.SegmentPill
+import dev.motty.ui.design.StatusDot
+import dev.motty.ui.design.Text
+import dev.motty.ui.design.previewToast
 
 /** What the live session is, for the top of the sidebar. */
 data class LiveTarget(val host: String, val tmuxSession: String?, val connected: Boolean)
 
 /**
- * The session sidebar over the terminal: search, Workspaces or Agents view, a host rail and
- * the live session. Tapping a row would jump to that pane; long-press opens the agent menu.
+ * The session sidebar over the terminal: a rail of hosts, search, and Workspaces (a tree of
+ * workspaces, agents and shells) or Inbox (agents by state). The live session is highlighted;
+ * the rest are samples. Long-press opens the menu of a workspace, pane or agent.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SessionSidebar(live: LiveTarget, onAgentMenu: (Agent) -> Unit, onClose: () -> Unit) {
+fun SessionSidebar(live: LiveTarget, onClose: () -> Unit) {
     val context = LocalContext.current
     val source = Features.agents
     var query by rememberSaveable { mutableStateOf("") }
-    var agentsView by rememberSaveable { mutableStateOf(false) }
-    var host by rememberSaveable { mutableStateOf<String?>(null) }
+    var inboxView by rememberSaveable { mutableStateOf(false) }
+    var host by rememberSaveable { mutableStateOf(live.host) }
+    var collapsed by remember { mutableStateOf(setOf<String>()) }
+    var replyTo by remember { mutableStateOf<Agent?>(null) }
     BackHandler(onBack = onClose)
-    val hosts = source.workspaces.map { it.host }.distinct()
+    val hosts = (listOf(live.host) + source.workspaces.map { it.host }).distinct()
     fun jump(what: String) {
         previewToast(context, "jump to $what")
         onClose()
     }
+    val matches: (Agent) -> Boolean = { query.isBlank() || it.title.contains(query, ignoreCase = true) || it.project.contains(query, ignoreCase = true) }
     Box(Modifier.fillMaxSize().testTag("sidebar")) {
         // Scrim: a tap beside the panel closes it.
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.45f))
+                .background(Color.Black.copy(alpha = 0.55f))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
         )
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxHeight().fillMaxWidth(0.86f).widthIn(max = 420.dp),
+        Row(
+            Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(0.9f)
+                .widthIn(max = 440.dp)
+                .clip(RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
+                .background(MottyColors.background)
+                .safeDrawingPadding(),
         ) {
-            Row(Modifier.safeDrawingPadding()) {
-                if (hosts.size >= 2) {
-                    Column(
-                        Modifier.fillMaxHeight().padding(vertical = 12.dp, horizontal = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        for (name in hosts) {
-                            Box(Modifier.clickable { host = if (host == name) null else name }) {
-                                LetterAvatar(
-                                    name.take(2).uppercase(),
-                                    if (host == name) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    if (host == name) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                    size = 40.dp,
-                                )
-                                StatusDot(MottyColors.ok, Modifier.align(Alignment.BottomEnd))
-                            }
-                        }
-                    }
+            HostRail(hosts, selected = host, live = live, onSelect = { host = it })
+            Column(Modifier.weight(1f).fillMaxHeight().background(MottyColors.card.copy(alpha = 0.5f))) {
+                Row(Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilledField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = "Workspaces…",
+                        leading = Icons.Outlined.Search,
+                        shape = MottyShapes.pill,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    SegmentPill(
+                        listOf(Segment("Workspaces", Icons.Outlined.GridView), Segment("Inbox", Icons.Outlined.Inbox)),
+                        selected = if (inboxView) 1 else 0,
+                        onSelect = { inboxView = it == 1 },
+                    )
                 }
-                Column(Modifier.weight(1f)) {
-                    Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            placeholder = { Text("Search workspaces, tabs, panes") },
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconToggleButton(checked = !agentsView, onCheckedChange = { agentsView = false }) {
-                            Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = "Workspaces")
-                        }
-                        IconToggleButton(checked = agentsView, onCheckedChange = { agentsView = true }) {
-                            Icon(Icons.Filled.SmartToy, contentDescription = "Agents")
-                        }
-                    }
-                    LazyColumn(Modifier.fillMaxSize()) {
-                        item {
-                            SectionHeader("This session")
-                            Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Terminal, contentDescription = null)
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(live.host, style = MaterialTheme.typography.bodyLarge)
-                                    Text(live.tmuxSession?.let { "tmux · $it" } ?: "plain shell", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-                                }
-                                StatusDot(if (live.connected) MottyColors.ok else MottyColors.attention)
+                LazyColumn(Modifier.fillMaxSize()) {
+                    if (inboxView) {
+                        for (state in listOf(AgentState.NEEDS_YOU, AgentState.DONE, AgentState.WORKING, AgentState.IDLE)) {
+                            val list = source.agents.filter { !it.archived && it.state == state && it.host == host && matches(it) }
+                            if (list.isEmpty()) continue
+                            item(key = "state-$state") { SectionLabel(state.label) }
+                            items(list, key = { "agent-${it.id}" }) { agent ->
+                                SidebarAgentRow(agent, twoLines = true, onClick = { jump(agent.title) }, onReply = { replyTo = it })
                             }
                         }
-                        item {
-                            SectionHeader(if (agentsView) "Agents" else "Workspaces") {
-                                PreviewTag()
-                                if (!agentsView) {
-                                    IconButton(onClick = { previewToast(context, "create a workspace from a folder") }) {
-                                        Icon(Icons.Filled.Add, contentDescription = "New workspace")
-                                    }
+                        if (host == live.host) {
+                            item(key = "inbox-empty") {
+                                MetaText("No agents reported from ${live.host} yet.", Modifier.padding(horizontal = 18.dp, vertical = 16.dp))
+                            }
+                        }
+                    } else {
+                        item(key = "workspaces-header") {
+                            SectionLabel("Workspaces") {
+                                PreviewMarker()
+                                Spacer(Modifier.width(10.dp))
+                                Icon(
+                                    Icons.Outlined.Add,
+                                    contentDescription = "New workspace",
+                                    tint = MottyColors.textSecondary,
+                                    modifier = Modifier.size(20.dp).clickable { previewToast(context, "create a workspace from a folder") },
+                                )
+                            }
+                        }
+                        if (host == live.host) {
+                            val name = live.tmuxSession ?: "shell"
+                            item(key = "live-node") {
+                                WorkspaceNode(name, meta = if (live.tmuxSession != null) "tmux" else null, open = name !in collapsed, onToggle = {
+                                    collapsed = if (name in collapsed) collapsed - name else collapsed + name
+                                }, menu = { open, dismiss -> WorkspaceMenu(name, open, dismiss) })
+                            }
+                            if (name !in collapsed) {
+                                item(key = "live-pane") {
+                                    PaneRow("terminal", live = true, connected = live.connected, onClick = onClose)
                                 }
                             }
                         }
-                        val matches: (Agent) -> Boolean = { query.isBlank() || it.title.contains(query, ignoreCase = true) || it.project.contains(query, ignoreCase = true) }
-                        if (agentsView) {
-                            for (state in listOf(AgentState.NEEDS_YOU, AgentState.DONE, AgentState.WORKING, AgentState.IDLE)) {
-                                val list = source.agents.filter { !it.archived && it.state == state && (host == null || it.host == host) && matches(it) }
-                                if (list.isEmpty()) continue
-                                item(key = "state-$state") { SectionHeader(state.label) }
-                                items(list, key = { "agent-${it.id}" }) { agent ->
-                                    SidebarAgentRow(agent, onClick = { jump(agent.title) }, onLongClick = { onAgentMenu(agent) })
-                                }
+                        for (space in source.workspaces.filter { it.host == host }) {
+                            val agents = source.agentsIn(space).filter(matches)
+                            val visible = query.isBlank() || space.name.contains(query, ignoreCase = true) || agents.isNotEmpty()
+                            if (!visible) continue
+                            val open = space.key !in collapsed
+                            item(key = "space-${space.key}") {
+                                WorkspaceNode(space.name, meta = spaceMeta(space), open = open, onToggle = {
+                                    collapsed = if (space.key in collapsed) collapsed - space.key else collapsed + space.key
+                                }, menu = { expanded, dismiss -> WorkspaceMenu(space.name, expanded, dismiss) })
                             }
-                        } else {
-                            for (space in source.workspaces.filter { host == null || it.host == host }) {
-                                val agents = source.agentsIn(space).filter(matches)
-                                val visible = query.isBlank() || space.name.contains(query, ignoreCase = true) || agents.isNotEmpty()
-                                if (!visible) continue
-                                item(key = "space-${space.key}") {
-                                    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Filled.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(space.name, style = MaterialTheme.typography.titleSmall)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            space.branch + if (space.unpushed > 0) " ↑${space.unpushed}" else "",
-                                            fontFamily = FontFamily.Monospace,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                                items(agents, key = { "space-${space.key}-${it.id}" }) { agent ->
-                                    SidebarAgentRow(agent, onClick = { jump(agent.title) }, onLongClick = { onAgentMenu(agent) })
-                                }
-                                items(space.shells, key = { "shell-${space.key}-$it" }) { shell ->
-                                    Row(
-                                        Modifier.fillMaxWidth().combinedClickable(onClick = { jump(shell) }, onLongClick = {}).padding(start = 44.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Icon(Icons.Filled.Terminal, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Spacer(Modifier.width(10.dp))
-                                        Text(shell)
-                                    }
-                                }
+                            if (!open) continue
+                            items(agents, key = { "space-${space.key}-${it.id}" }) { agent ->
+                                SidebarAgentRow(agent, twoLines = false, onClick = { jump(agent.title) }, onReply = { replyTo = it })
+                            }
+                            items(space.shells, key = { "shell-${space.key}-$it" }) { shell ->
+                                PaneRow(shell, live = false, connected = true, onClick = { jump(shell) })
                             }
                         }
                     }
@@ -203,23 +208,215 @@ fun SessionSidebar(live: LiveTarget, onAgentMenu: (Agent) -> Unit, onClose: () -
             }
         }
     }
+    replyTo?.let { agent -> ReplyDialog(agent, onDismiss = { replyTo = null }) }
+}
+
+/** The left rail: a rounded server tile per host with its name, green when selected. */
+@Composable
+private fun HostRail(hosts: List<String>, selected: String, live: LiveTarget, onSelect: (String) -> Unit) {
+    Column(
+        Modifier.fillMaxHeight().padding(vertical = 12.dp, horizontal = 8.dp).width(64.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        for (name in hosts) {
+            val isSelected = name == selected
+            Column(
+                Modifier.clip(MottyShapes.small).clickable { onSelect(name) }.padding(4.dp).testTag("rail-$name"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box {
+                    Box(
+                        Modifier
+                            .size(46.dp)
+                            .clip(MottyShapes.card)
+                            .background(if (isSelected) MottyColors.accentContainer else MottyColors.card),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.Dns, contentDescription = null, tint = if (isSelected) MottyColors.accent else MottyColors.text, modifier = Modifier.size(24.dp))
+                    }
+                    val online = name != live.host || live.connected
+                    StatusDot(if (online) MottyColors.ok else MottyColors.attention, Modifier.align(Alignment.BottomEnd), size = 10.dp)
+                }
+                Text(
+                    name,
+                    color = if (isSelected) MottyColors.accent else MottyColors.textSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+/** A workspace in the tree: chevron, bold name, branch; long-press opens its menu. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun WorkspaceNode(
+    name: String,
+    meta: String?,
+    open: Boolean,
+    onToggle: () -> Unit,
+    menu: @Composable (expanded: Boolean, onDismiss: () -> Unit) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = onToggle, onLongClick = { expanded = true })
+                .padding(start = 12.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(if (open) Icons.Filled.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(name, style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (meta != null) {
+                Spacer(Modifier.width(8.dp))
+                MetaText(meta)
+            }
+        }
+        menu(expanded) { expanded = false }
+    }
+}
+
+/** Long-press menu of a workspace, with a Git submenu (sample actions). */
+@Composable
+private fun WorkspaceMenu(name: String, expanded: Boolean, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var git by remember { mutableStateOf(false) }
+    fun run(action: String) {
+        git = false
+        onDismiss()
+        previewToast(context, action)
+    }
+    PopoverMenu(expanded = expanded, onDismissRequest = { git = false; onDismiss() }) {
+        if (git) {
+            PopoverBack("Git") { git = false }
+            PopoverItem("Pull", { run("git pull in $name") }, Icons.Outlined.CloudDownload)
+            PopoverItem("Push", { run("git push in $name") }, Icons.Outlined.CloudUpload)
+            PopoverItem("Fetch", { run("git fetch in $name") }, Icons.Outlined.Refresh)
+            PopoverItem("Branches…", { run("pick a branch of $name") }, Icons.AutoMirrored.Outlined.CallSplit)
+        } else {
+            PopoverItem("Agent…", { run("start an agent in $name") }, Icons.Outlined.AutoAwesome)
+            PopoverItem("New tab", { run("open a new tab in $name") }, Icons.Outlined.Add)
+            PopoverItem("Git", { git = true }, submenu = true, leading = Icons.AutoMirrored.Outlined.CallSplit)
+            PopoverItem("Rename…", { run("rename $name") }, Icons.Outlined.Edit)
+            PopoverGap()
+            PopoverItem("Close workspace", { run("close $name") }, Icons.Filled.Close, destructive = true)
+        }
+    }
+}
+
+/** A shell pane in the tree; the live one is highlighted. Long-press opens split and close. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PaneRow(name: String, live: Boolean, connected: Boolean, onClick: () -> Unit) {
+    val context = LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    fun run(action: String) {
+        menu = false
+        previewToast(context, action)
+    }
+    Box {
+        TreeRow(
+            icon = Icons.Outlined.Terminal,
+            title = name,
+            highlighted = live,
+            onClick = onClick,
+            onLongClick = { menu = true },
+            modifier = if (live) Modifier.testTag("sidebar-live") else Modifier,
+            trailing = { if (live) StatusDot(if (connected) MottyColors.ok else MottyColors.attention) },
+        )
+        PopoverMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            PopoverItem("Split right", { run("split $name to the right") }, Icons.Outlined.VerticalSplit)
+            PopoverItem("Split down", { run("split $name downwards") }, Icons.Outlined.HorizontalSplit)
+            PopoverItem("Rename…", { run("rename $name") }, Icons.Outlined.Edit)
+            PopoverGap()
+            PopoverItem("Close pane", { run("close $name") }, Icons.Filled.Close, destructive = true)
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SidebarAgentRow(agent: Agent, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun TreeRow(
+    icon: ImageVector?,
+    title: String,
+    highlighted: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: @Composable () -> Unit = {},
+) {
     Row(
-        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+        modifier
+            .fillMaxWidth()
+            .background(if (highlighted) MottyColors.accentContainer else Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(start = 38.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AgentStateIndicator(agent.state)
-        Spacer(Modifier.width(10.dp))
-        AgentAvatar(agent.kind, size = 24.dp)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(agent.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-            Text("${agent.model}  ${agent.context}%", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(ago(agent.minutesAgo), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (leading != null) leading() else if (icon != null) Icon(icon, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(title, style = MottyType.rowTitle, color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        trailing()
     }
 }
+
+/** An agent in the tree (one line) or in the inbox (with project and model); long-press opens its menu. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SidebarAgentRow(agent: Agent, twoLines: Boolean, onClick: () -> Unit, onReply: (Agent) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        if (twoLines) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(onClick = onClick, onLongClick = { menu = true })
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                AgentAvatar(agent.kind, Modifier.padding(top = 2.dp), size = 20.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        agent.title,
+                        style = MottyType.rowTitle,
+                        color = MottyColors.text,
+                        fontStyle = if (agent.state == AgentState.IDLE) FontStyle.Italic else FontStyle.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    MetaText("${agent.project}  ·  ${agent.model} ${agent.context}%")
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    MetaText(ago(agent.minutesAgo))
+                    AgentStateIndicator(agent.state, Modifier.padding(top = 6.dp))
+                }
+            }
+        } else {
+            TreeRow(
+                icon = null,
+                title = agent.title,
+                highlighted = false,
+                onClick = onClick,
+                onLongClick = { menu = true },
+                leading = { AgentAvatar(agent.kind, size = 18.dp) },
+                trailing = {
+                    MetaText(ago(agent.minutesAgo))
+                    Spacer(Modifier.width(8.dp))
+                    AgentStateIndicator(agent.state)
+                },
+            )
+        }
+        AgentPopover(agent, expanded = menu, onDismiss = { menu = false }, onReply = onReply)
+    }
+}
+
+private fun spaceMeta(space: Workspace): String =
+    space.branch + (if (space.dirty) " *" else "") + (if (space.unpushed > 0) " ↑${space.unpushed}" else "")

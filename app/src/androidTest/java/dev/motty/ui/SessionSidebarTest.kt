@@ -4,6 +4,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.motty.MainActivity
@@ -34,7 +35,7 @@ class SessionSidebarTest {
                             connected = true,
                             onDisconnect = {},
                             sidebar = { close ->
-                                SessionSidebar(LiveTarget("test", "motty", connected = true), onAgentMenu = {}, onClose = close)
+                                SessionSidebar(LiveTarget("test", "motty", connected = true), onClose = close)
                             },
                         )
                     }
@@ -42,8 +43,11 @@ class SessionSidebarTest {
             }
             rule.onNodeWithTag("terminal-Sidebar").performClick()
             rule.onNodeWithTag("sidebar").assertExists()
-            rule.onNodeWithContentDescription("Agents").performClick()
+            rule.onNodeWithTag("sidebar-live").assertExists()
+            rule.onNodeWithContentDescription("Inbox").performClick()
             rule.onNodeWithContentDescription("Workspaces").performClick()
+            rule.onNodeWithTag("rail-devbox").performClick()
+            rule.onNodeWithText("motty").assertExists()
 
             rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
             rule.onNodeWithTag("sidebar").assertDoesNotExist()

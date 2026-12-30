@@ -164,7 +164,6 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
                     sidebar = { close ->
                         SessionSidebar(
                             live = LiveTarget(model.sessionHost?.label.orEmpty(), model.tmuxSession, model.connected),
-                            onAgentMenu = { nav.sheet = Sheet.AgentDetail(it.id) },
                             onClose = close,
                         )
                     },
