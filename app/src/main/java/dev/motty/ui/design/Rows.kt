@@ -123,7 +123,7 @@ fun ListRow(
             null
         },
         leadingContent = if (icon != null) {
-            { Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp)) }
+            { Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp)) }
         } else {
             null
         },

@@ -345,13 +345,13 @@ fun UsageRing(accounts: List<UsageAccount>, onClick: () -> Unit, modifier: Modif
     val percent = accounts.flatMap { it.windows }.maxOfOrNull { it.percent } ?: 0
     Box(
         modifier
-            .size(48.dp)
+            .size(42.dp)
             .clip(CircleShape)
             .background(MottyColors.card)
             .clickable(onClick = onClick)
             .testTag("usage-pill"),
         contentAlignment = Alignment.Center,
     ) {
-        ProgressRing(percent / 100f, size = 26.dp, color = MottyColors.agentClaude)
+        ProgressRing(percent / 100f, size = 24.dp, color = MottyColors.agentClaude)
     }
 }
