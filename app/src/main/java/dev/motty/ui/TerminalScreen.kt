@@ -36,13 +36,15 @@ fun TerminalScreen(
     title: String,
     connected: Boolean,
     onDisconnect: () -> Unit,
+    onMinimize: () -> Unit = onDisconnect,
 ) {
     val store = InputSettingsStore.get(LocalContext.current)
     val settings = store.settings
     var panelOpen by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var terminalView by remember { mutableStateOf<TerminalSurfaceView?>(null) }
-    BackHandler(onBack = onDisconnect)
+    // Back minimizes: the session stays open and waits on Home.
+    BackHandler(onBack = onMinimize)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
             Row(
@@ -61,6 +63,7 @@ fun TerminalScreen(
                     color = if (connected) Color(0xFF7FE0B4) else Color(0xFFB0B0B0),
                     style = MaterialTheme.typography.labelSmall,
                 )
+                TextButton(onClick = onMinimize) { Text("Minimize") }
                 TextButton(onClick = onDisconnect) { Text("Close") }
             }
             AndroidView(

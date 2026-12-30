@@ -40,3 +40,20 @@ fun MottyTheme(
 
     MaterialTheme(colorScheme = colorScheme, content = content)
 }
+
+/** Fixed status colours, readable on light and dark surfaces and independent of dynamic colour. */
+object StatusColors {
+    /** An agent waits for you: approval or question. */
+    val attention = Color(0xFFF0A847)
+
+    /** Finished, or a connection that is up. */
+    val ok = Color(0xFF4CC38A)
+
+    /** Busy, e.g. an agent working. */
+    val busy = Color(0xFF5B9DF0)
+
+    val idle = Color(0xFF8A9099)
+
+    /** Terminal background behind previews, matching the terminal screen. */
+    val terminal = Color(0xFF101418)
+}

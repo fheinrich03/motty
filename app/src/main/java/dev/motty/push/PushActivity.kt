@@ -43,7 +43,7 @@ import dev.motty.ui.HostKeyDialog
 import dev.motty.ui.PasswordDialog
 import dev.motty.ui.theme.MottyTheme
 
-/** Push setup: enable agent notifications per host. Opened from the host list. */
+/** Push setup: enable agent notifications per host. Opened from Settings. */
 class PushActivity : ComponentActivity() {
     private val model: PushViewModel by viewModels()
 

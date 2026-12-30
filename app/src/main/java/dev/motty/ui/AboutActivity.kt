@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import dev.motty.terminal.GhosttyTerminal
 import dev.motty.ui.theme.MottyTheme
 
-/** Version, license and third-party notices. Opened from the host list. */
+/** Version, license and third-party notices. Opened from Settings › About. */
 class AboutActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
