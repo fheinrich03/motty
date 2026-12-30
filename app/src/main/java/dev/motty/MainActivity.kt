@@ -15,8 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalContext
+import dev.motty.features.Features
 import dev.motty.input.InputSettingsStore
 import dev.motty.nav.Route
+import dev.motty.nav.Sheet
 import dev.motty.push.PushActivity
 import dev.motty.session.RequestNotificationPermission
 import dev.motty.tmux.TmuxPickerDialog
@@ -28,14 +30,26 @@ import dev.motty.ui.KeysScreen
 import dev.motty.ui.PasswordDialog
 import dev.motty.ui.SheetHost
 import dev.motty.ui.TerminalScreen
+import dev.motty.ui.agents.AgentDetailScreen
+import dev.motty.ui.agents.ChatActions
+import dev.motty.ui.agents.ChatScreen
+import dev.motty.ui.agents.ChiefScreen
+import dev.motty.ui.agents.InboxScreen
+import dev.motty.ui.code.CodePanelScreen
+import dev.motty.ui.code.DiffFileScreen
+import dev.motty.ui.code.FileSourceScreen
 import dev.motty.ui.home.HomeScreen
-import dev.motty.ui.placeholder.ComingScreen
+import dev.motty.ui.home.openAgent
+import dev.motty.ui.preview.BrowserScreen
 import dev.motty.ui.settings.HomeSettingsScreen
 import dev.motty.ui.settings.HostPageScreen
 import dev.motty.ui.settings.HostsScreen
 import dev.motty.ui.settings.PageActions
 import dev.motty.ui.settings.SettingsPageScreen
 import dev.motty.ui.settings.SettingsScreen
+import dev.motty.ui.settings.transport
+import dev.motty.ui.terminal.LiveTarget
+import dev.motty.ui.terminal.SessionSidebar
 import dev.motty.ui.theme.MottyTheme
 
 class MainActivity : ComponentActivity() {
@@ -107,6 +121,13 @@ fun MottyApp(model: MottyViewModel) {
     if (model.session != null) RequestNotificationPermission()
 }
 
+private fun chatActions(model: MottyViewModel) = ChatActions(
+    back = { model.nav.pop() },
+    open = model.nav::push,
+    webServers = { model.nav.sheet = Sheet.WebServers },
+    terminal = if (model.session != null) ({ model.nav.bringToFront(Route.Terminal) }) else null,
+)
+
 @Composable
 private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActions) {
     val nav = model.nav
@@ -125,6 +146,23 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
                     connected = model.connected,
                     onDisconnect = model::disconnect,
                     onMinimize = model::minimize,
+                    subtitle = model.tmuxSession?.let { "tmux · $it" },
+                    transport = model.sessionHost?.transport() ?: "SSH",
+                    onOpenCode = { nav.push(Route.Code()) },
+                    onOpenPreview = { nav.sheet = Sheet.WebServers },
+                    onOpenChat = {
+                        val agent = Features.agents.agents.firstOrNull { it.host == model.sessionHost?.label && !it.archived }
+                            ?: Features.agents.agents.first()
+                        nav.push(Route.Chat(agent.id))
+                    },
+                    onOpenToolbarSettings = { nav.push(Route.Toolbar) },
+                    sidebar = { close ->
+                        SessionSidebar(
+                            live = LiveTarget(model.sessionHost?.label.orEmpty(), model.tmuxSession, model.connected),
+                            onAgentMenu = { nav.sheet = Sheet.AgentMenu(it.id) },
+                            onClose = close,
+                        )
+                    },
                 )
             }
         }
@@ -136,7 +174,7 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
             onAbout = actions::openAbout,
             onBack = back,
         )
-        Route.Hosts -> HostsScreen(model.hosts, model.hostActions, onAdd = { nav.sheet = dev.motty.nav.Sheet.NewHost }, onBack = back)
+        Route.Hosts -> HostsScreen(model.hosts, model.hostActions, onAdd = { nav.sheet = Sheet.NewHost }, onBack = back)
         is Route.HostPage -> {
             val host = model.host(route.hostId)
             if (host == null) {
@@ -176,14 +214,18 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
         }
         Route.HomeSettings -> HomeSettingsScreen(style = model.homeStyle, onStyle = { model.homeStyle = it }, onBack = back)
         is Route.SettingsPage -> SettingsPageScreen(route, actions, onBack = back)
-        Route.Inbox,
-        is Route.AgentDetail,
-        is Route.Chat,
-        Route.Chief,
-        is Route.Code,
-        is Route.DiffFile,
-        is Route.FileSource,
-        is Route.Browser,
-        -> ComingScreen(route, onBack = back)
+        Route.Inbox -> InboxScreen(
+            onOpen = { openAgent(model, it) },
+            onMenu = { nav.sheet = Sheet.AgentMenu(it.id) },
+            onUsage = { nav.sheet = Sheet.Usage },
+            onBack = back,
+        )
+        is Route.AgentDetail -> AgentDetailScreen(route, onOpen = nav::push, onBack = back)
+        is Route.Chat -> ChatScreen(route, chatActions(model))
+        Route.Chief -> ChiefScreen(chatActions(model))
+        is Route.Code -> CodePanelScreen(route, onOpen = nav::push, onBack = back)
+        is Route.DiffFile -> DiffFileScreen(route, onBack = back)
+        is Route.FileSource -> FileSourceScreen(route, onBack = back)
+        is Route.Browser -> BrowserScreen(route, onClose = back)
     }
 }

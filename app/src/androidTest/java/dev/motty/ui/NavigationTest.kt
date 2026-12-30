@@ -110,6 +110,43 @@ class NavigationTest {
         rule.onNodeWithTag("home-Inbox").assertIsDisplayed()
     }
 
+    @Test
+    fun agentFlowTapThroughAndBack() {
+        val agent = Features.agents.agents.first { !it.archived }
+        show(Route.Inbox)
+        rule.onNodeWithTag("agent-${agent.id}").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(Route.AgentDetail(agent.id), model.nav.current)
+        rule.onNodeWithText("Open Chat View").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(Route.Chat(agent.id), model.nav.current)
+        rule.onNodeWithContentDescription("Diff").performClick()
+        rule.waitForIdle()
+        assertEquals(Route.Code(), model.nav.current)
+        rule.onNodeWithText("History").performClick()
+        rule.onNodeWithText("Branches").performClick()
+        rule.waitForIdle()
+        pressBack()
+        assertEquals(Route.Chat(agent.id), model.nav.current)
+        pressBack()
+        assertEquals(Route.AgentDetail(agent.id), model.nav.current)
+        pressBack()
+        assertEquals(Route.Inbox, model.nav.current)
+    }
+
+    @Test
+    fun webServerOpensBrowser() {
+        rule.onNodeWithContentDescription("Web servers").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("sheet").assertExists()
+        rule.onNodeWithTag("server-vite").performClick()
+        rule.waitForIdle()
+        assertEquals(Route.Browser("vite"), model.nav.current)
+        rule.onNodeWithContentDescription("Close").performClick()
+        rule.waitForIdle()
+        assertEquals(Route.Home, model.nav.current)
+    }
+
     private fun pressBack() {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()

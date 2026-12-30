@@ -47,7 +47,7 @@ sealed class Route(val title: String, val moshi: String, val status: Status) {
 
     data object HomeSettings : Route("Home", "Settings › Home", Status.PARTLY)
 
-    data class SettingsPage(val page: Page) : Route(page.title, page.moshi, Status.PREVIEW)
+    data class SettingsPage(val page: Page) : Route(page.title, page.moshi, page.status)
 
     companion object {
         /** One instance of every destination, with sample arguments, for tests and the screen map. */
