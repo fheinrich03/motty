@@ -167,7 +167,7 @@ fun PopoverItem(
 ) {
     val color = if (destructive) MottyColors.destructive else MottyColors.text
     DropdownMenuItem(
-        text = { Text(text, color = color, fontSize = 16.sp) },
+        text = { Text(text, color = color, fontSize = 17.sp) },
         onClick = onClick,
         leadingIcon = if (leading != null) {
             { Icon(leading, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(20.dp)) }

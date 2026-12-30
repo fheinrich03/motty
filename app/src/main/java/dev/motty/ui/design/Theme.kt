@@ -100,11 +100,11 @@ object MottyShapes {
 object MottyType {
     val mono = FontFamily.Monospace
 
-    val pageTitle = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
-    val sectionLabel = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp)
-    val rowTitle = TextStyle(fontSize = 15.sp, lineHeight = 20.sp)
-    val rowSubtitle = TextStyle(fontSize = 13.sp, lineHeight = 17.sp)
-    val meta = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace)
+    val pageTitle = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
+    val sectionLabel = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp)
+    val rowTitle = TextStyle(fontSize = 17.sp, lineHeight = 22.sp)
+    val rowSubtitle = TextStyle(fontSize = 14.sp, lineHeight = 18.sp)
+    val meta = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace)
 }
 
 private val ColorScheme = darkColorScheme(

@@ -75,12 +75,12 @@ fun SegmentPill(
                     .background(if (isSelected) active else Color.Transparent)
                     .clickable(role = Role.Tab) { onSelect(index) }
                     .then(if (option.tag != null) Modifier.testTag(option.tag) else Modifier)
-                    .heightIn(min = 32.dp)
+                    .heightIn(min = 36.dp)
                     .padding(horizontal = if (option.icon != null) 12.dp else 14.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 if (option.icon != null) {
-                    Icon(option.icon, contentDescription = option.label, tint = color, modifier = Modifier.size(21.dp))
+                    Icon(option.icon, contentDescription = option.label, tint = color, modifier = Modifier.size(24.dp))
                 } else {
                     Text(
                         option.label,
@@ -108,8 +108,8 @@ fun PillChip(
     FilterChip(
         selected = selected,
         onClick = onClick,
-        label = { Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
-        modifier = modifier.height(34.dp),
+        label = { Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
+        modifier = modifier.height(40.dp),
         leadingIcon = if (icon != null) {
             { Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(18.dp)) }
         } else {
@@ -160,8 +160,8 @@ fun RoundIconButton(
 /** Material's icon button for page headers: no circle, just the line icon. */
 @Composable
 fun HeaderIconButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = MottyColors.text) {
-    IconButton(onClick = onClick, modifier = modifier.size(44.dp)) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(23.dp))
+    IconButton(onClick = onClick, modifier = modifier.size(48.dp)) {
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(26.dp))
     }
 }
 
@@ -170,12 +170,12 @@ fun HeaderIconButton(icon: ImageVector, contentDescription: String, onClick: () 
 fun AccentFab(icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     FloatingActionButton(
         onClick = onClick,
-        modifier = modifier.size(58.dp),
+        modifier = modifier.size(60.dp),
         shape = CircleShape,
         containerColor = MottyColors.accent,
         contentColor = MottyColors.onAccent,
     ) {
-        Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(26.dp))
+        Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(28.dp))
     }
 }
 
@@ -259,7 +259,7 @@ fun FilledField(
     container: Color = MottyColors.card,
     shape: androidx.compose.ui.graphics.Shape = MottyShapes.card,
 ) {
-    val textStyle = if (mono) MottyType.meta.copy(fontSize = 14.sp) else MottyType.rowTitle
+    val textStyle = if (mono) MottyType.meta.copy(fontSize = 15.sp) else MottyType.rowTitle
     Column(modifier) {
         if (label != null) {
             Text(label, style = MottyType.rowTitle, color = MottyColors.text, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
