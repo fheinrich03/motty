@@ -77,6 +77,11 @@ object MottyColors {
         Color(0xFFEF7DA8),
     )
 
+    /** Agent kinds: a colour each instead of a vendor logo. */
+    val agentClaude = Color(0xFFE8825A)
+    val agentCodex = Color(0xFF5CC8B4)
+    val agentOpencode = Color(0xFFA78BFA)
+
     fun host(index: Int): Color = hostPalette[Math.floorMod(index, hostPalette.size)]
 
     /** A host's colour from its name, so it stays the same on every screen. */

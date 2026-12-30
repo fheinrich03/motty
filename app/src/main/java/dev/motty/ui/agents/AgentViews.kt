@@ -2,7 +2,6 @@ package dev.motty.ui.agents
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,11 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +71,7 @@ import dev.motty.ui.design.MottyType
 import dev.motty.ui.design.PopoverGap
 import dev.motty.ui.design.PopoverItem
 import dev.motty.ui.design.PopoverMenu
+import dev.motty.ui.design.ProgressRing
 import dev.motty.ui.design.RoundIconButton
 import dev.motty.ui.design.SectionLabel
 import dev.motty.ui.design.Spinner
@@ -89,9 +85,9 @@ fun AgentAvatar(kind: AgentKind, modifier: Modifier = Modifier, size: Dp = 22.dp
 }
 
 fun AgentKind.color(): Color = when (this) {
-    AgentKind.CLAUDE -> Color(0xFFE8825A)
-    AgentKind.CODEX -> Color(0xFF5CC8B4)
-    AgentKind.OPENCODE -> Color(0xFFA78BFA)
+    AgentKind.CLAUDE -> MottyColors.agentClaude
+    AgentKind.CODEX -> MottyColors.agentCodex
+    AgentKind.OPENCODE -> MottyColors.agentOpencode
 }
 
 fun AgentState.color(): Color = when (this) {
@@ -343,7 +339,7 @@ fun ReplyDialog(agent: Agent, onDismiss: () -> Unit) {
     }
 }
 
-/** A ring in the bottom-left corner showing the busiest usage window; tap opens the usage sheet. */
+/** Material's progress ring in the bottom-left corner, showing the busiest usage window; tap opens the usage sheet. */
 @Composable
 fun UsageRing(accounts: List<UsageAccount>, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val percent = accounts.flatMap { it.windows }.maxOfOrNull { it.percent } ?: 0
@@ -356,12 +352,6 @@ fun UsageRing(accounts: List<UsageAccount>, onClick: () -> Unit, modifier: Modif
             .testTag("usage-pill"),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(26.dp)) {
-            val stroke = 4.dp.toPx()
-            val inset = stroke / 2
-            val arcSize = Size(size.width - stroke, size.height - stroke)
-            drawArc(Color(0xFF3A3D41), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-            drawArc(Color(0xFFE8825A), -90f, 360f * percent / 100f, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-        }
+        ProgressRing(percent / 100f, size = 26.dp, color = MottyColors.agentClaude)
     }
 }
