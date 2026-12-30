@@ -16,10 +16,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +49,8 @@ fun PreviewMarker(modifier: Modifier = Modifier) {
     )
 }
 
-/** A page's top row: Back, the title in large type, and actions on the right. */
+/** Material's top app bar as a page's top row: Back, the title in large type, and actions on the right. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PageHeader(
     title: String,
@@ -55,36 +59,36 @@ fun PageHeader(
     preview: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .background(MottyColors.background)
-            .statusBarsPadding()
-            .height(60.dp)
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onBack != null) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MottyColors.text)
+    TopAppBar(
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    title,
+                    style = MottyType.pageTitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (preview) PreviewMarker()
             }
-            Spacer(Modifier.width(8.dp))
-        } else {
-            Spacer(Modifier.width(16.dp))
-        }
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                title,
-                style = MottyType.pageTitle,
-                color = MottyColors.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (preview) PreviewMarker()
-        }
-        actions()
-    }
+        },
+        modifier = modifier,
+        navigationIcon = {
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+            }
+        },
+        actions = actions,
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MottyColors.background,
+            scrolledContainerColor = MottyColors.background,
+            titleContentColor = MottyColors.text,
+            navigationIconContentColor = MottyColors.text,
+            actionIconContentColor = MottyColors.text,
+        ),
+    )
 }
 
 /** A full-screen page on the black background, with [PageHeader] on top. */

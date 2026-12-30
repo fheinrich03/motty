@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -164,21 +166,25 @@ fun PopoverItem(
     leading: ImageVector? = null,
 ) {
     val color = if (destructive) MottyColors.destructive else MottyColors.text
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (leading != null) {
-            Icon(leading, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(12.dp))
-        }
-        Text(text, color = color, fontSize = 17.sp, modifier = Modifier.weight(1f))
-        if (icon != null) {
-            Spacer(Modifier.width(16.dp))
-            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
-        }
-        if (submenu) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MottyColors.textSecondary)
-    }
+    DropdownMenuItem(
+        text = { Text(text, color = color, fontSize = 17.sp) },
+        onClick = onClick,
+        leadingIcon = if (leading != null) {
+            { Icon(leading, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(20.dp)) }
+        } else {
+            null
+        },
+        trailingIcon = when {
+            icon != null -> {
+                { Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp)) }
+            }
+            submenu -> {
+                { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MottyColors.textSecondary) }
+            }
+            else -> null
+        },
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp),
+    )
 }
 
 /** The title row of a submenu, with a chevron back to the parent menu. */

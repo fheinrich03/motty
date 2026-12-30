@@ -1,7 +1,6 @@
 package dev.motty.ui.design
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,18 +14,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -84,7 +94,7 @@ fun SegmentPill(
     }
 }
 
-/** A rounded filter chip: white with black text when selected, dark grey otherwise. */
+/** Material's filter chip as a rounded pill: white with black text when selected, dark grey otherwise. */
 @Composable
 fun PillChip(
     text: String,
@@ -95,33 +105,34 @@ fun PillChip(
     iconTint: Color = MottyColors.textSecondary,
     outlined: Boolean = false,
 ) {
-    Row(
-        modifier
-            .clip(MottyShapes.pill)
-            .background(if (selected && !outlined) Color.White else if (selected) MottyColors.accentContainer else MottyColors.card)
-            .then(if (outlined && selected) Modifier.border(1.dp, MottyColors.accent, MottyShapes.pill) else Modifier)
-            .clickable(onClick = onClick)
-            .height(40.dp)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (icon != null) Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(18.dp))
-        Text(
-            text,
-            color = when {
-                selected && outlined -> MottyColors.accent
-                selected -> Color.Black
-                else -> MottyColors.text
-            },
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-        )
-    }
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) },
+        modifier = modifier.height(40.dp),
+        leadingIcon = if (icon != null) {
+            { Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(18.dp)) }
+        } else {
+            null
+        },
+        shape = MottyShapes.pill,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = MottyColors.card,
+            labelColor = MottyColors.text,
+            selectedContainerColor = if (outlined) MottyColors.accentContainer else Color.White,
+            selectedLabelColor = if (outlined) MottyColors.accent else Color.Black,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = Color.Transparent,
+            selectedBorderColor = if (outlined) MottyColors.accent else Color.Transparent,
+            selectedBorderWidth = 1.dp,
+        ),
+    )
 }
 
-/** A round icon button on a dark circle, e.g. Search and Filter beside the host chips. */
+/** Material's filled icon button on a dark circle, e.g. Search and Filter beside the host chips. */
 @Composable
 fun RoundIconButton(
     icon: ImageVector,
@@ -133,109 +144,102 @@ fun RoundIconButton(
     size: Dp = 40.dp,
     iconSize: Dp = 20.dp,
 ) {
-    Box(
-        modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(container)
-            .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(iconSize))
+    // Small header circles keep their size instead of growing to the 48 dp touch target.
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        FilledIconButton(
+            onClick = onClick,
+            modifier = modifier.size(size),
+            shape = CircleShape,
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = tint),
+        ) {
+            Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(iconSize))
+        }
     }
 }
 
-/** A bare icon button for page headers: no circle, just the line icon. */
+/** Material's icon button for page headers: no circle, just the line icon. */
 @Composable
 fun HeaderIconButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = MottyColors.text) {
-    Box(
-        modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
+    IconButton(onClick = onClick, modifier = modifier.size(48.dp)) {
         Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(26.dp))
     }
 }
 
-/** The big round green button in the bottom-right corner. */
+/** Material's floating action button as the big round green button in the bottom-right corner. */
 @Composable
 fun AccentFab(icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .size(68.dp)
-            .shadow(12.dp, CircleShape, ambientColor = MottyColors.accent, spotColor = MottyColors.accent)
-            .clip(CircleShape)
-            .background(MottyColors.accent)
-            .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
+    FloatingActionButton(
+        onClick = onClick,
+        modifier = modifier.size(68.dp),
+        shape = CircleShape,
+        containerColor = MottyColors.accent,
+        contentColor = MottyColors.onAccent,
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = MottyColors.onAccent, modifier = Modifier.size(30.dp))
+        Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(30.dp))
     }
 }
 
-/** The main action of a form or sheet: a full-width green pill. */
+/** The main action of a form or sheet: Material's button as a full-width green pill. */
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(54.dp)
-            .clip(MottyShapes.pill)
-            .background(if (enabled) MottyColors.accent else MottyColors.high)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
+    Button(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().height(54.dp),
+        enabled = enabled,
+        shape = MottyShapes.pill,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MottyColors.accent,
+            contentColor = MottyColors.onAccent,
+            disabledContainerColor = MottyColors.high,
+            disabledContentColor = MottyColors.textTertiary,
+        ),
     ) {
-        Text(text, color = if (enabled) MottyColors.onAccent else MottyColors.textTertiary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        Text(text, fontSize = 17.sp, fontWeight = FontWeight.Medium)
     }
 }
 
 /** A secondary action: a dark pill with green (or [contentColor]) text. */
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, contentColor: Color = MottyColors.accent) {
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(54.dp)
-            .clip(MottyShapes.pill)
-            .background(MottyColors.high)
-            .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
+    Button(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().height(54.dp),
+        shape = MottyShapes.pill,
+        colors = ButtonDefaults.buttonColors(containerColor = MottyColors.high, contentColor = contentColor),
     ) {
-        Text(text, color = contentColor, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        Text(text, fontSize = 17.sp, fontWeight = FontWeight.Medium)
     }
 }
 
 /** A destructive action at the end of a page: red text on a dark red pill. */
 @Composable
 fun DestructiveButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .height(54.dp)
-            .clip(MottyShapes.pill)
-            .background(MottyColors.destructiveContainer)
-            .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
+    Button(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).height(54.dp),
+        shape = MottyShapes.pill,
+        colors = ButtonDefaults.buttonColors(containerColor = MottyColors.destructiveContainer, contentColor = MottyColors.destructive),
     ) {
-        Text(text, color = MottyColors.destructive, fontSize = 17.sp)
+        Text(text, fontSize = 17.sp)
     }
 }
 
-/** A small green text action, e.g. "Test all" beside a section label. */
+/** Material's text button as a small green action, e.g. "Test all" beside a section label. */
 @Composable
 fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = MottyColors.accent) {
-    Text(
-        text,
-        color = color,
-        fontSize = 15.sp,
-        fontWeight = FontWeight.Medium,
-        modifier = modifier.clip(MottyShapes.small).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp),
-    )
+    TextButton(
+        onClick = onClick,
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        colors = ButtonDefaults.textButtonColors(contentColor = color),
+    ) {
+        Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
 }
 
 /**
- * A filled, borderless text field with an optional label above it, as in motty's forms and search
- * bars. [leading] is an icon inside the field on the left.
+ * Material's filled text field without the underline, with an optional label above it, as in
+ * motty's forms and search bars. [leading] is an icon inside the field on the left.
  */
 @Composable
 fun FilledField(
@@ -255,48 +259,50 @@ fun FilledField(
     container: Color = MottyColors.card,
     shape: androidx.compose.ui.graphics.Shape = MottyShapes.card,
 ) {
-    val textStyle = (if (mono) MottyType.meta.copy(fontSize = 16.sp) else MottyType.rowTitle).copy(color = MottyColors.text)
+    val textStyle = if (mono) MottyType.meta.copy(fontSize = 16.sp) else MottyType.rowTitle
     Column(modifier) {
         if (label != null) {
             Text(label, style = MottyType.rowTitle, color = MottyColors.text, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
         }
-        BasicTextField(
+        TextField(
             value = value,
             onValueChange = onValueChange,
-            singleLine = singleLine,
-            minLines = minLines,
+            modifier = Modifier.fillMaxWidth(),
             textStyle = textStyle,
-            cursorBrush = SolidColor(MottyColors.accent),
+            placeholder = if (placeholder != null) {
+                { Text(placeholder, style = textStyle, maxLines = if (singleLine) 1 else Int.MAX_VALUE) }
+            } else {
+                null
+            },
+            leadingIcon = if (leading != null) {
+                { Icon(leading, contentDescription = null, modifier = Modifier.size(20.dp)) }
+            } else {
+                null
+            },
+            trailingIcon = trailing,
+            visualTransformation = visualTransformation,
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
-            visualTransformation = visualTransformation,
-            modifier = Modifier.fillMaxWidth(),
-            decorationBox = { inner ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(shape)
-                        .background(container)
-                        .heightIn(min = 52.dp)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
-                ) {
-                    if (leading != null) {
-                        Icon(leading, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(10.dp))
-                    }
-                    Box(Modifier.weight(1f)) {
-                        if (value.isEmpty() && placeholder != null) {
-                            Text(placeholder, style = textStyle.copy(color = MottyColors.textTertiary), maxLines = if (singleLine) 1 else Int.MAX_VALUE)
-                        }
-                        inner()
-                    }
-                    if (trailing != null) {
-                        Spacer(Modifier.width(8.dp))
-                        trailing()
-                    }
-                }
-            },
+            singleLine = singleLine,
+            minLines = minLines,
+            shape = shape,
+            colors = TextFieldDefaults.colors(
+                focusedTextColor = MottyColors.text,
+                unfocusedTextColor = MottyColors.text,
+                focusedContainerColor = container,
+                unfocusedContainerColor = container,
+                disabledContainerColor = container,
+                cursorColor = MottyColors.accent,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
+                focusedLeadingIconColor = MottyColors.textSecondary,
+                unfocusedLeadingIconColor = MottyColors.textSecondary,
+                focusedTrailingIconColor = MottyColors.text,
+                unfocusedTrailingIconColor = MottyColors.text,
+                focusedPlaceholderColor = MottyColors.textTertiary,
+                unfocusedPlaceholderColor = MottyColors.textTertiary,
+            ),
         )
     }
 }

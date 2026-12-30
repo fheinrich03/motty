@@ -18,7 +18,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -46,11 +50,16 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: @Composa
     }
 }
 
-/** A rounded dark card holding rows, with an optional grey footnote under it. */
+/** Material's card as the rounded dark group holding rows, with an optional grey footnote under it. */
 @Composable
 fun CardGroup(modifier: Modifier = Modifier, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.padding(horizontal = 16.dp)) {
-        Column(Modifier.fillMaxWidth().clip(MottyShapes.card).background(MottyColors.card), content = content)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MottyShapes.card,
+            colors = CardDefaults.cardColors(containerColor = MottyColors.card, contentColor = MottyColors.text),
+            content = content,
+        )
         if (footer != null) Footnote(footer, Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
     }
 }
@@ -67,8 +76,9 @@ fun RowDivider(modifier: Modifier = Modifier, inset: Dp = 16.dp) =
     HorizontalDivider(modifier.padding(start = inset), thickness = 1.dp, color = MottyColors.separator)
 
 /**
- * One row of a group: line icon, title, optional subtitle, a grey value on the right and a chevron
- * when it opens something. [trailing] replaces the chevron, e.g. with a switch.
+ * Material's list item as one row of a group: line icon, title, optional subtitle, a grey value on the right and a chevron
+ * when it opens something. [trailing] replaces the chevron, e.g. with a switch. [preview] adds the
+ * grey dot that marks sample content.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -86,23 +96,21 @@ fun ListRow(
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    preview: Boolean = false,
 ) {
     val clickable = onClick != null || onLongClick != null
-    Row(
-        modifier
+    ListItem(
+        headlineContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MottyType.rowTitle, color = titleColor, modifier = Modifier.weight(1f, fill = false))
+                if (preview) PreviewMarker(Modifier.padding(start = 8.dp))
+            }
+        },
+        modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .then(if (clickable) Modifier.combinedClickable(onClick = onClick ?: {}, onLongClick = onLongClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(16.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MottyType.rowTitle, color = titleColor)
-            if (subtitle != null) {
+            .then(if (clickable) Modifier.combinedClickable(onClick = onClick ?: {}, onLongClick = onLongClick) else Modifier),
+        supportingContent = if (subtitle != null) {
+            {
                 Text(
                     subtitle,
                     style = if (subtitleMono) MottyType.meta else MottyType.rowSubtitle,
@@ -111,28 +119,33 @@ fun ListRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-        if (value != null) {
-            Text(
-                value,
-                style = MottyType.rowTitle,
-                color = valueColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 12.dp),
-            )
-        }
-        if (badge != null) Badge(badge, Modifier.padding(start = 8.dp))
-        when {
-            trailing != null -> Box(Modifier.padding(start = 12.dp)) { trailing() }
-            onClick != null -> Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MottyColors.textSecondary,
-                modifier = Modifier.padding(start = 4.dp),
-            )
-        }
-    }
+        } else {
+            null
+        },
+        leadingContent = if (icon != null) {
+            { Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp)) }
+        } else {
+            null
+        },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (value != null) {
+                    Text(value, style = MottyType.rowTitle, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (badge != null) Badge(badge, Modifier.padding(start = 8.dp))
+                when {
+                    trailing != null -> Box(Modifier.padding(start = 12.dp)) { trailing() }
+                    onClick != null -> Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MottyColors.textSecondary,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    )
 }
 
 /** A row whose only control is a switch; tapping the row toggles it too. */
