@@ -1,6 +1,5 @@
 package dev.motty.ui.design
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -21,15 +20,22 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -182,11 +188,19 @@ fun DiffStat(added: Int, removed: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/** A thin rounded bar filled to [fraction]; [marker] draws a tick where the pace should be. */
+/** Material's linear progress bar, thin and rounded; [marker] draws a tick where the pace should be. */
 @Composable
 fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, color: Color = MottyColors.accent, marker: Float? = null, height: Dp = 6.dp) {
-    Box(modifier.fillMaxWidth().height(height).clip(MottyShapes.pill).background(ChartColors.track)) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().clip(MottyShapes.pill).background(color))
+    Box(modifier.fillMaxWidth().height(height)) {
+        LinearProgressIndicator(
+            progress = { fraction.coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxSize(),
+            color = color,
+            trackColor = ChartColors.track,
+            strokeCap = StrokeCap.Round,
+            gapSize = 0.dp,
+            drawStopIndicator = {},
+        )
         if (marker != null) {
             Row(Modifier.fillMaxSize()) {
                 val position = marker.coerceIn(0f, 1f)
@@ -198,26 +212,105 @@ fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, color: Color = M
     }
 }
 
-/** A ring filled to [fraction] with an optional number in the middle, e.g. context left. */
+/** Material's circular progress indicator as a ring filled to [fraction], with an optional number in the middle. */
 @Composable
 fun ProgressRing(fraction: Float, modifier: Modifier = Modifier, size: Dp = 32.dp, color: Color = MottyColors.accent, label: String? = null) {
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(size)) {
-            val stroke = 3.dp.toPx()
-            val inset = stroke / 2
-            val arc = Size(this.size.width - stroke, this.size.height - stroke)
-            drawArc(ChartColors.track, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
-            drawArc(color, -90f, 360f * fraction.coerceIn(0f, 1f), false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
-        }
+        CircularProgressIndicator(
+            progress = { fraction.coerceIn(0f, 1f) },
+            modifier = Modifier.size(size),
+            color = color,
+            strokeWidth = 3.dp,
+            trackColor = ChartColors.track,
+            strokeCap = StrokeCap.Round,
+            gapSize = 0.dp,
+        )
         if (label != null) Text(label, color = MottyColors.text, fontSize = 11.sp)
     }
 }
 
-/** A rounded dark card with padding, for free content (charts, stats, messages). */
+/** Material's card as a rounded dark block with padding, for free content (charts, stats, messages). */
 @Composable
 fun ContentCard(modifier: Modifier = Modifier, color: Color = MottyColors.card, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(MottyShapes.card).background(color).padding(16.dp),
-        content = content,
+    Card(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = MottyShapes.card,
+        colors = CardDefaults.cardColors(containerColor = color, contentColor = MottyColors.text),
+    ) {
+        Column(Modifier.padding(16.dp), content = content)
+    }
+}
+
+/** A bold white section title with a grey count, as in the code panel ("Unstaged 3"). */
+@Composable
+fun PanelSection(text: String, modifier: Modifier = Modifier, count: Int? = null) {
+    Row(modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, color = MottyColors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        if (count != null) Text(count.toString(), color = MottyColors.textSecondary, fontSize = 15.sp)
+    }
+}
+
+/** Material's checkbox in the accent colour, e.g. "Viewed" on a diff. */
+@Composable
+fun AccentCheckbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    Checkbox(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        colors = CheckboxDefaults.colors(
+            checkedColor = MottyColors.accent,
+            uncheckedColor = MottyColors.textSecondary,
+            checkmarkColor = MottyColors.onAccent,
+        ),
     )
+}
+
+/** Material's icon toggle button: grey when off, green when on, e.g. line wrap. */
+@Composable
+fun ToggleIconButton(icon: ImageVector, contentDescription: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    IconToggleButton(checked = checked, onCheckedChange = onCheckedChange, modifier = modifier) {
+        Icon(icon, contentDescription = contentDescription, tint = if (checked) MottyColors.accent else MottyColors.textSecondary)
+    }
+}
+
+/** Material's surface as a floating dark pill holding controls, e.g. the browser's address bar. */
+@Composable
+fun FloatingBar(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Surface(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        shape = MottyShapes.pill,
+        color = MottyColors.raised,
+        contentColor = MottyColors.text,
+    ) {
+        Row(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+    }
+}
+
+/** Material's surface as a rounded dark block for free content: tool calls, plans, asks, the composer. */
+@Composable
+fun BlockSurface(modifier: Modifier = Modifier, color: Color = MottyColors.card, content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier = modifier.fillMaxWidth(), shape = MottyShapes.card, color = color, contentColor = MottyColors.text) {
+        Column(content = content)
+    }
+}
+
+/** Material's surface as a small dark pill that wraps its content, e.g. the Chief's counters. */
+@Composable
+fun PillSurface(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Surface(modifier = modifier, shape = MottyShapes.pill, color = MottyColors.raised, contentColor = MottyColors.text) {
+        Row(verticalAlignment = Alignment.CenterVertically, content = content)
+    }
+}
+
+/** Material's button as a compact green pill that only takes the room of its label, e.g. "Approve" in a bar. */
+@Composable
+fun CompactButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        shape = MottyShapes.pill,
+        colors = ButtonDefaults.buttonColors(containerColor = MottyColors.accent, contentColor = MottyColors.onAccent),
+    ) {
+        Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
 }
