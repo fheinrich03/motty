@@ -154,7 +154,7 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
         ),
         PageSection(
             "When I tap an update",
-            listOf(PageRow.Choice("notif.tapOpens", "Open in", listOf("Details first", "Straight to session", "Smart", "Home"))),
+            listOf(PageRow.Choice("notif.tapOpens", "Open in", listOf("Details first", "Straight to session", "Smart", "Home"), default = 2)),
             footer = "Applies to notifications and the inbox.",
         ),
         PageSection(

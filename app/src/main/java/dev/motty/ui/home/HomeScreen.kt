@@ -104,7 +104,7 @@ enum class TapOpens(val label: String, val hint: String) {
     ;
 
     companion object {
-        const val KEY = "inbox.tapOpens"
+        const val KEY = "notif.tapOpens"
 
         val current: TapOpens get() = entries[PreviewSettings.values[KEY] as? Int ?: SMART.ordinal]
     }

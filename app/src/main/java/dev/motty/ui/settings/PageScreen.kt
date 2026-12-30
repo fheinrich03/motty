@@ -11,17 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,30 +24,39 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.motty.nav.Route
 import dev.motty.nav.Status
-import dev.motty.ui.common.GroupDivider
-import dev.motty.ui.common.MottyScaffold
-import dev.motty.ui.common.SectionHeader
-import dev.motty.ui.common.SettingsGroup
-import dev.motty.ui.common.SettingsRow
-import dev.motty.ui.common.toast
+import dev.motty.ui.design.AccentSwitch
+import dev.motty.ui.design.CardGroup
+import dev.motty.ui.design.HeaderIconButton
+import dev.motty.ui.design.ListRow
+import dev.motty.ui.design.MottyColors
+import dev.motty.ui.design.MottyShapes
+import dev.motty.ui.design.MottyType
+import dev.motty.ui.design.PageScaffold
+import dev.motty.ui.design.PopoverItem
+import dev.motty.ui.design.PopoverMenu
+import dev.motty.ui.design.RowDivider
+import dev.motty.ui.design.SectionLabel
+import dev.motty.ui.design.Text
+import dev.motty.ui.design.toast
 
-/** A settings page drawn from [pageSections]. */
+/** A settings page drawn from [pageSections]. Sample pages carry the preview dot in the header. */
 @Composable
 fun SettingsPageScreen(route: Route.SettingsPage, actions: PageActions, onBack: () -> Unit) {
     val page = route.page
     val sections = pageSections(page)
-    MottyScaffold(route, onBack = onBack) { padding ->
+    PageScaffold(route.title, onBack = onBack, preview = page.status == Status.PREVIEW) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
             itemsIndexed(sections) { _, section ->
-                if (section.title != null) SectionHeader(section.title) else Spacer(Modifier.height(12.dp))
-                SettingsGroup(footer = section.footer) {
+                if (section.title != null) SectionLabel(section.title) else Spacer(Modifier.height(12.dp))
+                CardGroup(footer = section.footer) {
                     section.rows.forEachIndexed { index, row ->
-                        if (index > 0) GroupDivider()
+                        if (index > 0) RowDivider()
                         PageRowView(row, actions, tagFakes = page.status == Status.PARTLY)
                     }
                 }
@@ -67,58 +71,79 @@ private fun PageRowView(row: PageRow, actions: PageActions, tagFakes: Boolean) {
     when (row) {
         is PageRow.Toggle -> {
             val checked = PreviewSettings.values[row.key] as? Boolean ?: row.default
-            SettingsRow(
+            ListRow(
                 row.label,
                 icon = row.icon,
                 subtitle = row.hint,
                 preview = tagFakes,
-                onClick = null,
-                trailing = { Switch(checked = checked, onCheckedChange = { PreviewSettings.values[row.key] = it }) },
+                trailing = { AccentSwitch(checked = checked, onCheckedChange = { PreviewSettings.values[row.key] = it }) },
             )
         }
-        is PageRow.Choice -> {
-            val selected = PreviewSettings.values[row.key] as? Int ?: row.default
-            var open by remember { mutableStateOf(false) }
-            Box {
-                SettingsRow(
-                    row.label,
-                    icon = row.icon,
-                    value = row.options.getOrElse(selected) { "" },
-                    preview = tagFakes,
-                    onClick = { open = true },
-                )
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.align(Alignment.TopEnd)) {
-                    row.options.forEachIndexed { index, option ->
-                        DropdownMenuItem(text = { Text(option) }, onClick = {
-                            PreviewSettings.values[row.key] = index
-                            open = false
-                        })
-                    }
-                }
-            }
-        }
-        is PageRow.Nav -> SettingsRow(
+        is PageRow.Choice -> ChoiceRow(
+            row.label,
+            row.options,
+            selected = PreviewSettings.values[row.key] as? Int ?: row.default,
+            onSelect = { PreviewSettings.values[row.key] = it },
+            icon = row.icon,
+            preview = tagFakes,
+        )
+        is PageRow.Nav -> ListRow(
             row.label,
             icon = row.icon,
             value = row.value,
             preview = tagFakes && !row.real,
             onClick = { row.open(actions) },
         )
-        is PageRow.Info -> SettingsRow(row.label, icon = row.icon, value = row.value)
-        is PageRow.Action -> SettingsRow(
+        is PageRow.Info -> ListRow(row.label, icon = row.icon, value = row.value)
+        is PageRow.Action -> ListRow(
             row.label,
             icon = row.icon,
+            iconTint = if (row.destructive) MottyColors.destructive else MottyColors.accent,
             preview = tagFakes,
-            titleColor = if (row.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            titleColor = if (row.destructive) MottyColors.destructive else MottyColors.accent,
             onClick = { row.run(actions) },
             trailing = {},
         )
         is PageRow.Code -> CodeBlock(row.lines)
         is PageRow.Paragraph -> Text(
             row.text,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MottyType.rowSubtitle,
+            color = MottyColors.textSecondary,
             modifier = Modifier.padding(16.dp),
         )
+    }
+}
+
+/** A row showing the chosen option on the right; a tap opens a popover with a check at the current one. */
+@Composable
+fun ChoiceRow(
+    label: String,
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    preview: Boolean = false,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        ListRow(
+            label,
+            icon = icon,
+            value = options.getOrElse(selected) { "" },
+            preview = preview,
+            onClick = { open = true },
+        )
+        Box(Modifier.align(Alignment.TopEnd)) {
+            PopoverMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEachIndexed { index, option ->
+                    PopoverItem(option, {
+                        onSelect(index)
+                        open = false
+                    }, icon = if (index == selected) Icons.Filled.Check else null)
+                }
+            }
+        }
     }
 }
 
@@ -130,26 +155,20 @@ fun CodeBlock(lines: List<String>, modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .padding(12.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.medium)
+            .clip(MottyShapes.small)
+            .background(MottyColors.terminal)
             .padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Column(Modifier.weight(1f).padding(top = 4.dp)) {
             for (line in lines) {
-                Text(
-                    "$ $line",
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(vertical = 2.dp),
-                )
+                Text("$ $line", style = MottyType.meta, color = MottyColors.text, modifier = Modifier.padding(vertical = 2.dp))
             }
         }
-        IconButton(onClick = {
+        HeaderIconButton(Icons.Outlined.ContentCopy, "Copy", {
             context.getSystemService(ClipboardManager::class.java)
                 .setPrimaryClip(ClipData.newPlainText("commands", lines.joinToString("\n")))
             toast(context, "Copied")
-        }) {
-            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy")
-        }
+        }, tint = MottyColors.textSecondary)
     }
 }
