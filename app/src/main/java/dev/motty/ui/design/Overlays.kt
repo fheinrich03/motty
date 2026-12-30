@@ -50,6 +50,11 @@ fun GrabHandle(modifier: Modifier = Modifier) {
     Box(modifier.size(width = 40.dp, height = 5.dp).clip(MottyShapes.pill).background(Color(0xFF5A5E63)))
 }
 
+/** Sheet state for [MottySheet]; [fullHeight] opens it fully instead of half way first. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun rememberMottySheetState(fullHeight: Boolean = true): SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = fullHeight)
+
 /**
  * A bottom sheet in motty's style: raised dark grey, large top corners, a grab handle. Material's
  * sheet underneath, so drag and Back behave as usual.
