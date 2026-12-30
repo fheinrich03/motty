@@ -13,13 +13,11 @@ enum class CodeTab(val label: String) { BROWSE("Browse"), CHANGES("Changes"), HI
  * is real. The screen map in the plan note and the navigation smoke test are built from this.
  */
 sealed class Route(val title: String, val moshi: String, val status: Status) {
-    data object Home : Route("Home", "Home (Terminal-focused / Agent-focused)", Status.PARTLY)
+    data object Home : Route("Home", "Start: Agent-focused (Inbox / Spaces) or Terminal-focused", Status.PARTLY)
 
     data object Terminal : Route("Terminal", "Terminal screen", Status.REAL)
 
     data object Inbox : Route("Inbox", "Inbox (from the Terminal-focused Home)", Status.PREVIEW)
-
-    data class AgentDetail(val agentId: String) : Route("Agent", "Agent details", Status.PREVIEW)
 
     data class Chat(val agentId: String) : Route("Chat View", "Chat View", Status.PREVIEW)
 
@@ -54,7 +52,6 @@ sealed class Route(val title: String, val moshi: String, val status: Status) {
         fun samples(sampleAgent: String, sampleHost: Host?): List<Route> = buildList {
             add(Home)
             add(Inbox)
-            add(AgentDetail(sampleAgent))
             add(Chat(sampleAgent))
             add(Chief)
             CodeTab.entries.forEach { add(Code(it)) }

@@ -78,6 +78,9 @@ object MottyColors {
     )
 
     fun host(index: Int): Color = hostPalette[Math.floorMod(index, hostPalette.size)]
+
+    /** A host's colour from its name, so it stays the same on every screen. */
+    fun host(name: String): Color = host(name.hashCode())
 }
 
 /** Corner radii shared by every component. */

@@ -1,0 +1,208 @@
+package dev.motty.ui.agents
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Reply
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Schedule
+import dev.motty.ui.design.Icon
+import dev.motty.ui.design.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.motty.features.Features
+import dev.motty.features.agents.Agent
+import dev.motty.features.agents.Ask
+import dev.motty.features.agents.ago
+import dev.motty.ui.design.CardGroup
+import dev.motty.ui.design.FilledField
+import dev.motty.ui.design.HeaderIconButton
+import dev.motty.ui.design.InlineRow
+import dev.motty.ui.design.ListRow
+import dev.motty.ui.design.MetaText
+import dev.motty.ui.design.MottyColors
+import dev.motty.ui.design.MottyShapes
+import dev.motty.ui.design.MottyType
+import dev.motty.ui.design.PillChip
+import dev.motty.ui.design.PreviewMarker
+import dev.motty.ui.design.PrimaryButton
+import dev.motty.ui.design.RoundIconButton
+import dev.motty.ui.design.RowDivider
+import dev.motty.ui.design.SecondaryButton
+import dev.motty.ui.design.SectionLabel
+import dev.motty.ui.design.TextAction
+import dev.motty.ui.design.previewToast
+import dev.motty.ui.design.toast
+
+/**
+ * An agent's details, shown in a sheet over the inbox: where it runs, what it asks, its last reply,
+ * its ids, and a reply box pinned to the bottom.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AgentDetailContent(agentId: String) {
+    val context = LocalContext.current
+    val source = Features.agents
+    val agent = source.agent(agentId)
+    if (agent == null) {
+        Text("This agent isn't running anymore.", color = MottyColors.textSecondary, modifier = Modifier.padding(24.dp))
+        return
+    }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.imePadding().testTag("agent-detail")) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(agent.title, style = MottyType.pageTitle, color = MottyColors.text, modifier = Modifier.weight(1f))
+                PreviewMarker()
+            }
+            FlowRow(
+                Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Meta(Icons.Outlined.Folder, agent.project)
+                Meta(Icons.Outlined.Dns, agent.host)
+                Meta(Icons.Outlined.Build, agent.model)
+                Meta(Icons.Outlined.Schedule, if (agent.minutesAgo < 1) "just now" else "${ago(agent.minutesAgo)} ago")
+            }
+            when (val ask = agent.ask) {
+                is Ask.Approval -> Card {
+                    Text(ask.action.uppercase(), style = MottyType.sectionLabel, color = MottyColors.attention)
+                    Text(ask.command, style = MottyType.meta, color = MottyColors.text, modifier = Modifier.padding(vertical = 10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SecondaryButton("Deny", { source.deny(agent.id) }, Modifier.weight(1f), contentColor = MottyColors.text)
+                        PrimaryButton("Allow", { source.approve(agent.id) }, Modifier.weight(1f))
+                    }
+                }
+                is Ask.Question -> Card {
+                    Text("QUESTION", style = MottyType.sectionLabel, color = MottyColors.attention)
+                    Text(ask.question, style = MottyType.rowTitle, color = MottyColors.text, modifier = Modifier.padding(vertical = 10.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (option in ask.options) PillChip(option, selected = false, onClick = { source.answer(agent.id, option) })
+                    }
+                }
+                null -> Unit
+            }
+            Card {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Last reply", style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = MottyColors.text, modifier = Modifier.weight(1f))
+                    HeaderIconButton(Icons.AutoMirrored.Outlined.VolumeUp, "Read aloud", { previewToast(context, "read the reply aloud") }, tint = MottyColors.textSecondary)
+                }
+                Text(
+                    agent.lastReply,
+                    style = MottyType.meta.copy(fontSize = MottyType.rowTitle.fontSize, lineHeight = MottyType.rowTitle.lineHeight),
+                    color = MottyColors.text,
+                    maxLines = if (expanded) Int.MAX_VALUE else 6,
+                )
+                TextAction(if (expanded) "Show less" else "Show more", { expanded = !expanded }, Modifier.padding(top = 6.dp))
+            }
+            SectionLabel("Details")
+            CardGroup {
+                ListRow("tmux session", value = agent.host + "-main")
+                RowDivider()
+                ListRow("Workspace", value = agent.project)
+                RowDivider()
+                ListRow(
+                    "Session ID",
+                    value = "sample-${agent.id}",
+                    trailing = {
+                        Icon(
+                            Icons.Outlined.ContentCopy,
+                            contentDescription = "Copy session ID",
+                            tint = MottyColors.textSecondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    onClick = {
+                        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("session id", "sample-${agent.id}"))
+                        toast(context, "Copied (sample id)")
+                    },
+                )
+            }
+            Spacer(Modifier.size(16.dp))
+        }
+        ReplyBar(agent)
+    }
+}
+
+@Composable
+private fun Meta(icon: ImageVector, text: String) {
+    InlineRow(gap = 6.dp) {
+        Icon(icon, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(16.dp))
+        MetaText(text, color = MottyColors.text)
+    }
+}
+
+@Composable
+private fun Card(content: @Composable () -> Unit) {
+    CardGroup(Modifier.padding(vertical = 6.dp)) {
+        Column(Modifier.padding(18.dp)) { content() }
+    }
+}
+
+/** The reply field as a pill with the dictation button beside it. */
+@Composable
+private fun ReplyBar(agent: Agent) {
+    val context = LocalContext.current
+    var reply by rememberSaveable { mutableStateOf("") }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        FilledField(
+            value = reply,
+            onValueChange = { reply = it },
+            placeholder = "Reply to ${agent.title}",
+            leading = Icons.AutoMirrored.Outlined.Reply,
+            shape = MottyShapes.pill,
+            container = MottyColors.card,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(10.dp))
+        RoundIconButton(
+            if (reply.isBlank()) Icons.Outlined.Mic else Icons.AutoMirrored.Outlined.Send,
+            if (reply.isBlank()) "Dictate" else "Send",
+            onClick = {
+                if (reply.isBlank()) {
+                    previewToast(context, "dictate a reply")
+                } else {
+                    send(agent, reply)
+                    reply = ""
+                }
+            },
+            size = 52.dp,
+            iconSize = 24.dp,
+        )
+    }
+}
+
+private fun send(agent: Agent, text: String) {
+    if (text.isBlank()) return
+    if (agent.ask is Ask.Question) Features.agents.answer(agent.id, text) else Features.agents.reply(agent.id, text)
+}

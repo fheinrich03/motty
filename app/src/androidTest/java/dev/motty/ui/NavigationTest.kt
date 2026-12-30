@@ -1,6 +1,7 @@
 package dev.motty.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
@@ -9,18 +10,23 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.motty.MainActivity
 import dev.motty.MottyViewModel
 import dev.motty.data.HomeStyle
 import dev.motty.features.Features
+import dev.motty.features.agents.chief
 import dev.motty.nav.Route
 import dev.motty.nav.Sheet
 import dev.motty.nav.Status
 import dev.motty.ui.design.PREVIEW_TAG
+import dev.motty.ui.home.TapOpens
+import dev.motty.ui.settings.PreviewSettings
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,10 +39,20 @@ class NavigationTest {
 
     private val model: MottyViewModel get() = ViewModelProvider(rule.activity)[MottyViewModel::class.java]
 
+    @Before
+    fun agentHome() {
+        rule.runOnUiThread {
+            model.homeStyle = HomeStyle.AGENT
+            model.nav.home()
+        }
+        rule.waitForIdle()
+    }
+
     @After
     fun resetHome() {
         rule.runOnUiThread {
-            model.homeStyle = HomeStyle.TERMINAL
+            model.homeStyle = HomeStyle.AGENT
+            PreviewSettings.values.remove(TapOpens.KEY)
             model.nav.home()
         }
     }
@@ -81,11 +97,14 @@ class NavigationTest {
     fun everySheetComposes() {
         val sheets = listOf(
             Sheet.NewHost,
-            Sheet.Connect,
-            Sheet.AgentMenu(Features.agents.agents.first().id),
+            Sheet.AgentDetail(Features.agents.agents.first().id),
+            Sheet.NewAgent(Features.agents.workspaces.first().key),
             Sheet.ChiefSetup,
             Sheet.Usage,
             Sheet.WebServers,
+            Sheet.Devices,
+            Sheet.Preview,
+            Sheet.History,
         )
         for (sheet in sheets) {
             rule.runOnUiThread { model.nav.sheet = sheet }
@@ -116,11 +135,19 @@ class NavigationTest {
     @Test
     fun agentFlowTapThroughAndBack() {
         val agent = Features.agents.agents.first { !it.archived }
+        rule.runOnUiThread { PreviewSettings.values[TapOpens.KEY] = TapOpens.DETAILS.ordinal }
         show(Route.Inbox)
         rule.onNodeWithTag("agent-${agent.id}").performScrollTo().performClick()
         rule.waitForIdle()
-        assertEquals(Route.AgentDetail(agent.id), model.nav.current)
-        rule.onNodeWithText("Open Chat View").performScrollTo().performClick()
+        assertEquals(Sheet.AgentDetail(agent.id), model.nav.sheet)
+        rule.onNodeWithTag("agent-detail").assertExists()
+        Screenshots.take("flow-agent-detail")
+        rule.runOnUiThread {
+            model.nav.sheet = null
+            PreviewSettings.values[TapOpens.KEY] = TapOpens.SESSION.ordinal
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("agent-${agent.id}").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(Route.Chat(agent.id), model.nav.current)
         rule.onNodeWithContentDescription("Diff").performClick()
@@ -132,9 +159,36 @@ class NavigationTest {
         pressBack()
         assertEquals(Route.Chat(agent.id), model.nav.current)
         pressBack()
-        assertEquals(Route.AgentDetail(agent.id), model.nav.current)
-        pressBack()
         assertEquals(Route.Inbox, model.nav.current)
+    }
+
+    @Test
+    fun spacesShowSampleHostsAndOpenAgents() {
+        rule.onNodeWithTag("home-Spaces").performClick()
+        rule.waitForIdle()
+        val agent = Features.agents.agents.first { !it.archived && it.ask != null }
+        rule.onNodeWithTag("home-list").performScrollToNode(hasTestTag("space-agent-${agent.id}"))
+        rule.onNodeWithTag("space-agent-${agent.id}").performClick()
+        rule.waitForIdle()
+        assertEquals(Sheet.AgentDetail(agent.id), model.nav.sheet)
+        rule.runOnUiThread { model.nav.sheet = null }
+        rule.waitForIdle()
+        rule.onNodeWithTag("spaces-hook").performClick()
+        rule.waitForIdle()
+        assertEquals(Route.Hosts, model.nav.current)
+    }
+
+    @Test
+    fun inboxSegmentListsAgents() {
+        rule.onNodeWithTag("home-Inbox").performClick()
+        rule.waitForIdle()
+        val agent = Features.agents.agents.first { !it.archived }
+        rule.onNodeWithTag("home-list").performScrollToNode(hasTestTag("agent-${agent.id}"))
+        Screenshots.take("home-inbox")
+        val hasChief = Features.agents.chief != null
+        rule.onNodeWithTag("home-chief").performClick()
+        rule.waitForIdle()
+        if (hasChief) assertEquals(Route.Chief, model.nav.current) else assertEquals(Sheet.ChiefSetup, model.nav.sheet)
     }
 
     @Test

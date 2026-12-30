@@ -11,9 +11,12 @@ import androidx.activity.viewModels
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import dev.motty.features.Features
 import dev.motty.input.InputSettingsStore
@@ -30,7 +33,6 @@ import dev.motty.ui.KeysScreen
 import dev.motty.ui.PasswordDialog
 import dev.motty.ui.SheetHost
 import dev.motty.ui.TerminalScreen
-import dev.motty.ui.agents.AgentDetailScreen
 import dev.motty.ui.agents.ChatActions
 import dev.motty.ui.agents.ChatScreen
 import dev.motty.ui.agents.ChiefScreen
@@ -51,6 +53,7 @@ import dev.motty.ui.settings.transport
 import dev.motty.ui.terminal.LiveTarget
 import dev.motty.ui.terminal.SessionSidebar
 import dev.motty.ui.design.MottyTheme
+import dev.motty.ui.design.popoverBackdrop
 
 class MainActivity : ComponentActivity() {
     private val model: MottyViewModel by viewModels()
@@ -90,7 +93,7 @@ private fun pageActions(model: MottyViewModel, context: Context) = object : Page
 
     override fun openAbout() = context.startActivity(AboutActivity.intent(context))
 
-    override fun toast(text: String) = dev.motty.ui.common.toast(context, text)
+    override fun toast(text: String) = dev.motty.ui.design.toast(context, text)
 }
 
 @Composable
@@ -102,8 +105,10 @@ fun MottyApp(model: MottyViewModel) {
     val saveable = rememberSaveableStateHolder()
     BackHandler(enabled = nav.canPop) { nav.pop() }
     val route = nav.current
-    saveable.SaveableStateProvider(route.toString()) {
-        RouteContent(model, route, actions)
+    Box(Modifier.fillMaxSize().popoverBackdrop()) {
+        saveable.SaveableStateProvider(route.toString()) {
+            RouteContent(model, route, actions)
+        }
     }
     SheetHost(model)
     model.passwordPrompt?.let { host -> PasswordDialog(host, model::answerPassword) }
@@ -149,7 +154,7 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
                     subtitle = model.tmuxSession?.let { "tmux · $it" },
                     transport = model.sessionHost?.transport() ?: "SSH",
                     onOpenCode = { nav.push(Route.Code()) },
-                    onOpenPreview = { nav.sheet = Sheet.WebServers },
+                    onOpenPreview = { nav.sheet = Sheet.Preview },
                     onOpenChat = {
                         val agent = Features.agents.agents.firstOrNull { it.host == model.sessionHost?.label && !it.archived }
                             ?: Features.agents.agents.first()
@@ -159,7 +164,7 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
                     sidebar = { close ->
                         SessionSidebar(
                             live = LiveTarget(model.sessionHost?.label.orEmpty(), model.tmuxSession, model.connected),
-                            onAgentMenu = { nav.sheet = Sheet.AgentMenu(it.id) },
+                            onAgentMenu = { nav.sheet = Sheet.AgentDetail(it.id) },
                             onClose = close,
                         )
                     },
@@ -216,11 +221,9 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
         is Route.SettingsPage -> SettingsPageScreen(route, actions, onBack = back)
         Route.Inbox -> InboxScreen(
             onOpen = { openAgent(model, it) },
-            onMenu = { nav.sheet = Sheet.AgentMenu(it.id) },
             onUsage = { nav.sheet = Sheet.Usage },
             onBack = back,
         )
-        is Route.AgentDetail -> AgentDetailScreen(route, onOpen = nav::push, onBack = back)
         is Route.Chat -> ChatScreen(route, chatActions(model))
         Route.Chief -> ChiefScreen(chatActions(model))
         is Route.Code -> CodePanelScreen(route, onOpen = nav::push, onBack = back)

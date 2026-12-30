@@ -11,7 +11,7 @@ class UiPrefs(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("ui", Context.MODE_PRIVATE)
 
     var homeStyle: HomeStyle
-        get() = HomeStyle.entries.firstOrNull { it.name == prefs.getString(HOME_STYLE, null) } ?: HomeStyle.TERMINAL
+        get() = HomeStyle.entries.firstOrNull { it.name == prefs.getString(HOME_STYLE, null) } ?: HomeStyle.AGENT
         set(value) = prefs.edit { putString(HOME_STYLE, value.name) }
 
     private companion object {

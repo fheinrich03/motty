@@ -13,17 +13,26 @@ sealed interface Sheet {
     /** Dev servers found on the hosts, to open in the web preview. */
     data object WebServers : Sheet
 
+    /** Simulators and Mac apps on the hosts (Home's phone icon). */
+    data object Devices : Sheet
+
+    /** Web servers, simulators and Mac apps in one sheet (the terminal's compass). */
+    data object Preview : Sheet
+
     /** Pair with a QR code or add a host by hand. */
     data object NewHost : Sheet
 
-    /** Pick a host to open a terminal on (Agent-focused Home). */
-    data object Connect : Sheet
+    /** An agent's details: last reply, ids and a reply box. */
+    data class AgentDetail(val agentId: String) : Sheet
 
-    /** Long-press menu of an agent. */
-    data class AgentMenu(val agentId: String) : Sheet
+    /** Pick an agent to start in a workspace. */
+    data class NewAgent(val workspace: String) : Sheet
 
     /** Start a Chief: host, agent and where it runs. */
     data object ChiefSetup : Sheet
+
+    /** Every saved terminal command, to send one again. */
+    data object History : Sheet
 }
 
 /** The app's back stack: the last route is on screen, Back pops it, Home is always at the bottom. */

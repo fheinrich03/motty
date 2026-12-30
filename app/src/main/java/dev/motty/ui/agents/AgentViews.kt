@@ -1,6 +1,10 @@
 package dev.motty.ui.agents
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,48 +18,73 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.Handshake
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Tag
+import dev.motty.ui.design.Icon
+import dev.motty.ui.design.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import dev.motty.features.Features
 import dev.motty.features.agents.Agent
 import dev.motty.features.agents.AgentKind
 import dev.motty.features.agents.AgentState
 import dev.motty.features.agents.Ask
 import dev.motty.features.agents.ago
 import dev.motty.features.usage.UsageAccount
-import dev.motty.ui.common.Chip
+import dev.motty.ui.design.FilledField
+import dev.motty.ui.design.InlineRow
 import dev.motty.ui.design.LetterMark
-import dev.motty.ui.common.SectionHeader
-import dev.motty.ui.common.StatusDot
+import dev.motty.ui.design.MetaText
 import dev.motty.ui.design.MottyColors
+import dev.motty.ui.design.MottyShapes
+import dev.motty.ui.design.MottyType
+import dev.motty.ui.design.PopoverGap
+import dev.motty.ui.design.PopoverItem
+import dev.motty.ui.design.PopoverMenu
+import dev.motty.ui.design.RoundIconButton
+import dev.motty.ui.design.SectionLabel
+import dev.motty.ui.design.Spinner
+import dev.motty.ui.design.StatusDot
+import dev.motty.ui.design.toast
 
 /** Letter mark per agent kind, in a colour of its own instead of a vendor logo. */
 @Composable
-fun AgentAvatar(kind: AgentKind, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 22.dp) {
+fun AgentAvatar(kind: AgentKind, modifier: Modifier = Modifier, size: Dp = 22.dp) {
     LetterMark(kind.letters, kind.color(), modifier, size)
 }
 
@@ -72,75 +101,84 @@ fun AgentState.color(): Color = when (this) {
     AgentState.IDLE -> MottyColors.idle
 }
 
-/** Dot for most states, a small spinner while the agent works. */
+/** A small green spinner while the agent works, a dot otherwise. */
 @Composable
 fun AgentStateIndicator(state: AgentState, modifier: Modifier = Modifier) {
     if (state == AgentState.WORKING) {
-        CircularProgressIndicator(modifier.size(12.dp), color = state.color(), strokeWidth = 2.dp)
+        Spinner(modifier, color = state.color())
     } else {
         StatusDot(state.color(), modifier)
     }
 }
 
+/** A server glyph in the host's colour followed by `host · workspace`. */
+@Composable
+fun HostLine(host: String, rest: String?, modifier: Modifier = Modifier) {
+    InlineRow(modifier, gap = 6.dp) {
+        Icon(Icons.Outlined.Dns, contentDescription = null, tint = MottyColors.host(host), modifier = Modifier.size(15.dp))
+        MetaText(listOfNotNull(host, rest).joinToString(" · "))
+    }
+}
+
 /**
- * An inbox row: agent, title, what it is doing, where it runs. A pending approval shows the
- * command with Deny and Allow, a question an Answer button.
+ * An inbox row: agent mark, title, `host · workspace` under it, time and state on the right.
+ * A pending approval adds the command with Deny and Allow. Long-press opens [AgentPopover].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AgentRow(
     agent: Agent,
     onOpen: () -> Unit,
-    onMenu: () -> Unit,
     onApprove: () -> Unit,
     onDeny: () -> Unit,
     modifier: Modifier = Modifier,
+    onReply: (Agent) -> Unit = {},
 ) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .combinedClickable(onClick = onOpen, onLongClick = onMenu)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-            .testTag("agent-${agent.id}"),
-    ) {
-        Row(verticalAlignment = Alignment.Top) {
-            AgentAvatar(agent.kind)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        agent.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (agent.chief) Icon(Icons.Filled.EmojiEvents, "Chief", Modifier.size(16.dp), tint = MottyColors.attention)
-                    if (agent.muted) Icon(Icons.Filled.NotificationsOff, "Muted", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    var menu by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = onOpen, onLongClick = { menu = true })
+                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .testTag("agent-${agent.id}"),
+        ) {
+            Row(verticalAlignment = Alignment.Top) {
+                AgentAvatar(agent.kind, Modifier.padding(top = 2.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    InlineRow {
+                        Text(
+                            agent.title,
+                            style = MottyType.rowTitle,
+                            color = MottyColors.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (agent.chief) Icon(Icons.Filled.EmojiEvents, "Chief", Modifier.size(16.dp), tint = MottyColors.attention)
+                        if (agent.muted) Icon(Icons.Filled.NotificationsOff, "Muted", Modifier.size(14.dp), tint = MottyColors.textSecondary)
+                    }
+                    HostLine(agent.host, agent.project, Modifier.padding(top = 3.dp))
                 }
-                Text(
-                    agent.detail,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Column(horizontalAlignment = Alignment.End) {
+                    MetaText(ago(agent.minutesAgo))
+                    Spacer(Modifier.size(8.dp))
+                    AgentStateIndicator(agent.state)
+                }
+            }
+            when (val ask = agent.ask) {
+                is Ask.Approval -> ApprovalStrip(ask, onApprove, onDeny, Modifier.padding(start = 34.dp, top = 8.dp))
+                is Ask.Question -> Text(
+                    ask.question,
+                    style = MottyType.rowSubtitle,
+                    color = MottyColors.attention,
+                    modifier = Modifier.padding(start = 34.dp, top = 6.dp),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 2.dp)) {
-                    Chip("${agent.host} · ${agent.project}", icon = Icons.Filled.Folder)
-                    Chip(agent.model, icon = Icons.Filled.Memory)
-                }
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(ago(agent.minutesAgo), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.size(10.dp))
-                AgentStateIndicator(agent.state)
+                null -> Unit
             }
         }
-        when (val ask = agent.ask) {
-            is Ask.Approval -> ApprovalStrip(ask, onApprove, onDeny, Modifier.padding(start = 40.dp, top = 8.dp))
-            is Ask.Question -> OutlinedButton(onClick = onOpen, modifier = Modifier.padding(start = 40.dp, top = 6.dp)) { Text("Answer…") }
-            null -> Unit
-        }
+        AgentPopover(agent, expanded = menu, onDismiss = { menu = false }, onReply = onReply)
     }
 }
 
@@ -148,23 +186,19 @@ fun AgentRow(
 @Composable
 fun ApprovalStrip(ask: Ask.Approval, onApprove: () -> Unit, onDeny: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = MaterialTheme.shapes.medium, modifier = Modifier.weight(1f)) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Text(ask.action, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(ask.command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
+        Column(Modifier.weight(1f).clip(MottyShapes.small).background(MottyColors.card).padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text(ask.action, style = MottyType.rowSubtitle, color = MottyColors.textSecondary)
+            Text(ask.command, style = MottyType.meta, color = MottyColors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        FilledTonalIconButton(onClick = onDeny) { Icon(Icons.Filled.Close, contentDescription = "Deny") }
-        FilledIconButton(
-            onClick = onApprove,
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = MottyColors.ok, contentColor = Color.Black),
-        ) { Icon(Icons.Filled.Check, contentDescription = "Allow") }
+        RoundIconButton(Icons.Filled.Close, "Deny", onDeny, container = MottyColors.high)
+        RoundIconButton(Icons.Filled.Check, "Allow", onApprove, container = MottyColors.accent, tint = MottyColors.onAccent)
     }
 }
 
+/** How the inbox is grouped: by status (the Home inbox) or by host or project (the Inbox page). */
 enum class InboxGrouping(val label: String) { STATUS("Status"), HOST("Host"), PROJECT("Project") }
 
-/** Inbox sections for a lazy list: by status (Needs you, Working, Done, Idle, Archived) or by host or project. */
+/** Inbox sections for a lazy list: Needs you, Working, Done, Idle (collapsible), Archived. */
 fun LazyListScope.inboxItems(
     agents: List<Agent>,
     grouping: InboxGrouping,
@@ -172,14 +206,14 @@ fun LazyListScope.inboxItems(
     idleExpanded: Boolean,
     onToggleIdle: () -> Unit,
     onOpen: (Agent) -> Unit,
-    onMenu: (Agent) -> Unit,
     onApprove: (Agent) -> Unit,
     onDeny: (Agent) -> Unit,
+    onReply: (Agent) -> Unit,
 ) {
     val active = agents.filterNot { it.archived }
     fun rows(list: List<Agent>, keyPrefix: String) {
         items(list, key = { "$keyPrefix-${it.id}" }) { agent ->
-            AgentRow(agent, { onOpen(agent) }, { onMenu(agent) }, { onApprove(agent) }, { onDeny(agent) })
+            AgentRow(agent, { onOpen(agent) }, { onApprove(agent) }, { onDeny(agent) }, onReply = onReply)
         }
     }
     when (grouping) {
@@ -188,14 +222,22 @@ fun LazyListScope.inboxItems(
             if (list.isEmpty()) continue
             val collapsible = state == AgentState.IDLE
             item(key = "header-$state") {
-                SectionHeader(state.label, Modifier.then(if (collapsible) Modifier.clickable(onClick = onToggleIdle) else Modifier)) {
-                    if (state == AgentState.NEEDS_YOU) {
-                        Text("${list.size} need you", style = MaterialTheme.typography.labelMedium, color = MottyColors.attention)
-                    } else {
-                        Text(list.size.toString(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                SectionLabel(
+                    state.label,
+                    Modifier.then(if (collapsible) Modifier.clickable(onClick = onToggleIdle) else Modifier),
+                ) {
+                    Text(
+                        list.size.toString(),
+                        style = MottyType.sectionLabel,
+                        color = if (state == AgentState.NEEDS_YOU) MottyColors.attention else MottyColors.textSecondary,
+                    )
                     if (collapsible) {
-                        Icon(if (idleExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(
+                            if (idleExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = if (idleExpanded) "Collapse idle" else "Expand idle",
+                            tint = MottyColors.textSecondary,
+                            modifier = Modifier.padding(start = 4.dp).size(18.dp),
+                        )
                     }
                 }
             }
@@ -204,39 +246,122 @@ fun LazyListScope.inboxItems(
         InboxGrouping.HOST, InboxGrouping.PROJECT -> {
             val groups = active.groupBy { if (grouping == InboxGrouping.HOST) it.host else it.project }
             for ((name, list) in groups) {
-                item(key = "header-$name") { SectionHeader(name) }
+                item(key = "header-$name") { SectionLabel(name) }
                 rows(list.sortedBy { it.state.ordinal }, name)
             }
         }
     }
     val archived = agents.filter { it.archived }
     if (showArchived && archived.isNotEmpty()) {
-        item(key = "header-archived") { SectionHeader("Archived") }
+        item(key = "header-archived") { SectionLabel("Archived") }
         rows(archived, "archived")
     }
 }
 
-/** Floating pill with the two busiest accounts; tap opens the usage sheet. */
+/**
+ * The long-press menu of an agent, anchored to its row: reply, mute, Chief; pane actions; copy ids;
+ * close. New pane, hand off, move and the ids are sample actions.
+ */
 @Composable
-fun UsagePill(accounts: List<UsageAccount>, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 4.dp,
-        modifier = modifier.testTag("usage-pill"),
-    ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (account in accounts.take(2)) {
-                val window = account.windows.first()
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AgentAvatar(account.kind, size = 20.dp)
-                    Text(account.kind.label.substringBefore(' '), style = MaterialTheme.typography.labelLarge)
-                    Box(Modifier.width(56.dp)) {
-                        LinearProgressIndicator(progress = { window.percent / 100f }, modifier = Modifier.fillMaxWidth())
-                    }
-                }
+fun AgentPopover(agent: Agent, expanded: Boolean, onDismiss: () -> Unit, onReply: (Agent) -> Unit) {
+    val context = LocalContext.current
+    val agents = Features.agents
+    fun done(text: String? = null) {
+        onDismiss()
+        text?.let { toast(context, it) }
+    }
+    fun copy(label: String, value: String) {
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, value))
+        done("Copied (sample id)")
+    }
+    PopoverMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        PopoverItem("Reply", { onDismiss(); onReply(agent) }, Icons.AutoMirrored.Outlined.Reply)
+        if (agent.muted) {
+            PopoverItem("Unmute notifications", { agents.setMuted(agent.id, false); done() }, Icons.Outlined.Notifications)
+        } else {
+            PopoverItem("Mute notifications", { agents.setMuted(agent.id, true); done() }, Icons.Outlined.NotificationsOff)
+        }
+        if (agent.chief) {
+            PopoverItem("Remove Chief", { agents.setChief(agent.id, false); done() }, Icons.Outlined.EmojiEvents)
+        } else {
+            PopoverItem("Make Chief", { agents.setChief(agent.id, true); done("${agent.title} is Chief") }, Icons.Outlined.EmojiEvents)
+        }
+        PopoverGap()
+        PopoverItem("New pane", { done("Preview: open a new pane next to this agent") }, Icons.Outlined.Add)
+        PopoverItem("Rename…", { agents.rename(agent.id, agent.title + " (renamed)"); done() }, Icons.Outlined.Edit)
+        PopoverItem("Hand off…", { done("Preview: hand the task to another agent") }, Icons.Outlined.Handshake)
+        PopoverItem("Move to…", { done("Preview: move to another workspace") }, Icons.AutoMirrored.Outlined.DriveFileMove)
+        PopoverGap()
+        PopoverItem("Copy session ID", { copy("session id", "sample-${agent.id}") }, Icons.Outlined.Tag)
+        PopoverItem("Copy tmux ID", { copy("tmux id", "${agent.project}:1.0") }, Icons.Outlined.Tag)
+        PopoverGap()
+        PopoverItem("Close agent", { agents.close(agent.id); done() }, Icons.Filled.Close, destructive = true)
+    }
+}
+
+/** A floating card to answer an agent without opening it: title, message field, dictation. */
+@Composable
+fun ReplyDialog(agent: Agent, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var text by remember { mutableStateOf("") }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().clip(MottyShapes.card).background(MottyColors.raised).padding(18.dp).testTag("reply-dialog"),
+        ) {
+            Text("Reply to ${agent.title}", style = MottyType.rowTitle.copy(fontSize = 18.sp), color = MottyColors.text)
+            Spacer(Modifier.size(14.dp))
+            FilledField(
+                value = text,
+                onValueChange = { text = it },
+                placeholder = "Message",
+                singleLine = false,
+                minLines = 3,
+                mono = true,
+                container = MottyColors.high,
+                trailing = {
+                    Icon(
+                        Icons.Outlined.Mic,
+                        contentDescription = "Dictate",
+                        tint = MottyColors.text,
+                        modifier = Modifier.clip(CircleShape).clickable { toast(context, "Preview: dictate a reply") },
+                    )
+                },
+            )
+            if (text.isNotBlank()) {
+                Spacer(Modifier.size(12.dp))
+                Text(
+                    "Send",
+                    color = MottyColors.accent,
+                    style = MottyType.rowTitle,
+                    modifier = Modifier.align(Alignment.End).clickable {
+                        if (agent.ask is Ask.Question) Features.agents.answer(agent.id, text) else Features.agents.reply(agent.id, text)
+                        onDismiss()
+                    },
+                )
             }
+        }
+    }
+}
+
+/** A ring in the bottom-left corner showing the busiest usage window; tap opens the usage sheet. */
+@Composable
+fun UsageRing(accounts: List<UsageAccount>, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val percent = accounts.flatMap { it.windows }.maxOfOrNull { it.percent } ?: 0
+    Box(
+        modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(MottyColors.card)
+            .clickable(onClick = onClick)
+            .testTag("usage-pill"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(26.dp)) {
+            val stroke = 4.dp.toPx()
+            val inset = stroke / 2
+            val arcSize = Size(size.width - stroke, size.height - stroke)
+            drawArc(Color(0xFF3A3D41), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+            drawArc(Color(0xFFE8825A), -90f, 360f * percent / 100f, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
         }
     }
 }
