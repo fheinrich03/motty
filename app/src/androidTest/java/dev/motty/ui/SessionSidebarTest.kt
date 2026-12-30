@@ -1,0 +1,53 @@
+package dev.motty.ui
+
+import androidx.activity.compose.setContent
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.motty.MainActivity
+import dev.motty.terminal.TerminalSession
+import dev.motty.terminal.render.TerminalSurfaceView
+import dev.motty.ui.terminal.LiveTarget
+import dev.motty.ui.terminal.SessionSidebar
+import dev.motty.ui.theme.MottyTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The sidebar opens over the terminal, switches views, and hands focus back when it closes. */
+@RunWith(AndroidJUnit4::class)
+class SessionSidebarTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun opensSwitchesAndClosesBackToTheTerminal() {
+        TerminalSession().use { session ->
+            rule.runOnUiThread {
+                rule.activity.setContent {
+                    MottyTheme {
+                        TerminalScreen(
+                            session,
+                            "test",
+                            connected = true,
+                            onDisconnect = {},
+                            sidebar = { close ->
+                                SessionSidebar(LiveTarget("test", "motty", connected = true), onAgentMenu = {}, onClose = close)
+                            },
+                        )
+                    }
+                }
+            }
+            rule.onNodeWithTag("terminal-Sidebar").performClick()
+            rule.onNodeWithTag("sidebar").assertExists()
+            rule.onNodeWithContentDescription("Agents").performClick()
+            rule.onNodeWithContentDescription("Workspaces").performClick()
+
+            rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+            rule.onNodeWithTag("sidebar").assertDoesNotExist()
+            rule.waitUntil(5_000) { rule.activity.currentFocus is TerminalSurfaceView }
+        }
+    }
+}

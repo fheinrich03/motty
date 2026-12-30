@@ -22,9 +22,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
@@ -60,7 +60,7 @@ class TmuxPickerRequest(
 
 /**
  * The session picker after connecting: tabs for tmux (real), herdr and recent project folders
- * (previews), and Skip for a plain shell.
+ * (previews), and Skip or Back for a plain shell.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,8 +71,10 @@ fun TmuxPickerDialog(request: TmuxPickerRequest, onAnswer: (String?) -> Unit) {
     val tabs = listOf("Tmux", "Herdr", "Recent")
     ModalBottomSheet(
         onDismissRequest = { onAnswer(null) },
-        // Like the old dialog, a stray swipe or tap beside it must not pick a plain shell: Skip does that.
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden }),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        // A stray swipe or tap beside the sheet must not pick a plain shell; Back and Skip do.
+        sheetGesturesEnabled = false,
+        properties = ModalBottomSheetProperties(shouldDismissOnClickOutside = false),
         modifier = Modifier.testTag("session-picker"),
     ) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
