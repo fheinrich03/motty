@@ -18,7 +18,7 @@ import dev.motty.features.Features
 import dev.motty.nav.Route
 import dev.motty.nav.Sheet
 import dev.motty.nav.Status
-import dev.motty.ui.common.PREVIEW_TAG
+import dev.motty.ui.design.PREVIEW_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -52,10 +52,11 @@ class NavigationTest {
     @Test
     fun everyDestinationComposes() {
         val routes = Route.samples(Features.agents.agents.first().id, model.hosts.firstOrNull())
-        for (route in routes) {
+        routes.forEachIndexed { index, route ->
             show(route)
             assertEquals(route, model.nav.current)
             if (route.status == Status.PREVIEW) rule.onAllNodesWithTag(PREVIEW_TAG).onFirst().assertExists()
+            Screenshots.take("route-%02d-%s".format(index, route))
         }
     }
 
@@ -68,6 +69,7 @@ class NavigationTest {
             }
             rule.waitForIdle()
             rule.onNodeWithContentDescription("Settings").assertIsDisplayed()
+            Screenshots.take("home-$style")
         }
         rule.onNodeWithTag("home-Spaces").performClick()
         rule.waitForIdle()
@@ -89,6 +91,7 @@ class NavigationTest {
             rule.runOnUiThread { model.nav.sheet = sheet }
             rule.waitForIdle()
             rule.onNodeWithTag("sheet").assertExists()
+            Screenshots.take("sheet-$sheet")
             rule.runOnUiThread { model.nav.sheet = null }
             rule.waitForIdle()
         }

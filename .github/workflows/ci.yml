@@ -255,3 +255,12 @@ jobs:
           name: device-test-reports
           path: app/build/reports/androidTests/
           if-no-files-found: ignore
+
+      # PNGs of every screen and sheet from NavigationTest, to compare with the reference design.
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: device-screenshots
+          path: app/build/outputs/connected_android_test_additional_output/
+          if-no-files-found: warn
