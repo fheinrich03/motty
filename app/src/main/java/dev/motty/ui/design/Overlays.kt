@@ -23,8 +23,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalBottomSheetProperties
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -50,29 +48,24 @@ fun GrabHandle(modifier: Modifier = Modifier) {
     Box(modifier.size(width = 40.dp, height = 5.dp).clip(MottyShapes.pill).background(Color(0xFF5A5E63)))
 }
 
-/** Sheet state for [MottySheet]; [fullHeight] opens it fully instead of half way first. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun rememberMottySheetState(fullHeight: Boolean = true): SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = fullHeight)
-
 /**
  * A bottom sheet in motty's style: raised dark grey, large top corners, a grab handle. Material's
- * sheet underneath, so drag and Back behave as usual.
+ * sheet underneath, so drag and Back behave as usual. [fullHeight] opens it fully instead of half
+ * way first.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MottySheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(),
+    fullHeight: Boolean = true,
     sheetGesturesEnabled: Boolean = true,
-    properties: ModalBottomSheetProperties = ModalBottomSheetProperties(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
-        sheetState = sheetState,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = fullHeight),
         sheetGesturesEnabled = sheetGesturesEnabled,
         shape = MottyShapes.sheet,
         containerColor = MottyColors.raised,
@@ -80,7 +73,6 @@ fun MottySheet(
         tonalElevation = 0.dp,
         scrimColor = Color.Black.copy(alpha = 0.55f),
         dragHandle = { GrabHandle(Modifier.padding(top = 12.dp, bottom = 16.dp)) },
-        properties = properties,
         content = content,
     )
 }

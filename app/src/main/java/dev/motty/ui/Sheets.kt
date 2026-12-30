@@ -64,7 +64,6 @@ import dev.motty.ui.design.PrimaryButton
 import dev.motty.ui.design.RowDivider
 import dev.motty.ui.design.SectionLabel
 import dev.motty.ui.design.Segment
-import dev.motty.ui.design.rememberMottySheetState
 import dev.motty.ui.design.SegmentPill
 import dev.motty.ui.design.SheetHeader
 import dev.motty.ui.design.previewToast
@@ -79,8 +78,7 @@ import dev.motty.ui.usage.UsageSheetContent
 @Composable
 fun SheetHost(model: MottyViewModel) {
     val sheet = model.nav.sheet ?: return
-    val state = rememberMottySheetState(fullHeight = sheet !is Sheet.AgentDetail)
-    MottySheet(onDismissRequest = { model.nav.sheet = null }, sheetState = state, modifier = Modifier.testTag("sheet")) {
+    MottySheet(onDismissRequest = { model.nav.sheet = null }, modifier = Modifier.testTag("sheet"), fullHeight = sheet !is Sheet.AgentDetail) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             when (sheet) {
                 Sheet.NewHost -> NewHostSheet(model)
