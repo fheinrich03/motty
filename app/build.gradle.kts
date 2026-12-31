@@ -15,8 +15,10 @@ android {
         applicationId = "dev.motty"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI sets both per run (see .github/workflows/ci.yml): the run number, so every build
+        // installs over the one before, and the release tag the build is published under.
+        versionCode = providers.environmentVariable("MOTTY_VERSION_CODE").orNull?.toInt() ?: 1
+        versionName = providers.environmentVariable("MOTTY_VERSION_NAME").orNull ?: "dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {

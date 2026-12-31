@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+    # A v* tag publishes a stable release from the commit it points to.
+    tags: ['v*']
   pull_request:
 
 permissions:
@@ -13,10 +15,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # One identity per run for the APK, motty-host and the release: the release tag, an Android
+  # versionCode that grows with every run (run_number of this workflow, shared by branch and tag
+  # builds), and the versionName. Snapshots use their tag as versionName, stable builds the tag
+  # without its "v", so the app and motty-host can find themselves in the release list.
+  version:
+    name: Build identity
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.identity.outputs.tag }}
+      code: ${{ steps.identity.outputs.code }}
+      name: ${{ steps.identity.outputs.name }}
+      channel: ${{ steps.identity.outputs.channel }}
+    steps:
+      - name: Compute tag, versionCode and versionName
+        id: identity
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag=$GITHUB_REF_NAME name=${GITHUB_REF_NAME#v} channel=stable
+          else
+            tag="snapshot-${GITHUB_REF_NAME//\//-}-$(date -u +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}" channel=snapshot
+            name=$tag
+          fi
+          {
+            echo "tag=$tag"
+            echo "code=$GITHUB_RUN_NUMBER"
+            echo "name=$name"
+            echo "channel=$channel"
+          } | tee -a "$GITHUB_OUTPUT"
+
   build:
     name: Lint and assemble
+    needs: version
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      MOTTY_VERSION_CODE: ${{ needs.version.outputs.code }}
+      MOTTY_VERSION_NAME: ${{ needs.version.outputs.name }}
     steps:
       - uses: actions/checkout@v7
 
@@ -85,11 +121,13 @@ jobs:
           name: motty-debug-apk
           path: app/build/outputs/apk/debug/*.apk
 
-  # A new pre-release with its own tag on every push; earlier snapshots stay. Never marked latest.
-  snapshot:
-    name: Publish snapshot release
+  # A push to main publishes a new pre-release (snapshot) with its own tag; earlier snapshots stay
+  # and none is marked latest. A v* tag publishes a stable release, marked latest. Both carry the
+  # same assets and the versionCode in a hidden line of the notes, read by the app's updater.
+  release:
+    name: Publish ${{ needs.version.outputs.channel }} release
     if: github.event_name == 'push'
-    needs: [build, host]
+    needs: [version, build, host]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -108,23 +146,39 @@ jobs:
           name: motty-host
           path: release
 
-      - name: Create snapshot release
+      - name: Create release
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+          CODE: ${{ needs.version.outputs.code }}
+          CHANNEL: ${{ needs.version.outputs.channel }}
         run: |
-          now=$(date -u +%s)
-          tag="snapshot-${GITHUB_REF_NAME//\//-}-$(date -u -d "@$now" +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}"
           cp apk/*.apk release/motty-debug.apk
           cd release
           sha256sum motty-debug.apk motty-host-* > SHA256SUMS
           cat SHA256SUMS
-          gh release create "$tag" motty-debug.apk motty-host-* SHA256SUMS \
-            --target "$GITHUB_SHA" \
-            --prerelease \
-            --latest=false \
-            --title "Snapshot $GITHUB_REF_NAME $(date -u -d "@$now" '+%Y-%m-%d %H:%M') (${GITHUB_SHA::7})" \
-            --notes "Not a release: debug build of $GITHUB_REF_NAME at $GITHUB_SHA. motty-debug.apk is the app, motty-host-<os>-<arch> the host helper, SHA256SUMS their checksums. All snapshots: https://github.com/$GH_REPO/releases"
+          assets="motty-debug.apk is the app (versionCode $CODE), motty-host-<os>-<arch> the host helper, SHA256SUMS their checksums."
+          marker="<!-- motty-version-code: $CODE -->"
+          if [ "$CHANNEL" = stable ]; then
+            gh release create "$TAG" motty-debug.apk motty-host-* SHA256SUMS \
+              --verify-tag \
+              --latest \
+              --title "motty $TAG" \
+              --notes "$assets Update from the app (Settings › Updates) or with motty-host update.
+          $marker" \
+              --generate-notes
+          else
+            gh release create "$TAG" motty-debug.apk motty-host-* SHA256SUMS \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --latest=false \
+              --title "Snapshot $GITHUB_REF_NAME $(date -u '+%Y-%m-%d %H:%M') (${GITHUB_SHA::7})" \
+              --notes "Not a release: debug build of $GITHUB_REF_NAME at $GITHUB_SHA. $assets All snapshots: https://github.com/$GH_REPO/releases
+          $marker"
+          fi
 
   host:
     name: Host helper (${{ matrix.os }})
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -157,12 +211,15 @@ jobs:
       - name: Test
         run: go test -v ./...
 
+      # The release tag goes into the binary: motty-host version and motty-host update read it.
       - name: Build binaries
         if: runner.os == 'Linux'
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
             os=${target%/*} arch=${target#*/}
-            GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=0.2.0+${GITHUB_SHA::7}" -o "dist/motty-host-$os-$arch" .
+            GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$TAG" -o "dist/motty-host-$os-$arch" .
           done
           file dist/*
 
