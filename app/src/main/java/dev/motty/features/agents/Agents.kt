@@ -51,7 +51,11 @@ data class Agent(
     val live: LiveRef? = null,
 )
 
-/** A real agent's place: the saved host, its tmux pane and the agent's own session id. */
+/**
+ * A real agent's place: the saved host, its tmux pane and the agent's own session id. An agent in
+ * herdr has [herdr] instead: then [tmuxSession] is empty, [window] is herdr's tab id and [pane]
+ * herdr's pane id, which no tmux command takes.
+ */
 data class LiveRef(
     val hostId: String,
     val tmuxSession: String,
@@ -61,9 +65,25 @@ data class LiveRef(
     val cwd: String?,
     /** The pending approval's request id while a motty-host hook waits for the phone. */
     val requestId: String? = null,
+    val herdr: HerdrPlace? = null,
 )
 
-/** A tmux or herdr workspace on a host: a project folder with its agents and plain shells. */
+/** Where an agent runs in herdr: the session and herdr's public ids, unique within the session. */
+data class HerdrPlace(val session: String, val workspace: String, val tab: String, val pane: String)
+
+/** A herdr workspace with its tabs, as motty-host reports it; [focused] is the one herdr shows. */
+data class HerdrSpace(val id: String, val label: String, val focused: Boolean, val tabs: List<HerdrTab>)
+
+/** A tab of a herdr workspace; [active] is the one its workspace shows. */
+data class HerdrTab(val id: String, val label: String, val active: Boolean, val panes: List<HerdrPane>)
+
+/** A herdr pane; [agent] is the agent herdr itself sees in it, if any. */
+data class HerdrPane(val id: String, val label: String, val focused: Boolean, val agent: String?)
+
+/**
+ * A tmux or herdr workspace on a host: a project folder with its agents and plain shells. A real
+ * herdr session carries its workspaces in [herdr].
+ */
 data class Workspace(
     val host: String,
     val name: String,
@@ -72,8 +92,10 @@ data class Workspace(
     val multiplexer: String,
     val shells: List<String>,
     val dirty: Boolean = false,
+    val herdr: List<HerdrSpace> = emptyList(),
 ) {
-    val key: String get() = "$host/$name"
+    /** tmux and herdr session names may be the same. */
+    val key: String get() = if (multiplexer == "tmux") "$host/$name" else "$host/$multiplexer:$name"
 }
 
 /**

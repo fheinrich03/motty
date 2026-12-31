@@ -5,6 +5,11 @@ import dev.motty.data.Host
 import dev.motty.features.agents.AgentKind
 import dev.motty.features.agents.AgentState
 import dev.motty.features.agents.Ask
+import dev.motty.features.agents.HerdrPane
+import dev.motty.features.agents.HerdrPlace
+import dev.motty.features.agents.HerdrSpace
+import dev.motty.features.agents.HerdrTab
+import dev.motty.features.agents.Workspace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -62,6 +67,41 @@ class HostAgentsTest {
     }
 
     @Test
+    fun readsHerdrSessionsTreesAndAgents() {
+        // An old host names no multiplexer: its sessions are tmux sessions.
+        assertEquals(listOf("work", "later", "empty").map { HostSession(it, "tmux") }, HostAgents.parseHostSessions(SESSIONS))
+
+        val sessions = HostAgents.parseHostSessions(HERDR)
+        assertEquals(listOf("work" to "tmux", "work" to "herdr"), sessions.map { it.name to it.multiplexer })
+        assertEquals(
+            listOf(
+                HerdrSpace("w1", "site", focused = false, tabs = listOf(
+                    HerdrTab("w1:t1", "1", active = true, panes = listOf(HerdrPane("w1:p1", "", focused = false, agent = null))),
+                    HerdrTab("w1:t2", "build", active = false, panes = listOf(HerdrPane("w1:p2", "Fix the tests", focused = false, agent = "claude"))),
+                )),
+                HerdrSpace("w2", "w2", focused = true, tabs = listOf(HerdrTab("w2:t1", "logs", active = true, panes = emptyList()))),
+            ),
+            sessions[1].workspaces,
+        )
+
+        val agents = HostAgents.parseSessions(HERDR).map { HostAgents.toAgent(host, it, now) }
+        assertEquals(2, agents.size)
+        val tmux = agents.single { it.live!!.herdr == null }
+        val herdr = agents.single { it.live!!.herdr != null }
+        assertEquals("work", tmux.live!!.tmuxSession)
+        // The same pane id in a tmux and a herdr session, or in two herdr sessions, stays apart.
+        assertEquals("live:h1:herdr:work:w1:p2", herdr.id)
+        assertEquals(HerdrPlace("work", "w1", "w1:t2", "w1:p2"), herdr.live!!.herdr)
+        assertEquals("", herdr.live!!.tmuxSession)
+        // No hook waits and Claude Code's screen in herdr cannot be answered: only the terminal can.
+        assertFalse((herdr.ask as Ask.Approval).answerable)
+        assertEquals("motty", herdr.project)
+
+        val spaces = sessions.map { Workspace("lagoon", it.name, "", 0, it.multiplexer, emptyList(), herdr = it.workspaces) }
+        assertEquals(listOf("lagoon/work", "lagoon/herdr:work"), spaces.map { it.key })
+    }
+
+    @Test
     fun liveIdsAreRecognized() {
         assertTrue(HostAgents.isLive(HostAgents.agentId("h1", "%3")))
         assertFalse(HostAgents.isLive("a1"))
@@ -86,6 +126,27 @@ class HostAgentsTest {
                  "updated":"2026-12-31T11:59:30Z"}
               ]},
               {"name":"empty","attached":true,"windows":1,"agents":[]}
+            ]}
+        """.trimIndent()
+
+        val HERDR = """
+            {"version":1,"host":"lagoon","tmux":true,"herdr":true,"sessions":[
+              {"name":"work","multiplexer":"tmux","attached":false,"windows":1,"agents":[
+                {"agent":"claude","status":"done","window":"1","pane":"w1:p2","updated":"2026-12-31T11:58:00Z"}
+              ]},
+              {"name":"work","multiplexer":"herdr","attached":false,"windows":2,"workspaces":[
+                {"id":"w1","label":"site","focused":false,"agent_status":"blocked","tabs":[
+                  {"id":"w1:t1","label":"1","active":true,"panes":[{"id":"w1:p1","focused":false,"cwd":"/src/site"}]},
+                  {"id":"w1:t2","label":"build","active":false,"panes":[{"id":"w1:p2","focused":false,"label":"Fix the tests","agent":"claude"}]}
+                ]},
+                {"id":"w2","label":"","focused":true,"tabs":[{"id":"w2:t1","label":"logs","active":true,"panes":[]}]},
+                {"id":"w3'; rm -rf","label":"evil","tabs":[]}
+              ],"agents":[
+                {"agent":"claude","status":"waiting_approval","workspace":"w1","window":"w1:t2","pane":"w1:p2","cwd":"/src/motty",
+                 "message":"Claude needs your permission","updated":"2026-12-31T11:59:00Z"},
+                {"agent":"claude","status":"done","workspace":"w1","window":"w1:t2","pane":"w1 p9","updated":"2026-12-31T11:59:00Z"}
+              ]},
+              {"name":"bad name","multiplexer":"herdr","windows":0,"workspaces":[],"agents":[]}
             ]}
         """.trimIndent()
     }

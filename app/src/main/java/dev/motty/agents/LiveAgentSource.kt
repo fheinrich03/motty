@@ -18,6 +18,7 @@ import dev.motty.features.agents.LiveRef
 import dev.motty.features.agents.Workspace
 import dev.motty.push.HelperMissingException
 import dev.motty.push.PushRepository
+import dev.motty.session.SessionTarget
 import dev.motty.ssh.SshAuth
 import dev.motty.ssh.SshConnector
 import dev.motty.ssh.TofuHostKeyVerifier
@@ -37,13 +38,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.schmizz.sshj.SSHClient
 import java.time.Instant
 
-/** What the inbox knows about one saved host: its tmux sessions and agents, or why it has none to show. */
+/** What the inbox knows about one saved host: its tmux and herdr sessions and agents, or why it has none to show. */
 data class HostInbox(
     val hostId: String,
     val label: String,
     val agents: List<Agent>,
     val problem: String? = null,
-    val sessions: List<String> = emptyList(),
+    val sessions: List<HostSession> = emptyList(),
 )
 
 /**
@@ -80,14 +81,27 @@ class LiveAgentSource(
 
     override val agents: List<Agent> get() = inboxes.flatMap { it.agents }
 
-    /** Every tmux session on the saved hosts, as Spaces and the terminal sidebar show them. */
+    /** Every tmux and herdr session on the saved hosts, as Spaces and the terminal sidebar show them. */
     override val workspaces: List<Workspace>
         get() = inboxes.flatMap { inbox ->
-            inbox.sessions.map { name -> Workspace(host = inbox.label, name = name, branch = "", unpushed = 0, multiplexer = "tmux", shells = emptyList()) }
+            inbox.sessions.map { session ->
+                Workspace(
+                    host = inbox.label,
+                    name = session.name,
+                    branch = "",
+                    unpushed = 0,
+                    multiplexer = session.multiplexer,
+                    shells = emptyList(),
+                    herdr = session.workspaces,
+                )
+            }
         }
 
-    override fun agentsIn(workspace: Workspace): List<Agent> =
-        agents.filter { it.host == workspace.host && it.live?.tmuxSession == workspace.name && !it.archived }
+    override fun agentsIn(workspace: Workspace): List<Agent> = agents.filter { agent ->
+        val live = agent.live
+        val inSession = if (workspace.multiplexer == "herdr") live?.herdr?.session == workspace.name else live?.herdr == null && live?.tmuxSession == workspace.name
+        agent.host == workspace.host && inSession && !agent.archived
+    }
 
     /** Hosts that could not be asked, with the reason. */
     val problems: List<HostInbox> get() = inboxes.filter { it.problem != null }
@@ -216,6 +230,10 @@ class LiveAgentSource(
         val agent = agent(id) ?: return
         val ref = agent.live ?: return
         if (text.isBlank()) return
+        if (ref.herdr != null) {
+            notify("Replies to agents in herdr are not supported yet; open the terminal.")
+            return
+        }
         if (agent.ask is Ask.Approval) {
             notify("Allow or deny first; the reply would answer the prompt.")
             return
@@ -231,12 +249,29 @@ class LiveAgentSource(
     /** Selects the agent's pane on its host, then runs [open] (also if that failed or took long). */
     fun focusThenOpen(agent: Agent, open: () -> Unit) {
         val ref = agent.live ?: return open()
+        val herdr = ref.herdr
+        if (herdr != null) return focusHerdrThenOpen(ref.hostId, SessionTarget.Herdr(herdr.session, herdr.workspace, herdr.tab, herdr.pane), open)
+        focusThen(open) { withHost(ref) { client, helper -> AgentCommands.focus(client, helper, ref.pane) } }
+    }
+
+    /**
+     * Selects [target]'s workspace, tab or pane in its herdr session on [hostId], then runs
+     * [open], also if that failed or took long. herdr moves every client of the session, so this
+     * also switches a terminal that shows the session already. Asks the host again after.
+     */
+    fun focusHerdrThenOpen(hostId: String, target: SessionTarget.Herdr, open: () -> Unit) {
+        val host = hosts.all().firstOrNull { it.id == hostId } ?: return open()
+        focusThen(open) {
+            withHost(host) { client, helper -> AgentCommands.focusHerdr(client, helper, target) }
+            refresh(listOf(hostId))
+        }
+    }
+
+    private fun focusThen(open: () -> Unit, focus: () -> Unit) {
         scope.launch {
             // Not withContext: it would wait out a hanging SSH connect despite the timeout.
-            val focus = scope.async(Dispatchers.IO) {
-                runCatching { withHost(ref) { client, helper -> AgentCommands.focus(client, helper, ref.pane) } }
-            }
-            withTimeoutOrNull(FOCUS_TIMEOUT_MS) { focus.await() }
+            val focusing = scope.async(Dispatchers.IO) { runCatching(focus) }
+            withTimeoutOrNull(FOCUS_TIMEOUT_MS) { focusing.await() }
             open()
         }
     }

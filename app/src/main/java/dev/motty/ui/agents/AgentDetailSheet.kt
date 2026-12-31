@@ -177,9 +177,16 @@ fun AgentDetailContent(agentId: String, onTerminal: (Agent) -> Unit = {}, onChat
 private fun LiveDetails(agent: Agent, live: LiveRef, onTerminal: (Agent) -> Unit, onChat: (Agent) -> Unit) {
     val context = LocalContext.current
     CardGroup {
-        ListRow("tmux session", value = live.tmuxSession)
-        RowDivider()
-        ListRow("Window and pane", value = "${live.window} · ${live.pane}")
+        val herdr = live.herdr
+        if (herdr != null) {
+            ListRow("herdr session", value = herdr.session)
+            RowDivider()
+            ListRow("Workspace, tab and pane", value = "${herdr.workspace} · ${herdr.tab} · ${herdr.pane}")
+        } else {
+            ListRow("tmux session", value = live.tmuxSession)
+            RowDivider()
+            ListRow("Window and pane", value = "${live.window} · ${live.pane}")
+        }
         live.cwd?.let { cwd ->
             RowDivider()
             ListRow("Directory", value = cwd)
@@ -207,7 +214,8 @@ private fun LiveDetails(agent: Agent, live: LiveRef, onTerminal: (Agent) -> Unit
             onClick = { onTerminal(agent) },
             modifier = Modifier.testTag("detail-open"),
         )
-        if (agent.kind == AgentKind.CLAUDE) {
+        // Chat View reads tmux panes only.
+        if (agent.kind == AgentKind.CLAUDE && live.herdr == null) {
             RowDivider()
             ListRow(
                 "Open in Chat View",

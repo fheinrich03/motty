@@ -27,10 +27,12 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.KeyboardAlt
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Timelapse
 import dev.motty.ui.design.Icon
@@ -43,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +56,7 @@ import dev.motty.features.agents.AgentKind
 import dev.motty.features.agents.AgentState
 import dev.motty.features.agents.Workspace
 import dev.motty.features.agents.ago
+import dev.motty.session.SessionTarget
 import dev.motty.ui.design.InlineRow
 import dev.motty.ui.design.MetaText
 import dev.motty.ui.design.MottyColors
@@ -90,8 +94,10 @@ class SpacesActions(
     val reply: (Agent) -> Unit,
     val newWorkspace: (host: String, multiplexer: String) -> Unit,
     val openLive: () -> Unit,
-    /** Attaches the space's tmux session in the terminal. */
+    /** Attaches the space's tmux or herdr session in the terminal. */
     val openSpace: (Workspace) -> Unit,
+    /** Focuses a workspace, tab or pane of the space's herdr session and shows it in the terminal. */
+    val openHerdr: (Workspace, SessionTarget.Herdr) -> Unit,
     val closeLive: () -> Unit,
     val toolbarSettings: () -> Unit,
     val newAgent: (Workspace) -> Unit,
@@ -198,7 +204,8 @@ fun LazyListScope.spacesItems(
         if (filter.host != null && filter.host != host.name) continue
         val spaces = workspaces.filter { it.host == host.name }
             .filter { space -> filter.query.isBlank() || space.name.contains(filter.query, ignoreCase = true) || visibleAgents(space).isNotEmpty() }
-        val (active, inactive) = spaces.partition { space -> agentsIn(space).any { it.state != AgentState.IDLE } }
+        // A herdr session always shows its tree.
+        val (active, inactive) = spaces.partition { space -> space.herdr.isNotEmpty() || agentsIn(space).any { it.state != AgentState.IDLE } }
         val liveHere = live?.takeIf { it.host == host.name }
         item(key = "space-host-${host.name}") {
             SpacesHostHeader(host, onNew = { actions.newWorkspace(host.name, it) })
@@ -326,7 +333,11 @@ private fun SpaceCard(space: Workspace, agents: List<Agent>, actions: SpacesActi
                         Text(agents.size.toString(), style = MottyType.rowSubtitle, color = MottyColors.text)
                     }
                 }
-                for (agent in agents) SpaceAgentRow(agent, actions)
+                if (space.herdr.isNotEmpty()) {
+                    HerdrSpaceTree(space, agents, actions)
+                } else {
+                    for (agent in agents) SpaceAgentRow(agent, actions)
+                }
                 Spacer(Modifier.size(6.dp))
             }
         }
@@ -372,6 +383,52 @@ private fun SpaceAgentRow(agent: Agent, actions: SpacesActions) {
             }
         }
         AgentPopover(agent, expanded = menu, onDismiss = { menu = false }, onReply = actions.reply)
+    }
+}
+
+/**
+ * A herdr session's workspaces in its card, each with its tabs as chips and its agents below.
+ * herdr's focused workspace and every workspace's active tab are highlighted; a tap focuses it.
+ */
+@Composable
+private fun HerdrSpaceTree(space: Workspace, agents: List<Agent>, actions: SpacesActions) {
+    for (workspace in space.herdr) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+                .clip(MottyShapes.small)
+                .background(if (workspace.focused) MottyColors.accentContainer else Color.Transparent)
+                .clickable { actions.openHerdr(space, SessionTarget.Herdr(space.name, workspace = workspace.id)) }
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .testTag("space-herdr-workspace-${space.name}-${workspace.id}"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.GridView, contentDescription = null, tint = if (workspace.focused) MottyColors.accent else MottyColors.textSecondary, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                workspace.label,
+                style = MottyType.rowTitle.copy(fontWeight = if (workspace.focused) FontWeight.SemiBold else FontWeight.Normal),
+                color = MottyColors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (workspace.focused) MetaText("focused", color = MottyColors.accent)
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 34.dp, end = 18.dp, bottom = 4.dp)) {
+            for (tab in workspace.tabs) {
+                PillChip(
+                    tab.label,
+                    selected = tab.active,
+                    onClick = { actions.openHerdr(space, SessionTarget.Herdr(space.name, tab = tab.id)) },
+                    icon = Icons.Outlined.Tab,
+                    modifier = Modifier.testTag("space-herdr-tab-${space.name}-${tab.id}"),
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+        }
+        for (agent in agents.filter { it.live?.herdr?.workspace == workspace.id }) SpaceAgentRow(agent, actions)
     }
 }
 

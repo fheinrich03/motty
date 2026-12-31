@@ -11,7 +11,6 @@ import dev.motty.data.AppSettings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import dev.motty.push.AgentNotifier
 import dev.motty.ui.design.enableMottyEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
@@ -50,6 +49,8 @@ import dev.motty.ui.code.FileSourceScreen
 import dev.motty.ui.home.HomeScreen
 import dev.motty.ui.home.openAgent
 import dev.motty.ui.home.openAgentTerminal
+import dev.motty.ui.home.openSession
+import dev.motty.ui.home.target
 import dev.motty.ui.preview.BrowserScreen
 import dev.motty.ui.settings.HomeSettingsScreen
 import dev.motty.ui.settings.HostPageScreen
@@ -214,11 +215,8 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
                             live = LiveTarget(host?.label.orEmpty(), model.sessionTarget, model.connected),
                             onClose = close,
                             onOpenAgent = { openAgentTerminal(model, context, it) },
-                            onOpenSpace = { space ->
-                                model.hosts.firstOrNull { it.label == space.host }?.let { target ->
-                                    model.openLink(AgentNotifier.deepLink(target.id, space.name))
-                                }
-                            },
+                            onOpenSpace = { space -> openSession(model, context, space.host, space.target()) },
+                            onOpenHerdr = { space, target -> openSession(model, context, space.host, target) },
                         )
                     },
                 )

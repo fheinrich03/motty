@@ -1,12 +1,17 @@
 package dev.motty.push
 
+import dev.motty.features.agents.HerdrPlace
+import dev.motty.herdr.HerdrCommands
 import dev.motty.tmux.TmuxCommands
 import net.schmizz.sshj.SSHClient
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** One stored agent event, as printed by `motty-host events` (host/README.md). */
+/**
+ * One stored agent event, as printed by `motty-host events` (host/README.md). An agent in herdr
+ * has [herdr] and an empty [tmuxSession].
+ */
 data class AgentEvent(
     val id: String,
     val time: String,
@@ -15,6 +20,7 @@ data class AgentEvent(
     val project: String,
     val message: String,
     val tmuxSession: String,
+    val herdr: HerdrPlace? = null,
 ) {
     companion object {
         fun fromJson(json: JSONObject) = AgentEvent(
@@ -25,6 +31,9 @@ data class AgentEvent(
             project = json.optString("project"),
             message = json.optString("message"),
             tmuxSession = json.optJSONObject("tmux")?.optString("session").orEmpty(),
+            herdr = json.optJSONObject("herdr")?.let {
+                HerdrPlace(it.optString("session"), it.optString("workspace"), it.optString("tab"), it.optString("pane"))
+            }?.takeIf { HerdrCommands.isValidSession(it.session) && listOf(it.workspace, it.tab, it.pane).all(HerdrCommands::isValidId) },
         )
     }
 }

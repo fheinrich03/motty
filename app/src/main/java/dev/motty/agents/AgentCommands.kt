@@ -2,6 +2,7 @@ package dev.motty.agents
 
 import dev.motty.push.HelperMissingException
 import dev.motty.push.HostHelper
+import dev.motty.session.SessionTarget
 import net.schmizz.sshj.SSHClient
 import org.json.JSONObject
 import java.io.IOException
@@ -19,10 +20,10 @@ object AgentCommands {
     fun sessions(client: SSHClient, helperPath: String?): List<HostAgent> =
         HostAgents.parseSessions(HostHelper.run(client, helperPath, listOf("sessions", "--json")))
 
-    /** The host's tmux session names and the agents in them, from one `sessions --json`. */
-    fun sessionsAndAgents(client: SSHClient, helperPath: String?): Pair<List<String>, List<HostAgent>> {
+    /** The host's tmux and herdr sessions and the agents in them, from one `sessions --json`. */
+    fun sessionsAndAgents(client: SSHClient, helperPath: String?): Pair<List<HostSession>, List<HostAgent>> {
         val report = HostHelper.run(client, helperPath, listOf("sessions", "--json"))
-        return HostAgents.parseSessionNames(report) to HostAgents.parseSessions(report)
+        return HostAgents.parseHostSessions(report) to HostAgents.parseSessions(report)
     }
 
     /** Hands allow or deny to the hook that waits on [requestId]. */
@@ -37,6 +38,15 @@ object AgentCommands {
     /** Selects the agent's pane, so attaching its session shows it. */
     fun focus(client: SSHClient, helperPath: String?, pane: String) =
         checkReport(HostHelper.run(client, helperPath, listOf("focus", "--json", "--pane", pane)))
+
+    /**
+     * Focuses [target]'s pane, else its tab, else its workspace in its herdr session; herdr moves
+     * every client attached to the session there.
+     */
+    fun focusHerdr(client: SSHClient, helperPath: String?, target: SessionTarget.Herdr) {
+        val what = target.pane?.let { "--pane" to it } ?: target.tab?.let { "--tab" to it } ?: target.workspace?.let { "--workspace" to it } ?: return
+        checkReport(HostHelper.run(client, helperPath, listOf("focus", "--json", "--herdr", target.name, what.first, what.second)))
+    }
 
     /** Types [text] into the agent's pane and presses Enter (`motty-host send`, text on stdin). */
     fun send(client: SSHClient, helperPath: String?, pane: String, text: String) {

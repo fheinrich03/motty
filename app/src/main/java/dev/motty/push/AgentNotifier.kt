@@ -13,9 +13,11 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import dev.motty.R
 import dev.motty.data.Host
+import dev.motty.session.SessionTarget
 
 /**
- * Agent notifications: one per host and tmux session, opening `motty://connect?host=&tmux=`.
+ * Agent notifications: one per host and tmux or herdr session, opening `motty://connect?host=&tmux=`
+ * or `motty://connect?host=&herdr=` with the agent's pane.
  * A wake first shows a placeholder per host, which the fetched events then replace.
  */
 object AgentNotifier {
@@ -37,6 +39,19 @@ object AgentNotifier {
         .authority("connect")
         .appendQueryParameter("host", hostId)
         .apply { if (!tmuxSession.isNullOrEmpty()) appendQueryParameter("tmux", tmuxSession) }
+        .build()
+
+    /** `motty://connect?host=&herdr=` with the workspace, tab and pane of [target] that are set. */
+    fun herdrLink(hostId: String, target: SessionTarget.Herdr): Uri = Uri.Builder()
+        .scheme("motty")
+        .authority("connect")
+        .appendQueryParameter("host", hostId)
+        .appendQueryParameter("herdr", target.name)
+        .apply {
+            target.workspace?.let { appendQueryParameter("workspace", it) }
+            target.tab?.let { appendQueryParameter("tab", it) }
+            target.pane?.let { appendQueryParameter("pane", it) }
+        }
         .build()
 
     fun placeholderTag(host: Host) = host.id
@@ -62,25 +77,32 @@ object AgentNotifier {
         NotificationManagerCompat.from(context).cancel(placeholderTag(host), NOTIFICATION_ID)
     }
 
-    /** Shows the newest event of each tmux session and drops the placeholder. */
+    /** Shows the newest event of each tmux or herdr session and drops the placeholder. */
     fun showEvents(context: Context, host: Host, events: List<AgentEvent>) {
-        events.groupBy { it.tmuxSession }.forEach { (session, sessionEvents) ->
+        // tmux session names cannot hold a colon.
+        events.groupBy { event -> event.herdr?.let { "herdr:${it.session}" } ?: event.tmuxSession }.forEach { (session, sessionEvents) ->
             val event = sessionEvents.last()
+            val herdr = event.herdr
             val tag = if (session.isEmpty()) placeholderTag(host) else sessionTag(host, session)
-            val where = listOf(event.project, session.takeIf { it.isNotEmpty() }?.let { "tmux $it" })
+            val where = listOf(event.project, if (herdr != null) "herdr ${herdr.session}" else session.takeIf { it.isNotEmpty() }?.let { "tmux $it" })
                 .filter { !it.isNullOrEmpty() }
                 .joinToString(" · ")
+            val link = if (herdr != null) {
+                herdrLink(host.id, SessionTarget.Herdr(herdr.session, herdr.workspace, herdr.tab, herdr.pane))
+            } else {
+                deepLink(host.id, session)
+            }
             notify(
                 context,
                 tag,
-                builder(context, deepLink(host.id, session), tag)
+                builder(context, link, tag)
                     .setContentTitle(title(event))
                     .setContentText(event.message.ifEmpty { where })
                     .setSubText(listOf(host.label, where).filter { it.isNotEmpty() }.joinToString(" · "))
                     .setStyle(NotificationCompat.BigTextStyle().bigText(event.message.ifEmpty { where })),
             )
         }
-        if (events.none { it.tmuxSession.isEmpty() }) cancelPlaceholder(context, host)
+        if (events.none { it.tmuxSession.isEmpty() && it.herdr == null }) cancelPlaceholder(context, host)
     }
 
     fun title(event: AgentEvent): String {

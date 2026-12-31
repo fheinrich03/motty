@@ -50,12 +50,14 @@ import dev.motty.agents.LiveAgentSource
 import dev.motty.features.Features
 import dev.motty.features.agents.Agent
 import dev.motty.features.agents.AgentKind
+import dev.motty.features.agents.Workspace
 import dev.motty.features.agents.chief
 import dev.motty.features.agents.needsYouCount
 import dev.motty.features.chat.ChatTarget
 import dev.motty.nav.Route
 import dev.motty.nav.Sheet
 import dev.motty.session.LinkState
+import dev.motty.session.SessionTarget
 import dev.motty.ui.agents.InboxGrouping
 import dev.motty.ui.agents.LiveSpace
 import dev.motty.ui.agents.ReplyDialog
@@ -127,7 +129,8 @@ fun openAgent(model: MottyViewModel, context: Context, agent: Agent) {
     }
     when {
         details -> model.nav.sheet = Sheet.AgentDetail(agent.id)
-        agent.live != null && agent.kind == AgentKind.CLAUDE && AppSettings.showAsChat.value -> openAgentChat(model, agent)
+        // Chat View reads tmux panes only.
+        agent.live != null && agent.live.herdr == null && agent.kind == AgentKind.CLAUDE && AppSettings.showAsChat.value -> openAgentChat(model, agent)
         agent.live != null -> openAgentTerminal(model, context, agent)
         else -> model.nav.push(Route.Chat(agent.id))
     }
@@ -140,14 +143,43 @@ fun openAgentChat(model: MottyViewModel, agent: Agent) {
     model.nav.push(Route.Chat(agent.id, ChatTarget(live.hostId, tmuxSession = live.tmuxSession, pane = live.pane)))
 }
 
-/** Opens the terminal at a real agent's tmux session, with its pane selected first. */
+/** Opens the terminal at a real agent's tmux or herdr session, with its pane selected first. */
 fun openAgentTerminal(model: MottyViewModel, context: Context, agent: Agent) {
     val live = agent.live ?: return
     model.nav.sheet = null
-    val open = { model.openLink(AgentNotifier.deepLink(live.hostId, live.tmuxSession)) }
+    val herdr = live.herdr
+    // The link focuses the pane again if the session was not attached yet and the focus failed.
+    val link = if (herdr != null) {
+        AgentNotifier.herdrLink(live.hostId, SessionTarget.Herdr(herdr.session, herdr.workspace, herdr.tab, herdr.pane))
+    } else {
+        AgentNotifier.deepLink(live.hostId, live.tmuxSession)
+    }
+    val open = { model.openLink(link) }
     val inbox = Features.inbox(context) as? LiveAgentSource
     if (inbox != null) inbox.focusThenOpen(agent, open) else open()
 }
+
+/**
+ * Opens a tmux session, or a herdr session at [target]'s workspace, tab or pane, on the saved host
+ * named [hostLabel]. herdr is focused over SSH first, which also switches a terminal that shows the
+ * session already (the link alone would only show it); then the link attaches or shows it.
+ */
+fun openSession(model: MottyViewModel, context: Context, hostLabel: String, target: SessionTarget): Boolean {
+    val host = model.hosts.firstOrNull { it.label == hostLabel } ?: return false
+    model.nav.sheet = null
+    when (target) {
+        is SessionTarget.Tmux -> model.openLink(AgentNotifier.deepLink(host.id, target.name))
+        is SessionTarget.Herdr -> {
+            val open = { model.openLink(AgentNotifier.herdrLink(host.id, target)) }
+            val inbox = Features.inbox(context) as? LiveAgentSource
+            if (inbox != null) inbox.focusHerdrThenOpen(host.id, target, open) else open()
+        }
+    }
+    return true
+}
+
+/** The session a Spaces card or sidebar node stands for. */
+fun Workspace.target(): SessionTarget = if (multiplexer == "herdr") SessionTarget.Herdr(name) else SessionTarget.Tmux(name)
 
 /** The header of both Homes: the view switch (or nothing) on the left, devices, web servers and settings on the right. */
 @Composable
@@ -178,7 +210,10 @@ private fun AgentHome(model: MottyViewModel) {
     var filter by remember { mutableStateOf(SpacesFilter()) }
     var inactiveOpen by remember { mutableStateOf(setOf<String>()) }
     var replyTo by remember { mutableStateOf<Agent?>(null) }
-    val savedHosts = model.hosts.map { SpacesHost(it.label, listOf("tmux"), real = true) }
+    val savedHosts = model.hosts.map { host ->
+        val herdr = inbox.workspaces.any { it.host == host.label && it.multiplexer == "herdr" }
+        SpacesHost(host.label, if (herdr) listOf("tmux", "herdr") else listOf("tmux"), real = true)
+    }
     // Only a test's stand-in inbox reports hosts that are not saved.
     val otherHosts = inbox.workspaces.groupBy { it.host }
         .filterKeys { name -> savedHosts.none { it.name == name } }
@@ -194,8 +229,10 @@ private fun AgentHome(model: MottyViewModel) {
         },
         openLive = { model.nav.bringToFront(Route.Terminal) },
         openSpace = { space ->
-            val host = model.hosts.firstOrNull { it.label == space.host }
-            if (host != null) model.openLink(AgentNotifier.deepLink(host.id, space.name)) else previewToast(context, "open ${space.name} in the terminal")
+            if (!openSession(model, context, space.host, space.target())) previewToast(context, "open ${space.name} in the terminal")
+        },
+        openHerdr = { space, target ->
+            if (!openSession(model, context, space.host, target)) previewToast(context, "open ${space.name} in the terminal")
         },
         closeLive = model::disconnect,
         toolbarSettings = { model.nav.push(Route.Toolbar) },

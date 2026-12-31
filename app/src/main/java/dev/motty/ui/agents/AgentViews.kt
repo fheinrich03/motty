@@ -310,7 +310,11 @@ fun AgentPopover(agent: Agent, expanded: Boolean, onDismiss: () -> Unit, onReply
             PopoverItem("Copy tmux ID", { copy("tmux id", "${agent.project}:1.0") }, Icons.Outlined.Tag)
         } else {
             live.sessionId?.let { id -> PopoverItem("Copy session ID", { copy("session ID", id) }, Icons.Outlined.Tag) }
-            PopoverItem("Copy tmux ID", { copy("tmux pane ID", live.pane) }, Icons.Outlined.Tag)
+            if (live.herdr != null) {
+                PopoverItem("Copy herdr pane ID", { copy("herdr pane ID", live.pane) }, Icons.Outlined.Tag)
+            } else {
+                PopoverItem("Copy tmux ID", { copy("tmux pane ID", live.pane) }, Icons.Outlined.Tag)
+            }
         }
         PopoverGap()
         PopoverItem("Close agent", { agents.close(agent.id); done() }, Icons.Filled.Close, destructive = true, inactive = inactive)
