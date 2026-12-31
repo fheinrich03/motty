@@ -1,8 +1,13 @@
 package dev.motty
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import dev.motty.data.AppSettings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -68,7 +73,7 @@ class MainActivity : ComponentActivity() {
         enableMottyEdgeToEdge()
         if (savedInstanceState == null) handleIntent(intent)
         // After an app kill, re-attach the tmux session that was live; no-op if one is open.
-        model.restoreLastSession()
+        if (AppSettings.reopenOnStart.value) model.restoreLastSession()
         setContent {
             MottyTheme {
                 MottyApp(model)
@@ -95,9 +100,22 @@ class MainActivity : ComponentActivity() {
 private fun pageActions(model: MottyViewModel, context: Context) = object : PageActions {
     override fun open(route: Route) = model.nav.push(route)
 
+    override fun openSheet(sheet: Sheet) {
+        model.nav.sheet = sheet
+    }
+
     override fun openPush() = context.startActivity(PushActivity.intent(context))
 
     override fun openAbout() = context.startActivity(AboutActivity.intent(context))
+
+    override fun openUrl(url: String) = context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+
+    override fun copyDiagnostics() {
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+        val info = "motty $version\nAndroid ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n${Build.MANUFACTURER} ${Build.MODEL}"
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("motty diagnostics", info))
+        toast("Diagnostic info copied")
+    }
 
     override fun toast(text: String) = dev.motty.ui.design.toast(context, text)
 }

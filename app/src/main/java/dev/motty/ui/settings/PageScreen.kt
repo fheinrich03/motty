@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.motty.nav.Route
-import dev.motty.nav.Status
 import dev.motty.ui.design.AccentSwitch
 import dev.motty.ui.design.CardGroup
 import dev.motty.ui.design.HeaderIconButton
@@ -45,19 +44,21 @@ import dev.motty.ui.design.SectionLabel
 import dev.motty.ui.design.Text
 import dev.motty.ui.design.toast
 
-/** A settings page drawn from [pageSections]. Sample pages carry the preview dot in the header. */
+/**
+ * A settings page drawn from [pageSections]. Entries without effect yet carry the "Not active
+ * yet" label and their switches and choices are disabled.
+ */
 @Composable
 fun SettingsPageScreen(route: Route.SettingsPage, actions: PageActions, onBack: () -> Unit) {
-    val page = route.page
-    val sections = pageSections(page)
-    PageScaffold(route.title, onBack = onBack, preview = page.status == Status.PREVIEW) { padding ->
+    val sections = pageSections(route.page)
+    PageScaffold(route.title, onBack = onBack) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
             itemsIndexed(sections) { _, section ->
                 if (section.title != null) SectionLabel(section.title) else Spacer(Modifier.height(12.dp))
                 CardGroup(footer = section.footer) {
                     section.rows.forEachIndexed { index, row ->
                         if (index > 0) RowDivider()
-                        PageRowView(row, actions, tagFakes = page.status == Status.PARTLY)
+                        PageRowView(row, actions)
                     }
                 }
             }
@@ -67,31 +68,41 @@ fun SettingsPageScreen(route: Route.SettingsPage, actions: PageActions, onBack: 
 }
 
 @Composable
-private fun PageRowView(row: PageRow, actions: PageActions, tagFakes: Boolean) {
+private fun PageRowView(row: PageRow, actions: PageActions) {
     when (row) {
         is PageRow.Toggle -> {
-            val checked = PreviewSettings.values[row.key] as? Boolean ?: row.default
-            ListRow(
-                row.label,
-                icon = row.icon,
-                subtitle = row.hint,
-                preview = tagFakes,
-                trailing = { AccentSwitch(checked = checked, onCheckedChange = { PreviewSettings.values[row.key] = it }) },
-            )
+            val setting = row.setting
+            if (setting != null) {
+                ListRow(
+                    row.label,
+                    icon = row.icon,
+                    subtitle = row.hint,
+                    onClick = { setting.value = !setting.value },
+                    trailing = { AccentSwitch(checked = setting.value, onCheckedChange = { setting.value = it }) },
+                )
+            } else {
+                ListRow(
+                    row.label,
+                    icon = row.icon,
+                    subtitle = row.hint,
+                    inactive = true,
+                    trailing = { AccentSwitch(checked = row.shown, onCheckedChange = null) },
+                )
+            }
         }
-        is PageRow.Choice -> ChoiceRow(
-            row.label,
-            row.options,
-            selected = PreviewSettings.values[row.key] as? Int ?: row.default,
-            onSelect = { PreviewSettings.values[row.key] = it },
-            icon = row.icon,
-            preview = tagFakes,
-        )
+        is PageRow.Choice -> {
+            val setting = row.setting
+            if (setting != null) {
+                ChoiceRow(row.label, row.options, selected = setting.value, onSelect = { setting.value = it }, icon = row.icon)
+            } else {
+                ListRow(row.label, icon = row.icon, value = row.options.getOrElse(row.shown) { "" }, inactive = true)
+            }
+        }
         is PageRow.Nav -> ListRow(
             row.label,
             icon = row.icon,
             value = row.value,
-            preview = tagFakes && !row.real,
+            inactive = !row.active,
             onClick = { row.open(actions) },
         )
         is PageRow.Info -> ListRow(row.label, icon = row.icon, value = row.value)
@@ -99,7 +110,7 @@ private fun PageRowView(row: PageRow, actions: PageActions, tagFakes: Boolean) {
             row.label,
             icon = row.icon,
             iconTint = if (row.destructive) MottyColors.destructive else MottyColors.accent,
-            preview = tagFakes,
+            inactive = !row.active,
             titleColor = if (row.destructive) MottyColors.destructive else MottyColors.accent,
             onClick = { row.run(actions) },
             trailing = {},

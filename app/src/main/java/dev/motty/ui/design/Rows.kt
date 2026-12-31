@@ -78,7 +78,8 @@ fun RowDivider(modifier: Modifier = Modifier, inset: Dp = 16.dp) =
 /**
  * Material's list item as one row of a group: line icon, title, optional subtitle, a grey value on the right and a chevron
  * when it opens something. [trailing] replaces the chevron, e.g. with a switch. [preview] adds the
- * grey dot that marks sample content.
+ * grey dot that marks sample content; [inactive] the "Not active yet" label of an entry without
+ * effect, [partlyActive] the "Partly active" one of a page where only some entries work.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -97,6 +98,8 @@ fun ListRow(
     onLongClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     preview: Boolean = false,
+    inactive: Boolean = false,
+    partlyActive: Boolean = false,
 ) {
     val clickable = onClick != null || onLongClick != null
     ListItem(
@@ -104,6 +107,7 @@ fun ListRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MottyType.rowTitle, color = titleColor, modifier = Modifier.weight(1f, fill = false))
                 if (preview) PreviewMarker(Modifier.padding(start = 8.dp))
+                if (inactive || partlyActive) NotActiveLabel(Modifier.padding(start = 8.dp), partly = !inactive)
             }
         },
         modifier = modifier

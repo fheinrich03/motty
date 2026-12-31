@@ -27,7 +27,6 @@ import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.TouchApp
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +35,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.motty.data.AppSettings
+import dev.motty.data.BoolSetting
 import dev.motty.data.HomeStyle
 import dev.motty.ui.design.AccentSwitch
 import dev.motty.ui.design.CardGroup
@@ -76,35 +77,33 @@ fun HomeSettingsScreen(style: HomeStyle, onStyle: (HomeStyle) -> Unit, onBack: (
             Footnote("Add and edit hosts in Settings › Hosts, whichever Home you use.", Modifier.padding(16.dp))
             SectionLabel("General")
             CardGroup {
-                PreviewToggle("home.keepOn", "Keep screen on", Icons.Outlined.LightMode, subtitle = "Screen stays on while Home is open")
+                InactiveToggle("Keep screen on", Icons.Outlined.LightMode, subtitle = "Screen stays on while Home is open")
                 RowDivider()
-                PreviewToggle("home.chief", "Chief", Icons.Outlined.EmojiEvents, default = true, subtitle = "Chat button and naming a Chief")
+                SettingToggle(AppSettings.chiefButton, "Chief", Icons.Outlined.EmojiEvents, subtitle = "The chat button on Home (the Chief itself is sample data)")
             }
             SectionLabel("Inbox")
-            CardGroup(footer = "Notifications follow this too.") {
+            CardGroup(footer = "Applies to the inbox and Spaces. A tap on a notification always opens its session.") {
                 ChoiceRow(
                     "Tap opens",
                     TapOpens.entries.map { it.label },
                     selected = TapOpens.current.ordinal,
-                    onSelect = { PreviewSettings.values[TapOpens.KEY] = it },
+                    onSelect = { AppSettings.tapOpens.value = it },
                     icon = Icons.Outlined.TouchApp,
                 )
-                RowDivider()
-                PreviewToggle("home.demo", "Show demo data", Icons.Outlined.Visibility, default = true)
             }
             SectionLabel("Terminal-focused Home")
             CardGroup {
-                PreviewToggle("home.asList", "Sessions as list", Icons.AutoMirrored.Outlined.List)
+                InactiveToggle("Sessions as list", Icons.AutoMirrored.Outlined.List)
                 RowDivider()
-                PreviewToggle("home.combine", "Combine sessions", Icons.Outlined.Layers)
+                InactiveToggle("Combine sessions", Icons.Outlined.Layers)
             }
             SectionLabel("Header icons")
             CardGroup {
-                PreviewToggle("home.iconDevices", "Devices", Icons.Outlined.PhoneAndroid, default = true)
+                SettingToggle(AppSettings.headerDevices, "Devices", Icons.Outlined.PhoneAndroid)
                 RowDivider()
-                PreviewToggle("home.iconWeb", "Web servers", Icons.Outlined.Language, default = true)
+                SettingToggle(AppSettings.headerWebServers, "Web servers", Icons.Outlined.Language)
                 RowDivider()
-                PreviewToggle("home.iconInbox", "Inbox (Terminal-focused)", Icons.Outlined.Inbox, default = true)
+                SettingToggle(AppSettings.headerInbox, "Inbox (Terminal-focused)", Icons.Outlined.Inbox)
             }
             Spacer(Modifier.height(32.dp))
         }
@@ -112,16 +111,20 @@ fun HomeSettingsScreen(style: HomeStyle, onStyle: (HomeStyle) -> Unit, onBack: (
 }
 
 @Composable
-private fun PreviewToggle(key: String, label: String, icon: ImageVector, default: Boolean = false, subtitle: String? = null) {
-    val checked = PreviewSettings.values[key] as? Boolean ?: default
+private fun SettingToggle(setting: BoolSetting, label: String, icon: ImageVector, subtitle: String? = null) {
     ListRow(
         label,
         icon = icon,
         subtitle = subtitle,
-        preview = true,
-        onClick = { PreviewSettings.values[key] = !checked },
-        trailing = { AccentSwitch(checked, { PreviewSettings.values[key] = it }) },
+        onClick = { setting.value = !setting.value },
+        trailing = { AccentSwitch(setting.value, { setting.value = it }) },
     )
+}
+
+/** A switch for a feature that does not exist yet: off, disabled and labelled. */
+@Composable
+private fun InactiveToggle(label: String, icon: ImageVector, subtitle: String? = null) {
+    ListRow(label, icon = icon, subtitle = subtitle, inactive = true, trailing = { AccentSwitch(false, null) })
 }
 
 @Composable

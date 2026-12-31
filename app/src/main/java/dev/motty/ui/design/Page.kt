@@ -26,11 +26,13 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 const val PREVIEW_TAG = "preview-tag"
 
@@ -48,6 +50,30 @@ fun PreviewMarker(modifier: Modifier = Modifier) {
             .semantics { contentDescription = "Preview" },
     )
 }
+
+/**
+ * Marks a setting, button or menu item that has no effect yet: a small grey "Not active yet" pill.
+ * With [partly], a page or group where only some entries work says "Partly active" instead.
+ * Settings › Help › Preview features lists every page that carries it.
+ */
+@Composable
+fun NotActiveLabel(modifier: Modifier = Modifier, partly: Boolean = false) {
+    Text(
+        if (partly) PARTLY_ACTIVE else NOT_ACTIVE,
+        style = MottyType.meta.copy(fontSize = 11.sp),
+        color = MottyColors.textSecondary,
+        maxLines = 1,
+        modifier = modifier
+            .clip(MottyShapes.pill)
+            .background(MottyColors.high)
+            .padding(horizontal = 7.dp, vertical = 1.dp)
+            .testTag(if (partly) PARTLY_ACTIVE_TAG else PREVIEW_TAG),
+    )
+}
+
+const val NOT_ACTIVE = "Not active yet"
+const val PARTLY_ACTIVE = "Partly active"
+const val PARTLY_ACTIVE_TAG = "partly-active-tag"
 
 /** Material's top app bar as a page's top row: Back, the title in large type, and actions on the right. */
 @OptIn(ExperimentalMaterial3Api::class)

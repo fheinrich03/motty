@@ -23,7 +23,7 @@ import dev.motty.nav.Sheet
 import dev.motty.nav.Status
 import dev.motty.ui.design.PREVIEW_TAG
 import dev.motty.ui.home.TapOpens
-import dev.motty.ui.settings.PreviewSettings
+import dev.motty.data.AppSettings
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -55,7 +55,7 @@ class NavigationTest {
         Features.inboxOverride = null
         rule.runOnUiThread {
             model.homeStyle = HomeStyle.AGENT
-            PreviewSettings.values.remove(TapOpens.KEY)
+            AppSettings.tapOpens.reset()
             model.nav.home()
         }
     }
@@ -138,7 +138,7 @@ class NavigationTest {
     @Test
     fun agentFlowTapThroughAndBack() {
         val agent = Features.agents.agents.first { !it.archived }
-        rule.runOnUiThread { PreviewSettings.values[TapOpens.KEY] = TapOpens.DETAILS.ordinal }
+        rule.runOnUiThread { AppSettings.tapOpens.value = TapOpens.DETAILS.ordinal }
         show(Route.Inbox)
         rule.onNodeWithTag("agent-${agent.id}").performScrollTo().performClick()
         rule.waitForIdle()
@@ -147,7 +147,7 @@ class NavigationTest {
         Screenshots.take("flow-agent-detail")
         rule.runOnUiThread {
             model.nav.sheet = null
-            PreviewSettings.values[TapOpens.KEY] = TapOpens.SESSION.ordinal
+            AppSettings.tapOpens.value = TapOpens.SESSION.ordinal
         }
         rule.waitForIdle()
         rule.onNodeWithTag("agent-${agent.id}").performScrollTo().performClick()

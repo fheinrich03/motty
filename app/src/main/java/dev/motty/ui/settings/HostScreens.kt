@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import dev.motty.data.Host
 import dev.motty.data.KnownHost
 import dev.motty.nav.Route
+import dev.motty.nav.Status
 import dev.motty.ui.design.AccentSwitch
 import dev.motty.ui.design.Badge
 import dev.motty.ui.design.CardGroup
@@ -101,9 +102,7 @@ fun HostsScreen(hosts: List<Host>, actions: HostActions, onAdd: () -> Unit, onBa
                 }
             } else {
                 item {
-                    SectionLabel("Saved hosts") {
-                        TextAction("Test all", { previewToast(context, "test every host's connection") })
-                    }
+                    SectionLabel("Saved hosts")
                     CardGroup(footer = "Agents on hosts with motty-host show up on Home.") {
                         hosts.forEachIndexed { index, host ->
                             if (index > 0) RowDivider()
@@ -138,7 +137,7 @@ fun HostRow(host: Host, actions: HostActions, onClick: () -> Unit, modifier: Mod
             PopoverItem("Connect with Mosh", { menu = false; actions.connectWith(host, true) })
             PopoverGap()
             PopoverItem("Host settings", { menu = false; actions.open(host) }, Icons.Outlined.Settings)
-            PopoverItem("Test connection", { menu = false; previewToast(context, "test the connection without opening a terminal") }, Icons.Outlined.NetworkCheck)
+            PopoverItem("Test connection", { menu = false; previewToast(context, "test the connection without opening a terminal") }, Icons.Outlined.NetworkCheck, inactive = true)
             PopoverItem("Edit", { menu = false; actions.edit(host) }, Icons.Outlined.Edit)
             PopoverItem("Duplicate", { menu = false; actions.duplicate(host) }, Icons.Outlined.ContentCopy)
             PopoverGap()
@@ -180,9 +179,7 @@ fun HostPageScreen(
         actions = { TextAction("Edit", { actions.edit(host) }) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            SectionLabel("Server") {
-                TextAction("Test", { previewToast(context, "test the connection") })
-            }
+            SectionLabel("Server")
             CardGroup {
                 ListRow(
                     "${host.address()} · ${host.transport()}",
@@ -190,61 +187,22 @@ fun HostPageScreen(
                 )
             }
 
-            SectionLabel("Multiplexers") {
-                PreviewMarker()
-                Spacer(Modifier.width(8.dp))
-                TextAction("Rescan", { previewToast(context, "scan the host for tmux and herdr") })
-            }
-            CardGroup(footer = "motty looks for tmux and herdr sessions each time it connects; these switches are sample data.") {
-                var tmux by remember { mutableStateOf(true) }
-                var herdr by remember { mutableStateOf(false) }
-                ListRow("tmux", subtitle = "Running", trailing = { AccentSwitch(tmux, { tmux = it }) })
-                RowDivider()
-                ListRow("herdr", subtitle = "Not running", trailing = { AccentSwitch(herdr, { herdr = it }) })
-            }
-
-            SectionLabel("motty-host") { PreviewMarker() }
+            Spacer(Modifier.height(12.dp))
             CardGroup {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(44.dp).clip(CircleShape).background(MottyColors.accentContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MottyColors.accent, modifier = Modifier.size(26.dp))
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Everything works", style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = MottyColors.text)
-                        MetaText("motty-host 0.1.0 · checked just now")
-                    }
-                    HeaderIconButton(Icons.Outlined.Refresh, "Check again", { previewToast(context, "check motty-host again") }, tint = MottyColors.textSecondary)
-                }
-                Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Install updates", style = MottyType.rowTitle, color = MottyColors.text, modifier = Modifier.weight(1f))
-                    var selected by remember { mutableIntStateOf(1) }
-                    SegmentPill(
-                        listOf(Segment("Ask"), Segment("Auto"), Segment("Off")),
-                        selected = selected,
-                        onSelect = { selected = it },
-                        container = MottyColors.background,
+                ListRow("Push", subtitle = "Enable agent push for this host; this pairs motty-host", onClick = onPush)
+                for (page in listOf(Page.HOST_PAIRING, Page.HOST_AGENTS, Page.HOST_OPTIONS, Page.HOST_DOCTOR)) {
+                    RowDivider()
+                    ListRow(
+                        page.title,
+                        inactive = page.status == Status.PREVIEW,
+                        partlyActive = page.status == Status.PARTLY,
+                        onClick = { onOpen(Route.SettingsPage(page)) },
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            CardGroup {
-                ListRow("Agents", value = "2 hooked", preview = true, onClick = { onOpen(Route.SettingsPage(Page.HOST_AGENTS)) })
-                RowDivider()
-                ListRow("Options", preview = true, onClick = { onOpen(Route.SettingsPage(Page.HOST_OPTIONS)) })
-                RowDivider()
-                ListRow("Doctor", preview = true, onClick = { onOpen(Route.SettingsPage(Page.HOST_DOCTOR)) })
-                RowDivider()
-                ListRow("Pair this phone", preview = true, onClick = { onOpen(Route.SettingsPage(Page.HOST_PAIRING)) })
-                RowDivider()
-                ListRow("Push", subtitle = "Enable agent push for this host", onClick = onPush)
-            }
 
-            SectionLabel("Routes") { PreviewMarker() }
-            CardGroup(footer = "motty will try local routes first, then your networks.") {
+            SectionLabel("Routes")
+            CardGroup(footer = "motty connects to this address directly.") {
                 ListRow("${host.hostname}:${host.port}", subtitle = "Direct", subtitleMono = true, trailing = { Badge("In use") })
                 RowDivider()
                 ListRow(
@@ -252,6 +210,7 @@ fun HostPageScreen(
                     icon = Icons.Outlined.Add,
                     iconTint = MottyColors.accent,
                     titleColor = MottyColors.accent,
+                    inactive = true,
                     onClick = { previewToast(context, "add another address for this host") },
                     trailing = {},
                 )

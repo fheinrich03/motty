@@ -164,10 +164,16 @@ fun PopoverItem(
     destructive: Boolean = false,
     submenu: Boolean = false,
     leading: ImageVector? = null,
+    inactive: Boolean = false,
 ) {
     val color = if (destructive) MottyColors.destructive else MottyColors.text
     DropdownMenuItem(
-        text = { Text(text, color = color, fontSize = 17.sp) },
+        text = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text, color = color, fontSize = 17.sp)
+                if (inactive) NotActiveLabel(Modifier.padding(start = 8.dp))
+            }
+        },
         onClick = onClick,
         leadingIcon = if (leading != null) {
             { Icon(leading, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(20.dp)) }
@@ -217,5 +223,5 @@ fun PopoverGap() = Box(Modifier.fillMaxWidth().height(7.dp).background(Color.Bla
 
 fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 
-/** What a sample action would do; shown as a toast that starts with "Preview:". */
-fun previewToast(context: Context, action: String) = toast(context, "Preview: $action")
+/** What an action without effect yet would do; shown as a toast that starts with "Not active yet:". */
+fun previewToast(context: Context, action: String) = toast(context, "$NOT_ACTIVE: $action")

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.Terminal
 import dev.motty.ui.design.Icon
+import dev.motty.ui.design.NOT_ACTIVE
 import dev.motty.ui.design.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -297,10 +298,10 @@ fun AgentPopover(agent: Agent, expanded: Boolean, onDismiss: () -> Unit, onReply
             PopoverItem("Make Chief", { agents.setChief(agent.id, true); done("${agent.title} is Chief") }, Icons.Outlined.EmojiEvents)
         }
         PopoverGap()
-        PopoverItem("New pane", { done("Preview: open a new pane next to this agent") }, Icons.Outlined.Add)
+        PopoverItem("New pane", { done("$NOT_ACTIVE: open a new pane next to this agent") }, Icons.Outlined.Add)
         PopoverItem("Rename…", { agents.rename(agent.id, agent.title + " (renamed)"); done() }, Icons.Outlined.Edit)
-        PopoverItem("Hand off…", { done("Preview: hand the task to another agent") }, Icons.Outlined.Handshake)
-        PopoverItem("Move to…", { done("Preview: move to another workspace") }, Icons.AutoMirrored.Outlined.DriveFileMove)
+        PopoverItem("Hand off…", { done("$NOT_ACTIVE: hand the task to another agent") }, Icons.Outlined.Handshake)
+        PopoverItem("Move to…", { done("$NOT_ACTIVE: move to another workspace") }, Icons.AutoMirrored.Outlined.DriveFileMove)
         PopoverGap()
         if (live == null) {
             PopoverItem("Copy session ID", { copy("session id", "sample-${agent.id}") }, Icons.Outlined.Tag)
@@ -338,7 +339,7 @@ fun ReplyDialog(agent: Agent, onDismiss: () -> Unit) {
                         Icons.Outlined.Mic,
                         contentDescription = "Dictate",
                         tint = MottyColors.text,
-                        modifier = Modifier.clip(CircleShape).clickable { toast(context, "Preview: dictate a reply") },
+                        modifier = Modifier.clip(CircleShape).clickable { toast(context, "$NOT_ACTIVE: dictate a reply") },
                     )
                 },
             )

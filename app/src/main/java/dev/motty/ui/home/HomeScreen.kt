@@ -90,7 +90,7 @@ import dev.motty.ui.design.SegmentPill
 import dev.motty.ui.design.StatusDot
 import dev.motty.ui.design.previewToast
 import dev.motty.ui.settings.HostRow
-import dev.motty.ui.settings.PreviewSettings
+import dev.motty.data.AppSettings
 import dev.motty.ui.settings.transport
 
 /** Home in the style chosen under Settings › Start. */
@@ -111,9 +111,7 @@ enum class TapOpens(val label: String, val hint: String) {
     ;
 
     companion object {
-        const val KEY = "notif.tapOpens"
-
-        val current: TapOpens get() = entries[PreviewSettings.values[KEY] as? Int ?: SMART.ordinal]
+        val current: TapOpens get() = entries.getOrElse(AppSettings.tapOpens.value) { SMART }
     }
 }
 
@@ -129,14 +127,11 @@ fun openAgent(model: MottyViewModel, context: Context, agent: Agent) {
     }
     when {
         details -> model.nav.sheet = Sheet.AgentDetail(agent.id)
-        agent.live != null && agent.kind == AgentKind.CLAUDE && PreviewSettings.values[SHOW_AS_CHAT] == true -> openAgentChat(model, agent)
+        agent.live != null && agent.kind == AgentKind.CLAUDE && AppSettings.showAsChat.value -> openAgentChat(model, agent)
         agent.live != null -> openAgentTerminal(model, context, agent)
         else -> model.nav.push(Route.Chat(agent.id))
     }
 }
-
-/** Settings › Chat View › Show as Chat: tapping a Claude Code agent opens Chat View. */
-private const val SHOW_AS_CHAT = "chat.showAsChat"
 
 /** Opens Chat View on a real Claude Code agent's pane. */
 fun openAgentChat(model: MottyViewModel, agent: Agent) {
@@ -163,8 +158,8 @@ private fun HomeHeader(model: MottyViewModel, leading: @Composable () -> Unit) {
     ) {
         leading()
         Spacer(Modifier.weight(1f))
-        HeaderIconButton(Icons.Outlined.PhoneAndroid, "Devices", { model.nav.sheet = Sheet.Devices })
-        HeaderIconButton(Icons.Outlined.Language, "Web servers", { model.nav.sheet = Sheet.WebServers })
+        if (AppSettings.headerDevices.value) HeaderIconButton(Icons.Outlined.PhoneAndroid, "Devices", { model.nav.sheet = Sheet.Devices })
+        if (AppSettings.headerWebServers.value) HeaderIconButton(Icons.Outlined.Language, "Web servers", { model.nav.sheet = Sheet.WebServers })
         HeaderIconButton(Icons.Outlined.Settings, "Settings", { model.nav.push(Route.Settings) })
     }
 }
@@ -297,12 +292,14 @@ private fun AgentHome(model: MottyViewModel) {
             onClick = { model.nav.sheet = Sheet.Usage },
             modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(20.dp),
         )
-        AccentFab(
-            Icons.AutoMirrored.Outlined.Chat,
-            "Chief",
-            onClick = { if (agents.chief != null) model.nav.push(Route.Chief) else model.nav.sheet = Sheet.ChiefSetup },
-            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp).testTag("home-chief"),
-        )
+        if (AppSettings.chiefButton.value) {
+            AccentFab(
+                Icons.AutoMirrored.Outlined.Chat,
+                "Chief",
+                onClick = { if (agents.chief != null) model.nav.push(Route.Chief) else model.nav.sheet = Sheet.ChiefSetup },
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp).testTag("home-chief"),
+            )
+        }
     }
     replyTo?.let { agent -> ReplyDialog(agent, onDismiss = { replyTo = null }) }
 }
@@ -330,7 +327,9 @@ private fun TerminalHome(model: MottyViewModel) {
         Column(Modifier.fillMaxSize()) {
             HomeHeader(model) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    HeaderIconButton(Icons.Outlined.Inbox, "Inbox", { model.nav.push(Route.Inbox) }, Modifier.testTag("home-Inbox"))
+                    if (AppSettings.headerInbox.value) {
+                        HeaderIconButton(Icons.Outlined.Inbox, "Inbox", { model.nav.push(Route.Inbox) }, Modifier.testTag("home-Inbox"))
+                    }
                     if (agents.needsYouCount > 0) {
                         Text(agents.needsYouCount.toString(), style = MottyType.sectionLabel, color = MottyColors.attention)
                     }

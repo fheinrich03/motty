@@ -21,6 +21,7 @@ import dev.motty.push.PushRepository
 import dev.motty.ssh.SshAuth
 import dev.motty.ssh.SshConnector
 import dev.motty.ssh.TofuHostKeyVerifier
+import dev.motty.ui.design.NOT_ACTIVE
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -246,15 +247,15 @@ class LiveAgentSource(
         inboxes = inboxes.map { inbox -> inbox.copy(agents = inbox.agents.map { if (it.id == id) change(it) else it }) }
     }
 
-    override fun setArchived(id: String, archived: Boolean) = notify("Preview: archiving agents")
+    override fun setArchived(id: String, archived: Boolean) = notify("$NOT_ACTIVE: archiving agents")
 
-    override fun setMuted(id: String, muted: Boolean) = notify("Preview: muting an agent")
+    override fun setMuted(id: String, muted: Boolean) = notify("$NOT_ACTIVE: muting an agent")
 
-    override fun setChief(id: String, chief: Boolean) = notify("Preview: Chief")
+    override fun setChief(id: String, chief: Boolean) = notify("$NOT_ACTIVE: Chief")
 
-    override fun rename(id: String, title: String) = notify("Preview: renaming an agent")
+    override fun rename(id: String, title: String) = notify("$NOT_ACTIVE: renaming an agent")
 
-    override fun close(id: String) = notify("Preview: closing an agent")
+    override fun close(id: String) = notify("$NOT_ACTIVE: closing an agent")
 
     companion object {
         private const val FOCUS_TIMEOUT_MS = 4_000L

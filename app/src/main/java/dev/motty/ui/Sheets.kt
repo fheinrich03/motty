@@ -1,5 +1,6 @@
 package dev.motty.ui
 
+import dev.motty.ui.design.NOT_ACTIVE
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Tune
 import dev.motty.ui.design.Icon
+import dev.motty.ui.design.NotActiveLabel
 import dev.motty.ui.design.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -102,31 +104,33 @@ fun SheetHost(model: MottyViewModel) {
     }
 }
 
-/** Add a host: pair with the QR code motty-host shows, or enter SSH details by hand. */
+/** Add a host: enter SSH details by hand; pairing with a QR code is not active yet. */
 @Composable
 private fun NewHostSheet(model: MottyViewModel) {
     val context = LocalContext.current
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ChoiceCard(
-            kicker = "FASTEST",
-            title = "Pair with a QR code",
-            text = "Run one command on your Mac or Linux machine and scan the code. motty creates the SSH key for you.",
-            meta = "Recommended · ~1 min",
-            icon = Icons.Outlined.QrCodeScanner,
-            highlighted = true,
-            preview = true,
-            onClick = { previewToast(context, "scan the setup QR from motty-host") },
-        )
         ChoiceCard(
             kicker = "KNOW SSH",
             title = "Set up your own SSH",
             text = "Enter host name, user and key or password. Mosh keeps the session alive across networks.",
             meta = "~2 min",
             icon = Icons.Outlined.Dns,
-            highlighted = false,
-            preview = false,
+            highlighted = true,
+            inactive = false,
             onClick = { model.nav.push(Route.EditHost(null)) },
             modifier = Modifier.testTag("new-host-ssh"),
+        )
+        ChoiceCard(
+            kicker = "QR CODE",
+            title = "Pair with a QR code",
+            text = "Run one command on your Mac or Linux machine and scan the code; motty would create the SSH key for you. " +
+                "Until then, add the host by hand above.",
+            meta = "motty-host has no QR pairing yet",
+            icon = Icons.Outlined.QrCodeScanner,
+            highlighted = false,
+            inactive = true,
+            onClick = { previewToast(context, "scan the setup QR from motty-host") },
+            modifier = Modifier.testTag("new-host-qr"),
         )
     }
 }
@@ -139,7 +143,7 @@ private fun ChoiceCard(
     meta: String,
     icon: ImageVector,
     highlighted: Boolean,
-    preview: Boolean,
+    inactive: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -159,11 +163,8 @@ private fun ChoiceCard(
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(kicker, style = MottyType.meta.copy(fontSize = 12.sp, letterSpacing = 1.5.sp), color = MottyColors.accent)
-                if (preview) {
-                    Spacer(Modifier.width(8.dp))
-                    PreviewMarker()
-                }
+                Text(kicker, style = MottyType.meta.copy(fontSize = 12.sp, letterSpacing = 1.5.sp), color = if (inactive) MottyColors.textSecondary else MottyColors.accent)
+                if (inactive) NotActiveLabel(Modifier.padding(start = 8.dp))
             }
             Text(title, style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = MottyColors.text, modifier = Modifier.padding(vertical = 4.dp))
             Text(text, style = MottyType.rowSubtitle, color = MottyColors.textSecondary)
@@ -306,7 +307,7 @@ private fun HistorySheet(model: MottyViewModel) {
                 icon = Icons.Outlined.StarOutline,
                 onClick = {
                     model.nav.sheet = null
-                    toast(context, "Preview: send \"$entry\" to the terminal")
+                    toast(context, "$NOT_ACTIVE: send \"$entry\" to the terminal")
                 },
             )
         }

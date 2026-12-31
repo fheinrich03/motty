@@ -40,6 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import dev.motty.data.AppSettings
+import dev.motty.nav.Status
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.motty.nav.Route
@@ -56,7 +59,7 @@ import dev.motty.ui.design.previewToast
 
 /**
  * The settings root in Moshi's order: connections, terminal, agents, input, security & sync,
- * general, help. Rows with sample content carry the grey preview dot.
+ * general, help. Pages and switches without effect yet carry the "Not active yet" label.
  */
 @Composable
 fun SettingsScreen(
@@ -68,6 +71,7 @@ fun SettingsScreen(
     startValue: String = "",
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
     fun page(page: Page) = onOpen(Route.SettingsPage(page))
     PageScaffold(Route.Settings.title, onBack = onBack) { padding ->
@@ -78,27 +82,27 @@ fun SettingsScreen(
                 RowDivider()
                 ListRow("SSH keys", icon = Icons.Outlined.Key, value = keyCount.toString(), onClick = { onOpen(Route.Keys) })
                 RowDivider()
-                ListRow("Networks", icon = Icons.Outlined.Hub, preview = true, onClick = { page(Page.NETWORKS) })
+                PageLink(Page.NETWORKS, Icons.Outlined.Hub, onOpen)
             }
 
             SectionLabel("Terminal")
             CardGroup {
-                ListRow("Theme", icon = Icons.Outlined.Palette, value = "motty", preview = true, onClick = { page(Page.THEME) })
+                PageLink(Page.THEME, Icons.Outlined.Palette, onOpen)
                 RowDivider()
-                ListRow("Fonts & size", icon = Icons.Outlined.TextFields, value = "Monospace", preview = true, onClick = { page(Page.FONTS) })
+                PageLink(Page.FONTS, Icons.Outlined.TextFields, onOpen, value = "Size ${AppSettings.terminalTextSize.label}")
                 RowDivider()
-                ListRow("Advanced", icon = Icons.Outlined.Tune, preview = true, onClick = { page(Page.ADVANCED) })
+                PageLink(Page.ADVANCED, Icons.Outlined.Tune, onOpen)
             }
 
             SectionLabel("Agents")
             CardGroup {
-                ListRow("Setup guide", icon = Icons.Outlined.Build, preview = true, onClick = { page(Page.SETUP_GUIDE) })
+                PageLink(Page.SETUP_GUIDE, Icons.Outlined.Build, onOpen)
                 RowDivider()
-                ListRow("Notifications", icon = Icons.Outlined.Notifications, subtitle = "Agent push per host", onClick = { page(Page.NOTIFICATIONS) })
+                PageLink(Page.NOTIFICATIONS, Icons.Outlined.Notifications, onOpen, subtitle = "Agent push per host")
                 RowDivider()
-                ListRow("Chat View", icon = Icons.AutoMirrored.Outlined.Chat, preview = true, onClick = { page(Page.CHAT_VIEW) })
+                PageLink(Page.CHAT_VIEW, Icons.AutoMirrored.Outlined.Chat, onOpen, subtitle = if (AppSettings.showAsChat.value) "Claude Code opens as chat" else "Claude Code opens in the terminal")
                 RowDivider()
-                ListRow("Sidebar", icon = Icons.AutoMirrored.Outlined.ViewSidebar, preview = true, onClick = { page(Page.SIDEBAR) })
+                PageLink(Page.SIDEBAR, Icons.AutoMirrored.Outlined.ViewSidebar, onOpen)
             }
 
             SectionLabel("Input")
@@ -107,26 +111,26 @@ fun SettingsScreen(
                 RowDivider()
                 ListRow("Shortcuts", icon = Icons.Outlined.Layers, subtitle = "The ✳ panel above the keys", onClick = { onOpen(Route.Toolbar) })
                 RowDivider()
-                ListRow("Gestures", icon = Icons.Outlined.Gesture, preview = true, onClick = { page(Page.GESTURES) })
+                PageLink(Page.GESTURES, Icons.Outlined.Gesture, onOpen)
                 RowDivider()
-                ListRow("Runes", icon = Icons.Outlined.Draw, preview = true, onClick = { page(Page.RUNES) })
+                PageLink(Page.RUNES, Icons.Outlined.Draw, onOpen)
                 RowDivider()
-                ListRow("Voice", icon = Icons.Outlined.Mic, preview = true, onClick = { page(Page.VOICE) })
+                PageLink(Page.VOICE, Icons.Outlined.Mic, onOpen)
                 RowDivider()
-                ListRow("External keyboard", icon = Icons.Outlined.Keyboard, preview = true, onClick = { page(Page.HARDWARE_KEYBOARD) })
+                PageLink(Page.HARDWARE_KEYBOARD, Icons.Outlined.Keyboard, onOpen)
             }
 
             SectionLabel("Security & sync")
-            CardGroup(footer = "motty keeps keys encrypted with the Android Keystore today.") {
-                PreviewSwitch("sec.bioKeys", "Biometrics for keys", Icons.Outlined.Fingerprint)
+            CardGroup(footer = "motty keeps SSH keys encrypted with the Android Keystore.") {
+                InactiveSwitch("Biometrics for keys", Icons.Outlined.Fingerprint)
                 RowDivider()
-                PreviewSwitch("sec.bioResume", "Biometrics on resume", Icons.Outlined.Shield)
+                InactiveSwitch("Biometrics on resume", Icons.Outlined.Shield)
                 RowDivider()
-                PreviewSwitch("sync.files", "File sync", Icons.Outlined.Sync)
+                InactiveSwitch("File sync", Icons.Outlined.Sync)
                 RowDivider()
-                PreviewSwitch("sync.credentials", "Sync credentials", Icons.Outlined.Key)
+                InactiveSwitch("Sync credentials", Icons.Outlined.Key)
                 RowDivider()
-                ListRow("Sync folder", icon = Icons.Outlined.Folder, value = "Not set", preview = true, onClick = { previewToast(context, "pick a sync folder") })
+                ListRow("Sync folder", icon = Icons.Outlined.Folder, inactive = true, onClick = { previewToast(context, "pick a sync folder") })
             }
 
             SectionLabel("General")
@@ -136,13 +140,13 @@ fun SettingsScreen(
 
             SectionLabel("Help")
             CardGroup {
-                ListRow("Documentation", icon = Icons.AutoMirrored.Outlined.MenuBook, preview = true, onClick = { previewToast(context, "open the documentation") })
+                ListRow("Documentation", icon = Icons.AutoMirrored.Outlined.MenuBook, subtitle = "README on GitHub", onClick = { uriHandler.openUri(DOCS_URL) })
                 RowDivider()
-                ListRow("Support", icon = Icons.Outlined.Mail, preview = true, onClick = { page(Page.SUPPORT) })
+                PageLink(Page.SUPPORT, Icons.Outlined.Mail, onOpen)
                 RowDivider()
-                ListRow("What's new", icon = Icons.Outlined.AutoAwesome, preview = true, onClick = { page(Page.WHATS_NEW) })
+                PageLink(Page.WHATS_NEW, Icons.Outlined.AutoAwesome, onOpen)
                 RowDivider()
-                ListRow("Preview features", icon = Icons.Outlined.Science, onClick = { page(Page.PREVIEW_FEATURES) })
+                ListRow("Preview features", icon = Icons.Outlined.Science, subtitle = "Sample data and what is not active yet", onClick = { page(Page.PREVIEW_FEATURES) })
                 RowDivider()
                 ListRow("Open-source licenses", icon = Icons.AutoMirrored.Outlined.HelpOutline, subtitle = "About motty", onClick = onAbout)
             }
@@ -158,14 +162,23 @@ fun SettingsScreen(
     }
 }
 
+/** A row that opens a settings page, labelled when the page has entries without effect. */
 @Composable
-private fun PreviewSwitch(key: String, label: String, icon: ImageVector) {
-    val checked = PreviewSettings.values[key] as? Boolean ?: false
-    ListRow(
-        label,
-        icon = icon,
-        preview = true,
-        onClick = { PreviewSettings.values[key] = !checked },
-        trailing = { AccentSwitch(checked, { PreviewSettings.values[key] = it }) },
-    )
+private fun PageLink(page: Page, icon: ImageVector, onOpen: (Route) -> Unit, value: String? = null, subtitle: String? = null) = ListRow(
+    page.title,
+    icon = icon,
+    value = value,
+    subtitle = subtitle,
+    inactive = page.status == Status.PREVIEW,
+    partlyActive = page.status == Status.PARTLY,
+    onClick = { onOpen(Route.SettingsPage(page)) },
+)
+
+/** A switch for a feature that does not exist yet: off, disabled and labelled. */
+@Composable
+private fun InactiveSwitch(label: String, icon: ImageVector) {
+    ListRow(label, icon = icon, inactive = true, trailing = { AccentSwitch(false, null) })
 }
+
+private const val DOCS_URL = "https://github.com/fheinrich03/motty#readme"
+
