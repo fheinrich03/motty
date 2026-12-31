@@ -17,7 +17,7 @@ sealed class Route(val title: String, val moshi: String, val status: Status) {
 
     data object Terminal : Route("Terminal", "Terminal screen", Status.REAL)
 
-    data object Inbox : Route("Inbox", "Inbox (from the Terminal-focused Home)", Status.PREVIEW)
+    data object Inbox : Route("Inbox", "Inbox (from the Terminal-focused Home)", Status.REAL)
 
     data class Chat(val agentId: String) : Route("Chat View", "Chat View", Status.PREVIEW)
 

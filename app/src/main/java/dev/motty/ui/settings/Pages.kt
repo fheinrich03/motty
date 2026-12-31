@@ -344,6 +344,9 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
             "This build",
             listOf(
                 PageRow.Paragraph("Home shows your agents: Inbox by what needs you, Spaces by host and workspace."),
+                PageRow.Paragraph(
+                    "The inbox lists the real agents on your hosts from motty-host; allow or deny Claude Code's prompts and reply from the phone.",
+                ),
                 PageRow.Paragraph("The terminal opens like a sheet with a floating key bar; drag the header down to minimize."),
                 PageRow.Paragraph("Settings are grouped like Moshi's: connections, terminal, agents, input, security, general, help."),
             ),
@@ -361,17 +364,16 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
         PageSection(
             "Screens",
             listOf(
-                PageRow.Info("Agents on Home (Inbox, Spaces)", "Sample"),
+                PageRow.Info("Spaces on Home", "Sample"),
                 PageRow.Nav("Chief") { it.open(Route.Chief) },
                 PageRow.Nav("Code panel") { it.open(Route.Code()) },
                 PageRow.Nav("Web preview") { it.open(Route.Browser("vite")) },
-                PageRow.Nav("Inbox page") { it.open(Route.Inbox) },
             ),
         ),
         PageSection(
             "Sheets",
             listOf(
-                PageRow.Info("Agent details and replies", "Sample"),
+                PageRow.Info("Agent menu: mute, Chief, rename, hand off, move, close", "Sample"),
                 PageRow.Info("Usage, cost and servers", "Sample"),
                 PageRow.Info("Devices and web servers", "Sample"),
                 PageRow.Info("Terminal history and dictation", "Sample"),

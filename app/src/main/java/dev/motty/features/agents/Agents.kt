@@ -19,8 +19,11 @@ enum class AgentState(val label: String) {
 
 /** What an agent that needs you is waiting for. */
 sealed interface Ask {
-    /** A tool call to allow or deny, e.g. a shell command. */
-    data class Approval(val action: String, val command: String) : Ask
+    /**
+     * A tool call to allow or deny, e.g. a shell command. Without [answerable] it can only be
+     * answered in the terminal.
+     */
+    data class Approval(val action: String, val command: String, val answerable: Boolean = true) : Ask
 
     /** A question with suggested answers; any text is also accepted. */
     data class Question(val question: String, val options: List<String>) : Ask
@@ -44,6 +47,20 @@ data class Agent(
     val archived: Boolean = false,
     val muted: Boolean = false,
     val chief: Boolean = false,
+    /** Where a real agent runs; null for the samples. */
+    val live: LiveRef? = null,
+)
+
+/** A real agent's place: the saved host, its tmux pane and the agent's own session id. */
+data class LiveRef(
+    val hostId: String,
+    val tmuxSession: String,
+    val window: String,
+    val pane: String,
+    val sessionId: String?,
+    val cwd: String?,
+    /** The pending approval's request id while a motty-host hook waits for the phone. */
+    val requestId: String? = null,
 )
 
 /** A tmux or herdr workspace on a host: a project folder with its agents and plain shells. */

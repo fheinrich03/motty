@@ -50,6 +50,7 @@ import dev.motty.nav.Route
 import dev.motty.nav.Sheet
 import dev.motty.ui.agents.AgentAvatar
 import dev.motty.ui.agents.AgentDetailContent
+import dev.motty.ui.home.openAgentTerminal
 import dev.motty.ui.design.CardGroup
 import dev.motty.ui.design.Footnote
 import dev.motty.ui.design.ListRow
@@ -78,11 +79,12 @@ import dev.motty.ui.usage.UsageSheetContent
 @Composable
 fun SheetHost(model: MottyViewModel) {
     val sheet = model.nav.sheet ?: return
+    val context = LocalContext.current
     MottySheet(onDismissRequest = { model.nav.sheet = null }, modifier = Modifier.testTag("sheet"), fullHeight = sheet !is Sheet.AgentDetail) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             when (sheet) {
                 Sheet.NewHost -> NewHostSheet(model)
-                is Sheet.AgentDetail -> AgentDetailContent(sheet.agentId)
+                is Sheet.AgentDetail -> AgentDetailContent(sheet.agentId, onTerminal = { openAgentTerminal(model, context, it) })
                 is Sheet.NewAgent -> NewAgentSheet(model, sheet.workspace)
                 Sheet.ChiefSetup -> ChiefSetupSheet(model)
                 Sheet.Usage -> UsageSheetContent()

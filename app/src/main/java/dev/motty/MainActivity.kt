@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import dev.motty.agents.LiveAgentSource
 import dev.motty.data.HomeStyle
 import dev.motty.features.Features
 import dev.motty.input.InputSettingsStore
@@ -40,6 +41,7 @@ import dev.motty.ui.code.DiffFileScreen
 import dev.motty.ui.code.FileSourceScreen
 import dev.motty.ui.home.HomeScreen
 import dev.motty.ui.home.openAgent
+import dev.motty.ui.home.openAgentTerminal
 import dev.motty.ui.preview.BrowserScreen
 import dev.motty.ui.settings.HomeSettingsScreen
 import dev.motty.ui.settings.HostPageScreen
@@ -75,6 +77,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         model.onForeground()
+        LiveAgentSource.get(this).refresh()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -221,7 +224,8 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
         Route.HomeSettings -> HomeSettingsScreen(style = model.homeStyle, onStyle = { model.homeStyle = it }, onBack = back)
         is Route.SettingsPage -> SettingsPageScreen(route, actions, onBack = back)
         Route.Inbox -> InboxScreen(
-            onOpen = { openAgent(model, it) },
+            onOpen = { openAgent(model, context, it) },
+            onTerminal = { openAgentTerminal(model, context, it) },
             onUsage = { nav.sheet = Sheet.Usage },
             onBack = back,
         )

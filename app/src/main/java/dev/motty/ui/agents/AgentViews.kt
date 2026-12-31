@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Tag
+import androidx.compose.material.icons.outlined.Terminal
 import dev.motty.ui.design.Icon
 import dev.motty.ui.design.Text
 import androidx.compose.runtime.Composable
@@ -119,6 +120,7 @@ fun HostLine(host: String, rest: String?, modifier: Modifier = Modifier) {
 /**
  * An inbox row: agent mark, title, `host · workspace` under it, time and state on the right.
  * A pending approval adds the command with Deny and Allow. Long-press opens [AgentPopover].
+ * [onTerminal] opens a real agent's tmux session.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -129,6 +131,7 @@ fun AgentRow(
     onDeny: () -> Unit,
     modifier: Modifier = Modifier,
     onReply: (Agent) -> Unit = {},
+    onTerminal: (Agent) -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     Box(modifier) {
@@ -164,7 +167,7 @@ fun AgentRow(
                 }
             }
             when (val ask = agent.ask) {
-                is Ask.Approval -> ApprovalStrip(ask, onApprove, onDeny, Modifier.padding(start = 34.dp, top = 8.dp))
+                is Ask.Approval -> ApprovalStrip(ask, onApprove, onDeny, Modifier.padding(start = 34.dp, top = 8.dp), onTerminal = { onTerminal(agent) })
                 is Ask.Question -> Text(
                     ask.question,
                     style = MottyType.rowSubtitle,
@@ -174,20 +177,27 @@ fun AgentRow(
                 null -> Unit
             }
         }
-        AgentPopover(agent, expanded = menu, onDismiss = { menu = false }, onReply = onReply)
+        AgentPopover(agent, expanded = menu, onDismiss = { menu = false }, onReply = onReply, onTerminal = onTerminal)
     }
 }
 
-/** The command an agent wants to run, with Deny (✕) and Allow (✓). */
+/**
+ * The command an agent wants to run, with Deny (✕) and Allow (✓); one that can only be answered
+ * in the terminal gets a terminal button instead.
+ */
 @Composable
-fun ApprovalStrip(ask: Ask.Approval, onApprove: () -> Unit, onDeny: () -> Unit, modifier: Modifier = Modifier) {
+fun ApprovalStrip(ask: Ask.Approval, onApprove: () -> Unit, onDeny: () -> Unit, modifier: Modifier = Modifier, onTerminal: () -> Unit = {}) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f).clip(MottyShapes.small).background(MottyColors.card).padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text(ask.action, style = MottyType.rowSubtitle, color = MottyColors.textSecondary)
             Text(ask.command, style = MottyType.meta, color = MottyColors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        RoundIconButton(Icons.Filled.Close, "Deny", onDeny, container = MottyColors.high)
-        RoundIconButton(Icons.Filled.Check, "Allow", onApprove, container = MottyColors.accent, tint = MottyColors.onAccent)
+        if (ask.answerable) {
+            RoundIconButton(Icons.Filled.Close, "Deny", onDeny, container = MottyColors.high)
+            RoundIconButton(Icons.Filled.Check, "Allow", onApprove, container = MottyColors.accent, tint = MottyColors.onAccent)
+        } else {
+            RoundIconButton(Icons.Outlined.Terminal, "Answer in the terminal", onTerminal, container = MottyColors.high)
+        }
     }
 }
 
@@ -205,11 +215,12 @@ fun LazyListScope.inboxItems(
     onApprove: (Agent) -> Unit,
     onDeny: (Agent) -> Unit,
     onReply: (Agent) -> Unit,
+    onTerminal: (Agent) -> Unit = {},
 ) {
     val active = agents.filterNot { it.archived }
     fun rows(list: List<Agent>, keyPrefix: String) {
         items(list, key = { "$keyPrefix-${it.id}" }) { agent ->
-            AgentRow(agent, { onOpen(agent) }, { onApprove(agent) }, { onDeny(agent) }, onReply = onReply)
+            AgentRow(agent, { onOpen(agent) }, { onApprove(agent) }, { onDeny(agent) }, onReply = onReply, onTerminal = onTerminal)
         }
     }
     when (grouping) {
@@ -255,23 +266,26 @@ fun LazyListScope.inboxItems(
 }
 
 /**
- * The long-press menu of an agent, anchored to its row: reply, mute, Chief; pane actions; copy ids;
- * close. New pane, hand off, move and the ids are sample actions.
+ * The long-press menu of an agent, anchored to its row: reply, open, mute, Chief; pane actions;
+ * copy ids; close. For a real agent reply, open and the ids are real, the rest are previews; for
+ * a sample agent all of it is.
  */
 @Composable
-fun AgentPopover(agent: Agent, expanded: Boolean, onDismiss: () -> Unit, onReply: (Agent) -> Unit) {
+fun AgentPopover(agent: Agent, expanded: Boolean, onDismiss: () -> Unit, onReply: (Agent) -> Unit, onTerminal: (Agent) -> Unit = {}) {
     val context = LocalContext.current
-    val agents = Features.agents
+    val agents = Features.sourceOf(agent.id, context)
+    val live = agent.live
     fun done(text: String? = null) {
         onDismiss()
         text?.let { toast(context, it) }
     }
     fun copy(label: String, value: String) {
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, value))
-        done("Copied (sample id)")
+        done(if (live != null) "Copied $label" else "Copied (sample id)")
     }
     PopoverMenu(expanded = expanded, onDismissRequest = onDismiss) {
         PopoverItem("Reply", { onDismiss(); onReply(agent) }, Icons.AutoMirrored.Outlined.Reply)
+        if (live != null) PopoverItem("Open in terminal", { onDismiss(); onTerminal(agent) }, Icons.Outlined.Terminal)
         if (agent.muted) {
             PopoverItem("Unmute notifications", { agents.setMuted(agent.id, false); done() }, Icons.Outlined.Notifications)
         } else {
@@ -288,8 +302,13 @@ fun AgentPopover(agent: Agent, expanded: Boolean, onDismiss: () -> Unit, onReply
         PopoverItem("Hand off…", { done("Preview: hand the task to another agent") }, Icons.Outlined.Handshake)
         PopoverItem("Move to…", { done("Preview: move to another workspace") }, Icons.AutoMirrored.Outlined.DriveFileMove)
         PopoverGap()
-        PopoverItem("Copy session ID", { copy("session id", "sample-${agent.id}") }, Icons.Outlined.Tag)
-        PopoverItem("Copy tmux ID", { copy("tmux id", "${agent.project}:1.0") }, Icons.Outlined.Tag)
+        if (live == null) {
+            PopoverItem("Copy session ID", { copy("session id", "sample-${agent.id}") }, Icons.Outlined.Tag)
+            PopoverItem("Copy tmux ID", { copy("tmux id", "${agent.project}:1.0") }, Icons.Outlined.Tag)
+        } else {
+            live.sessionId?.let { id -> PopoverItem("Copy session ID", { copy("session ID", id) }, Icons.Outlined.Tag) }
+            PopoverItem("Copy tmux ID", { copy("tmux pane ID", live.pane) }, Icons.Outlined.Tag)
+        }
         PopoverGap()
         PopoverItem("Close agent", { agents.close(agent.id); done() }, Icons.Filled.Close, destructive = true)
     }
@@ -330,7 +349,8 @@ fun ReplyDialog(agent: Agent, onDismiss: () -> Unit) {
                     color = MottyColors.accent,
                     style = MottyType.rowTitle,
                     modifier = Modifier.align(Alignment.End).clickable {
-                        if (agent.ask is Ask.Question) Features.agents.answer(agent.id, text) else Features.agents.reply(agent.id, text)
+                        val source = Features.sourceOf(agent.id, context)
+                        if (agent.ask is Ask.Question) source.answer(agent.id, text) else source.reply(agent.id, text)
                         onDismiss()
                     },
                 )

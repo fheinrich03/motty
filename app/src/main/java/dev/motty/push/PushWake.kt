@@ -1,6 +1,7 @@
 package dev.motty.push
 
 import android.content.Context
+import dev.motty.agents.LiveAgentSource
 import dev.motty.data.AuthMethod
 import dev.motty.data.Host
 import dev.motty.data.HostRepository
@@ -37,6 +38,8 @@ class PushWake(
     fun handle(hostId: String): Result {
         val host = hosts.all().firstOrNull { it.id == hostId } ?: return Result.UnknownHost
         AgentNotifier.showPlaceholder(context, host, "Checking ${host.label} ...", final = false)
+        // Something changed on the host: an open inbox asks it again.
+        LiveAgentSource.peek()?.refresh(listOf(host.id))
         val reason = fetchProblem(host) ?: return fetch(host)
         AgentNotifier.showPlaceholder(context, host, reason, final = true)
         return Result.Placeholder(reason)

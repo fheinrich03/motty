@@ -2,7 +2,6 @@ package dev.motty.ui.agents
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dns
@@ -22,11 +22,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import dev.motty.agents.LiveAgentSource
 import dev.motty.features.Features
+import dev.motty.features.agents.AgentSource
 import dev.motty.features.agents.Agent
 import dev.motty.nav.Route
 import dev.motty.ui.design.FilledField
+import dev.motty.ui.design.Footnote
+import dev.motty.ui.design.Refreshable
+import dev.motty.ui.design.SectionLabel
 import dev.motty.ui.design.MottyColors
 import dev.motty.ui.design.MottyShapes
 import dev.motty.ui.design.PageScaffold
@@ -35,11 +42,13 @@ import dev.motty.ui.design.TextAction
 
 /**
  * The inbox opened from the Terminal-focused Home: search, filters, grouping, every agent's
- * state and inline approvals.
+ * state and inline approvals. Pull down to ask the hosts again.
  */
 @Composable
-fun InboxScreen(onOpen: (Agent) -> Unit, onUsage: () -> Unit, onBack: () -> Unit) {
-    val source = Features.agents
+fun InboxScreen(onOpen: (Agent) -> Unit, onUsage: () -> Unit, onBack: () -> Unit, onTerminal: (Agent) -> Unit = {}) {
+    val context = LocalContext.current
+    val source = Features.inbox(context)
+    val live = source as? LiveAgentSource
     var query by rememberSaveable { mutableStateOf("") }
     var grouping by rememberSaveable { mutableStateOf(InboxGrouping.STATUS) }
     var showArchived by rememberSaveable { mutableStateOf(false) }
@@ -51,9 +60,13 @@ fun InboxScreen(onOpen: (Agent) -> Unit, onUsage: () -> Unit, onBack: () -> Unit
         (hostFilter == null || agent.host == hostFilter) &&
             (query.isBlank() || listOf(agent.title, agent.host, agent.project, agent.detail).any { it.contains(query, ignoreCase = true) })
     }
-    PageScaffold(Route.Inbox.title, onBack = onBack, preview = true) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+    PageScaffold(Route.Inbox.title, onBack = onBack) { padding ->
+        Refreshable(
+            refreshing = live?.refreshing == true,
+            onRefresh = { live?.refresh() },
+            modifier = Modifier.fillMaxSize().padding(padding),
+        ) {
+            LazyColumn(Modifier.fillMaxSize().testTag("inbox-list"), contentPadding = PaddingValues(bottom = 96.dp)) {
                 item {
                     FilledField(
                         value = query,
@@ -102,7 +115,9 @@ fun InboxScreen(onOpen: (Agent) -> Unit, onUsage: () -> Unit, onBack: () -> Unit
                     onApprove = { source.approve(it.id) },
                     onDeny = { source.deny(it.id) },
                     onReply = { replyTo = it },
+                    onTerminal = onTerminal,
                 )
+                inboxNotes(source)
             }
             UsageRing(
                 Features.usage.accounts,
@@ -112,4 +127,30 @@ fun InboxScreen(onOpen: (Agent) -> Unit, onUsage: () -> Unit, onBack: () -> Unit
         }
     }
     replyTo?.let { agent -> ReplyDialog(agent, onDismiss = { replyTo = null }) }
+}
+
+/**
+ * Under the inbox: why a host shows no agents (password login, no motty-host, unreachable), or
+ * how agents get here when there are none at all.
+ */
+fun LazyListScope.inboxNotes(source: AgentSource) {
+    val live = source as? LiveAgentSource ?: return
+    val problems = live.problems
+    if (problems.isNotEmpty()) {
+        item(key = "inbox-problems") {
+            SectionLabel("Hosts")
+            for (host in problems) {
+                Footnote("${host.label}: ${host.problem}", Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("inbox-problem-${host.hostId}"))
+            }
+        }
+    }
+    if (live.agents.isEmpty()) {
+        item(key = "inbox-empty") {
+            Footnote(
+                "No agents yet. Claude Code, Codex and OpenCode in tmux show up here once motty-host is installed on the host " +
+                    "and the host uses a key login. Pull down to check again.",
+                Modifier.padding(horizontal = 20.dp, vertical = 16.dp).testTag("inbox-empty"),
+            )
+        }
+    }
 }

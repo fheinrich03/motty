@@ -41,6 +41,8 @@ class NavigationTest {
 
     @Before
     fun agentHome() {
+        // The inbox shows the sample agents here, not what the test hosts report.
+        Features.inboxOverride = Features.agents
         rule.runOnUiThread {
             model.homeStyle = HomeStyle.AGENT
             model.nav.home()
@@ -50,6 +52,7 @@ class NavigationTest {
 
     @After
     fun resetHome() {
+        Features.inboxOverride = null
         rule.runOnUiThread {
             model.homeStyle = HomeStyle.AGENT
             PreviewSettings.values.remove(TapOpens.KEY)

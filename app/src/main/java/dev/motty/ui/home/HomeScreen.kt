@@ -45,6 +45,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.motty.MottyViewModel
 import dev.motty.data.HomeStyle
+import android.content.Context
+import dev.motty.agents.LiveAgentSource
 import dev.motty.features.Features
 import dev.motty.features.agents.Agent
 import dev.motty.features.agents.chief
@@ -61,6 +63,9 @@ import dev.motty.ui.agents.SpacesFilterBar
 import dev.motty.ui.agents.SpacesHost
 import dev.motty.ui.agents.UsageRing
 import dev.motty.ui.agents.inboxItems
+import dev.motty.ui.agents.inboxNotes
+import dev.motty.push.AgentNotifier
+import dev.motty.ui.design.Refreshable
 import dev.motty.ui.agents.spacesItems
 import dev.motty.ui.design.AccentFab
 import dev.motty.ui.design.CardGroup
@@ -111,16 +116,29 @@ enum class TapOpens(val label: String, val hint: String) {
 }
 
 /**
- * Opens an agent: its details sheet, or its session. Sample agents have no terminal of their own,
- * so their session is Chat View.
+ * Opens an agent: its details sheet, or its session. A real agent's session is its tmux session;
+ * sample agents have no terminal of their own, so theirs is Chat View.
  */
-fun openAgent(model: MottyViewModel, agent: Agent) {
+fun openAgent(model: MottyViewModel, context: Context, agent: Agent) {
     val details = when (TapOpens.current) {
         TapOpens.DETAILS, TapOpens.HOME -> true
         TapOpens.SESSION -> false
         TapOpens.SMART -> agent.ask != null
     }
-    if (details) model.nav.sheet = Sheet.AgentDetail(agent.id) else model.nav.push(Route.Chat(agent.id))
+    when {
+        details -> model.nav.sheet = Sheet.AgentDetail(agent.id)
+        agent.live != null -> openAgentTerminal(model, context, agent)
+        else -> model.nav.push(Route.Chat(agent.id))
+    }
+}
+
+/** Opens the terminal at a real agent's tmux session, with its pane selected first. */
+fun openAgentTerminal(model: MottyViewModel, context: Context, agent: Agent) {
+    val live = agent.live ?: return
+    model.nav.sheet = null
+    val open = { model.openLink(AgentNotifier.deepLink(live.hostId, live.tmuxSession)) }
+    val inbox = Features.inbox(context) as? LiveAgentSource
+    if (inbox != null) inbox.focusThenOpen(agent, open) else open()
 }
 
 /** The header of both Homes: the view switch (or nothing) on the left, devices, web servers and settings on the right. */
@@ -146,6 +164,7 @@ private fun HomeHeader(model: MottyViewModel, leading: @Composable () -> Unit) {
 private fun AgentHome(model: MottyViewModel) {
     val context = LocalContext.current
     val agents = Features.agents
+    val inbox = Features.inbox(context)
     var spaces by rememberSaveable { mutableStateOf(true) }
     var idleExpanded by rememberSaveable { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -159,7 +178,7 @@ private fun AgentHome(model: MottyViewModel) {
     val hosts = savedHosts + sampleHosts
     val live = model.sessionHost?.let { LiveSpace(it.label, model.sessionTarget?.name ?: "shell", it.transport(), model.connected) }
     val actions = SpacesActions(
-        openAgent = { openAgent(model, it) },
+        openAgent = { openAgent(model, context, it) },
         reply = { replyTo = it },
         newWorkspace = { hostName, multiplexer ->
             val host = model.hosts.firstOrNull { it.label == hostName }
@@ -179,76 +198,84 @@ private fun AgentHome(model: MottyViewModel) {
                         selected = if (spaces) 1 else 0,
                         onSelect = { spaces = it == 1 },
                     )
-                    if (agents.needsYouCount > 0) StatusDot(MottyColors.attention, Modifier.padding(start = 8.dp))
-                    PreviewMarker(Modifier.padding(start = 8.dp))
+                    if (inbox.needsYouCount > 0) StatusDot(MottyColors.attention, Modifier.padding(start = 8.dp).testTag("home-needs-you"))
+                    if (spaces) PreviewMarker(Modifier.padding(start = 8.dp))
                 }
             }
-            LazyColumn(Modifier.fillMaxSize().testTag("home-list"), contentPadding = PaddingValues(bottom = 128.dp)) {
-                if (!spaces) {
-                    if (live != null) {
-                        item(key = "inbox-live") {
-                            SectionLabel("Terminal")
-                            ListRow(
-                                live.host,
-                                icon = Icons.Outlined.Terminal,
-                                subtitle = "${live.transport} · ${live.name}",
-                                subtitleMono = true,
-                                onClick = actions.openLive,
-                                modifier = Modifier.testTag("live-session"),
-                                trailing = { StatusDot(if (live.connected) MottyColors.ok else MottyColors.attention) },
+            Refreshable(
+                refreshing = (inbox as? LiveAgentSource)?.refreshing == true,
+                onRefresh = { (inbox as? LiveAgentSource)?.refresh() },
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                LazyColumn(Modifier.fillMaxSize().testTag("home-list"), contentPadding = PaddingValues(bottom = 128.dp)) {
+                    if (!spaces) {
+                        if (live != null) {
+                            item(key = "inbox-live") {
+                                SectionLabel("Terminal")
+                                ListRow(
+                                    live.host,
+                                    icon = Icons.Outlined.Terminal,
+                                    subtitle = "${live.transport} · ${live.name}",
+                                    subtitleMono = true,
+                                    onClick = actions.openLive,
+                                    modifier = Modifier.testTag("live-session"),
+                                    trailing = { StatusDot(if (live.connected) MottyColors.ok else MottyColors.attention) },
+                                )
+                            }
+                        }
+                        inboxItems(
+                            agents = inbox.agents,
+                            grouping = InboxGrouping.STATUS,
+                            showArchived = false,
+                            idleExpanded = idleExpanded,
+                            onToggleIdle = { idleExpanded = !idleExpanded },
+                            onOpen = { openAgent(model, context, it) },
+                            onApprove = { inbox.approve(it.id) },
+                            onDeny = { inbox.deny(it.id) },
+                            onReply = { replyTo = it },
+                            onTerminal = { openAgentTerminal(model, context, it) },
+                        )
+                        inboxNotes(inbox)
+                    } else {
+                        if (searching) {
+                            item(key = "spaces-search") {
+                                FilledField(
+                                    value = filter.query,
+                                    onValueChange = { filter = filter.copy(query = it) },
+                                    placeholder = "Agents, hosts, spaces",
+                                    leading = Icons.Outlined.Search,
+                                    shape = MottyShapes.pill,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                        item(key = "spaces-filter") {
+                            SpacesFilterBar(
+                                hosts = hosts,
+                                hookedHosts = model.hosts.size,
+                                filter = filter,
+                                onFilter = { filter = it },
+                                onHook = { model.nav.push(Route.Hosts) },
+                                onSearch = {
+                                    searching = !searching
+                                    if (!searching) filter = filter.copy(query = "")
+                                },
                             )
                         }
-                    }
-                    inboxItems(
-                        agents = agents.agents,
-                        grouping = InboxGrouping.STATUS,
-                        showArchived = false,
-                        idleExpanded = idleExpanded,
-                        onToggleIdle = { idleExpanded = !idleExpanded },
-                        onOpen = { openAgent(model, it) },
-                        onApprove = { agents.approve(it.id) },
-                        onDeny = { agents.deny(it.id) },
-                        onReply = { replyTo = it },
-                    )
-                } else {
-                    if (searching) {
-                        item(key = "spaces-search") {
-                            FilledField(
-                                value = filter.query,
-                                onValueChange = { filter = filter.copy(query = it) },
-                                placeholder = "Agents, hosts, spaces",
-                                leading = Icons.Outlined.Search,
-                                shape = MottyShapes.pill,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                            )
+                        if (model.hosts.isEmpty()) {
+                            item(key = "spaces-first-host") { FirstHostCard(onAdd = { model.nav.sheet = Sheet.NewHost }) }
                         }
-                    }
-                    item(key = "spaces-filter") {
-                        SpacesFilterBar(
+                        spacesItems(
                             hosts = hosts,
-                            hookedHosts = model.hosts.size,
+                            workspaces = agents.workspaces,
+                            agentsIn = agents::agentsIn,
+                            live = live,
                             filter = filter,
-                            onFilter = { filter = it },
-                            onHook = { model.nav.push(Route.Hosts) },
-                            onSearch = {
-                                searching = !searching
-                                if (!searching) filter = filter.copy(query = "")
-                            },
+                            inactiveOpen = inactiveOpen,
+                            onToggleInactive = { host -> inactiveOpen = if (host in inactiveOpen) inactiveOpen - host else inactiveOpen + host },
+                            actions = actions,
                         )
                     }
-                    if (model.hosts.isEmpty()) {
-                        item(key = "spaces-first-host") { FirstHostCard(onAdd = { model.nav.sheet = Sheet.NewHost }) }
-                    }
-                    spacesItems(
-                        hosts = hosts,
-                        workspaces = agents.workspaces,
-                        agentsIn = agents::agentsIn,
-                        live = live,
-                        filter = filter,
-                        inactiveOpen = inactiveOpen,
-                        onToggleInactive = { host -> inactiveOpen = if (host in inactiveOpen) inactiveOpen - host else inactiveOpen + host },
-                        actions = actions,
-                    )
                 }
             }
         }
@@ -285,7 +312,7 @@ private fun FirstHostCard(onAdd: () -> Unit) {
  */
 @Composable
 private fun TerminalHome(model: MottyViewModel) {
-    val agents = Features.agents
+    val agents = Features.inbox(LocalContext.current)
     Box(Modifier.fillMaxSize().background(MottyColors.background).statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
             HomeHeader(model) {

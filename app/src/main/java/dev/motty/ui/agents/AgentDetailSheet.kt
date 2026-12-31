@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Terminal
 import dev.motty.ui.design.Icon
 import dev.motty.ui.design.Text
 import androidx.compose.runtime.Composable
@@ -41,10 +42,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.motty.features.Features
 import dev.motty.features.agents.Agent
+import dev.motty.features.agents.AgentSource
 import dev.motty.features.agents.Ask
+import dev.motty.features.agents.LiveRef
 import dev.motty.features.agents.ago
 import dev.motty.ui.design.CardGroup
 import dev.motty.ui.design.FilledField
+import dev.motty.ui.design.Footnote
 import dev.motty.ui.design.HeaderIconButton
 import dev.motty.ui.design.InlineRow
 import dev.motty.ui.design.ListRow
@@ -65,13 +69,13 @@ import dev.motty.ui.design.toast
 
 /**
  * An agent's details, shown in a sheet over the inbox: where it runs, what it asks, its last reply,
- * its ids, and a reply box pinned to the bottom.
+ * its ids, and a reply box pinned to the bottom. [onTerminal] opens a real agent's tmux session.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AgentDetailContent(agentId: String) {
+fun AgentDetailContent(agentId: String, onTerminal: (Agent) -> Unit = {}) {
     val context = LocalContext.current
-    val source = Features.agents
+    val source = Features.sourceOf(agentId, context)
     val agent = source.agent(agentId)
     if (agent == null) {
         Text("This agent isn't running anymore.", color = MottyColors.textSecondary, modifier = Modifier.padding(24.dp))
@@ -82,7 +86,7 @@ fun AgentDetailContent(agentId: String) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(agent.title, style = MottyType.pageTitle, color = MottyColors.text, modifier = Modifier.weight(1f))
-                PreviewMarker()
+                if (agent.live == null) PreviewMarker()
             }
             FlowRow(
                 Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
@@ -91,28 +95,37 @@ fun AgentDetailContent(agentId: String) {
             ) {
                 Meta(Icons.Outlined.Folder, agent.project)
                 Meta(Icons.Outlined.Dns, agent.host)
-                Meta(Icons.Outlined.Build, agent.model)
+                if (agent.model.isNotEmpty()) Meta(Icons.Outlined.Build, agent.model)
                 Meta(Icons.Outlined.Schedule, if (agent.minutesAgo < 1) "just now" else "${ago(agent.minutesAgo)} ago")
             }
             when (val ask = agent.ask) {
                 is Ask.Approval -> Card {
                     Text(ask.action.uppercase(), style = MottyType.sectionLabel, color = MottyColors.attention)
                     Text(ask.command, style = MottyType.meta, color = MottyColors.text, modifier = Modifier.padding(vertical = 10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SecondaryButton("Deny", { source.deny(agent.id) }, Modifier.weight(1f), contentColor = MottyColors.text)
-                        PrimaryButton("Allow", { source.approve(agent.id) }, Modifier.weight(1f))
+                    if (ask.answerable) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SecondaryButton("Deny", { source.deny(agent.id) }, Modifier.weight(1f).testTag("detail-deny"), contentColor = MottyColors.text)
+                            PrimaryButton("Allow", { source.approve(agent.id) }, Modifier.weight(1f).testTag("detail-allow"))
+                        }
+                    } else {
+                        Footnote("This agent takes its answer only in the terminal.")
+                        PrimaryButton("Open in terminal", { onTerminal(agent) }, Modifier.fillMaxWidth().padding(top = 10.dp))
                     }
                 }
                 is Ask.Question -> Card {
                     Text("QUESTION", style = MottyType.sectionLabel, color = MottyColors.attention)
                     Text(ask.question, style = MottyType.rowTitle, color = MottyColors.text, modifier = Modifier.padding(vertical = 10.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (option in ask.options) PillChip(option, selected = false, onClick = { source.answer(agent.id, option) })
+                    if (ask.options.isEmpty()) {
+                        MetaText("Answer below, or open the terminal for a choice.")
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (option in ask.options) PillChip(option, selected = false, onClick = { source.answer(agent.id, option) })
+                        }
                     }
                 }
                 null -> Unit
             }
-            Card {
+            if (agent.lastReply.isNotBlank()) Card {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Last reply", style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = MottyColors.text, modifier = Modifier.weight(1f))
                     HeaderIconButton(Icons.AutoMirrored.Outlined.VolumeUp, "Read aloud", { previewToast(context, "read the reply aloud") }, tint = MottyColors.textSecondary)
@@ -126,7 +139,10 @@ fun AgentDetailContent(agentId: String) {
                 TextAction(if (expanded) "Show less" else "Show more", { expanded = !expanded }, Modifier.padding(top = 6.dp))
             }
             SectionLabel("Details")
-            CardGroup {
+            val live = agent.live
+            if (live != null) {
+                LiveDetails(agent, live, onTerminal)
+            } else CardGroup {
                 ListRow("tmux session", value = agent.host + "-main")
                 RowDivider()
                 ListRow("Workspace", value = agent.project)
@@ -151,6 +167,44 @@ fun AgentDetailContent(agentId: String) {
             Spacer(Modifier.size(16.dp))
         }
         ReplyBar(agent)
+    }
+}
+
+/** Where a real agent runs, its session id to copy, and the way into its terminal. */
+@Composable
+private fun LiveDetails(agent: Agent, live: LiveRef, onTerminal: (Agent) -> Unit) {
+    val context = LocalContext.current
+    CardGroup {
+        ListRow("tmux session", value = live.tmuxSession)
+        RowDivider()
+        ListRow("Window and pane", value = "${live.window} · ${live.pane}")
+        live.cwd?.let { cwd ->
+            RowDivider()
+            ListRow("Directory", value = cwd)
+        }
+        live.sessionId?.let { id ->
+            RowDivider()
+            ListRow(
+                "Session ID",
+                value = id,
+                trailing = {
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy session ID", tint = MottyColors.textSecondary, modifier = Modifier.size(20.dp))
+                },
+                onClick = {
+                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("session id", id))
+                    toast(context, "Copied session ID")
+                },
+            )
+        }
+    }
+    CardGroup(Modifier.padding(top = 12.dp)) {
+        ListRow(
+            "Open in terminal",
+            icon = Icons.Outlined.Terminal,
+            iconTint = MottyColors.accent,
+            onClick = { onTerminal(agent) },
+            modifier = Modifier.testTag("detail-open"),
+        )
     }
 }
 
@@ -192,7 +246,7 @@ private fun ReplyBar(agent: Agent) {
                 if (reply.isBlank()) {
                     previewToast(context, "dictate a reply")
                 } else {
-                    send(agent, reply)
+                    send(Features.sourceOf(agent.id, context), agent, reply)
                     reply = ""
                 }
             },
@@ -202,7 +256,7 @@ private fun ReplyBar(agent: Agent) {
     }
 }
 
-private fun send(agent: Agent, text: String) {
+private fun send(source: AgentSource, agent: Agent, text: String) {
     if (text.isBlank()) return
-    if (agent.ask is Ask.Question) Features.agents.answer(agent.id, text) else Features.agents.reply(agent.id, text)
+    if (agent.ask is Ask.Question) source.answer(agent.id, text) else source.reply(agent.id, text)
 }
