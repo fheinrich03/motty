@@ -103,6 +103,8 @@ dependencies {
     // Agent push: UnifiedPush receiver and the background fetch of event details
     implementation(libs.unifiedpush.connector)
     implementation(libs.androidx.work.runtime.ktx)
+    // Pair with a QR code: the camera scanner (ZXing, no Play Services)
+    implementation(libs.zxing.android.embedded)
     debugImplementation(libs.androidx.compose.ui.tooling)
     // Hosts the activity that createComposeRule() starts in instrumented UI tests
     debugImplementation(libs.androidx.compose.ui.test.manifest)

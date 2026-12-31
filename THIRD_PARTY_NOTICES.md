@@ -16,6 +16,7 @@ motty is licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)). Builds of mot
 | UnifiedPush Android connector 3.3.6 | Apache-2.0 | https://codeberg.org/UnifiedPush/android-connector |
 | Google Tink 1.24.0 with protobuf-java and Gson (used by the UnifiedPush connector) | Apache-2.0 / BSD-3-Clause | https://github.com/tink-crypto/tink-java |
 | AndroidX, Jetpack Compose, Material Icons | Apache-2.0 | https://developer.android.com/jetpack/androidx |
+| ZXing Android Embedded 4.3.0 with ZXing core 3.4.1 (QR code scanner) | Apache-2.0 | https://github.com/journeyapps/zxing-android-embedded |
 | mosh-client (mosh 1.4.0), mosh4android release `android-2026.11.12` | GPL-3.0-or-later | https://github.com/connectbot/mosh4android/tree/android-2026.11.12 |
 | Protocol Buffers 36.2 with Abseil (in mosh-client) | BSD-3-Clause / Apache-2.0 | https://github.com/protocolbuffers/protobuf |
 | nettle 4.0 (in mosh-client) | LGPL-3.0-or-later OR GPL-2.0-or-later | https://git.lysator.liu.se/nettle/nettle |

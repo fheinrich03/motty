@@ -107,7 +107,6 @@ fun SheetHost(model: MottyViewModel) {
 /** Add a host: pair with the QR code motty-host shows, or enter SSH details by hand. */
 @Composable
 private fun NewHostSheet(model: MottyViewModel) {
-    val context = LocalContext.current
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ChoiceCard(
             kicker = "FASTEST",
@@ -116,8 +115,9 @@ private fun NewHostSheet(model: MottyViewModel) {
             meta = "Recommended · ~1 min",
             icon = Icons.Outlined.QrCodeScanner,
             highlighted = true,
-            inactive = true,
-            onClick = { previewToast(context, "scan the setup QR from motty-host") },
+            inactive = false,
+            onClick = { model.nav.push(Route.PairHost) },
+            modifier = Modifier.testTag("new-host-qr"),
         )
         ChoiceCard(
             kicker = "KNOW SSH",
@@ -130,6 +130,7 @@ private fun NewHostSheet(model: MottyViewModel) {
             onClick = { model.nav.push(Route.EditHost(null)) },
             modifier = Modifier.testTag("new-host-ssh"),
         )
+        ReachabilityNote(Modifier.padding(horizontal = 4.dp))
     }
 }
 

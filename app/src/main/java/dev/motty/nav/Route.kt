@@ -42,6 +42,9 @@ sealed class Route(val title: String, val moshi: String, val status: Status) {
 
     data class EditHost(val host: Host?) : Route(if (host == null) "New host" else "Edit host", "New Host form", Status.REAL)
 
+    /** Add a host from the QR code `motty-host pair` shows. */
+    data object PairHost : Route("Pair with a QR code", "New Host › Easy Pair (QR code)", Status.REAL)
+
     data object Keys : Route("SSH keys", "Settings › SSH Keys", Status.REAL)
 
     data object Toolbar : Route("Toolbar & shortcuts", "Settings › Toolbar / Shortcuts", Status.REAL)
@@ -64,6 +67,7 @@ sealed class Route(val title: String, val moshi: String, val status: Status) {
             add(Settings)
             add(Hosts)
             add(EditHost(null))
+            add(PairHost)
             sampleHost?.let {
                 add(HostPage(it.id))
                 add(EditHost(it))

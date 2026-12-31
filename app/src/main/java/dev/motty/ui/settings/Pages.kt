@@ -488,7 +488,6 @@ private fun previewFeatures(): List<PageSection> = listOf(
     PageSection(
         "Not active yet elsewhere",
         listOf(
-            PageRow.Info("Pair with a QR code", NOT_ACTIVE),
             PageRow.Info("Dictation and read aloud", NOT_ACTIVE),
             PageRow.Info("Chat View attachments", NOT_ACTIVE),
             PageRow.Info("Agent menu: mute, Chief, rename, new pane, hand off, move, close", NOT_ACTIVE),

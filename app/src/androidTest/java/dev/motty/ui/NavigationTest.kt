@@ -182,6 +182,27 @@ class NavigationTest {
     }
 
     @Test
+    fun qrPairingOpensFromTheNewHostSheet() {
+        rule.runOnUiThread { model.nav.sheet = Sheet.NewHost }
+        rule.waitForIdle()
+        rule.onNodeWithTag("new-host-qr").performClick()
+        rule.waitForIdle()
+        assertEquals(Route.PairHost, model.nav.current)
+        rule.onNodeWithTag("pair-scan").assertIsDisplayed()
+
+        rule.runOnUiThread { model.pair("https://example.com/not-a-code") }
+        rule.waitForIdle()
+        rule.onNodeWithTag("pair-error").assertIsDisplayed()
+        rule.runOnUiThread { model.resetPairing() }
+        rule.waitForIdle()
+
+        rule.onNodeWithTag("reachability").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Tailscale on both devices").assertIsDisplayed()
+        Screenshots.take("pair-reachability")
+    }
+
+    @Test
     fun inboxSegmentListsAgents() {
         rule.onNodeWithTag("home-Inbox").performClick()
         rule.waitForIdle()

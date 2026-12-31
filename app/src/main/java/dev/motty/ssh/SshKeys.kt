@@ -28,10 +28,11 @@ object SshKeys {
     private val PUTTY_ENCRYPTION = Regex("""^Encryption:\s*(\S+)""", RegexOption.MULTILINE)
 
     /** Generates an Ed25519 key in software and returns it in OpenSSH format. */
-    fun generateEd25519(comment: String): KeyPairText {
-        val private = Ed25519PrivateKeyParameters(SecureRandom())
-        val seed = private.encoded
-        val public = private.generatePublicKey().encoded
+    fun generateEd25519(comment: String): KeyPairText = ed25519FromSeed(Ed25519PrivateKeyParameters(SecureRandom()).encoded, comment)
+
+    /** The Ed25519 key with this 32-byte [seed] (its private key), in OpenSSH format. */
+    fun ed25519FromSeed(seed: ByteArray, comment: String): KeyPairText {
+        val public = Ed25519PrivateKeyParameters(seed, 0).generatePublicKey().encoded
         val publicBlob = Buffer.PlainBuffer().putString(ED25519).putBytes(public).compactData
         val privateFields = Buffer.PlainBuffer().putRawBytes(publicBlob).putBytes(seed + public).compactData
         val publicKey = "$ED25519 ${Base64.encodeToString(publicBlob, Base64.NO_WRAP)} $comment"
@@ -150,8 +151,13 @@ object SshKeys {
     }
 
     /** OpenSSH-style SHA-256 fingerprint, such as "SHA256:abc...". */
-    fun fingerprint(key: PublicKey): String {
-        val blob = Buffer.PlainBuffer().putPublicKey(key).compactData
+    fun fingerprint(key: PublicKey): String = fingerprint(Buffer.PlainBuffer().putPublicKey(key).compactData)
+
+    /** The fingerprint of an authorized_keys line such as "ssh-ed25519 AAAA... comment". */
+    fun fingerprint(publicKeyLine: String): String =
+        fingerprint(Base64.decode(publicKeyLine.trim().split(Regex("\\s+"))[1], Base64.DEFAULT))
+
+    private fun fingerprint(blob: ByteArray): String {
         val digest = java.security.MessageDigest.getInstance("SHA-256").digest(blob)
         return "SHA256:" + Base64.encodeToString(digest, Base64.NO_WRAP or Base64.NO_PADDING)
     }

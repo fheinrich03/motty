@@ -24,6 +24,10 @@ import dev.motty.features.Features
 import dev.motty.features.agents.AgentKind
 import dev.motty.nav.Navigator
 import dev.motty.nav.Route
+import dev.motty.pair.PairingCode
+import dev.motty.pair.PairingState
+import dev.motty.pair.QrPairing
+import dev.motty.push.PushWake
 import dev.motty.session.LinkState
 import dev.motty.session.SessionController
 import dev.motty.session.SessionPickerRequest
@@ -179,6 +183,43 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun refreshHosts() {
         hosts = hostRepository.all().sortedBy { it.label.lowercase() }
+    }
+
+    private val qrPairing = QrPairing(hostRepository, keyRepository, knownHosts)
+
+    var pairing by mutableStateOf<PairingState>(PairingState.Idle)
+        private set
+
+    /** Pairs with the `motty-host pair` code in [text] (scanned or pasted). */
+    fun pair(text: String) {
+        if (pairing.busy) return
+        val code = PairingCode.parse(text)
+        if (code == null) {
+            pairing = PairingState.Failed("That is not a motty pairing code. Run motty-host pair on the computer and scan the code it shows.")
+            return
+        }
+        pairing = PairingState.Connecting(code.address)
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    qrPairing.pair(code, PushWake.deviceName(), System.currentTimeMillis() / 1000) { fingerprint ->
+                        viewModelScope.launch {
+                            if (pairing is PairingState.Connecting) pairing = PairingState.Waiting(code.name, fingerprint)
+                        }
+                    }
+                }
+            }
+            refreshHosts()
+            keys = keyRepository.all()
+            pairing = result.fold(
+                onSuccess = { PairingState.Paired(it) },
+                onFailure = { PairingState.Failed(it.message ?: it.javaClass.simpleName) },
+            )
+        }
+    }
+
+    fun resetPairing() {
+        if (!pairing.busy) pairing = PairingState.Idle
     }
 
     fun generateKey(name: String) = keyTask("Key created") {

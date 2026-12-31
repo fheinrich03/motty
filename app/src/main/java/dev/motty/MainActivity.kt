@@ -35,6 +35,7 @@ import dev.motty.ui.HostEditScreen
 import dev.motty.ui.HostKeyDialog
 import dev.motty.ui.InputSettingsScreen
 import dev.motty.ui.KeysScreen
+import dev.motty.ui.PairHostScreen
 import dev.motty.ui.PasswordDialog
 import dev.motty.ui.SheetHost
 import dev.motty.ui.TerminalScreen
@@ -252,6 +253,13 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
             onDelete = model::deleteHost,
             onForgetHostKey = model::forgetHostKey,
             onManageKeys = { nav.push(Route.Keys) },
+            onBack = back,
+        )
+        Route.PairHost -> PairHostScreen(
+            state = model.pairing,
+            onCode = model::pair,
+            onConnect = model::connect,
+            onReset = model::resetPairing,
             onBack = back,
         )
         Route.Keys -> KeysScreen(
