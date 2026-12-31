@@ -2,6 +2,7 @@
 
 The host side of motty's agent notifications. It runs on your dev machine (macOS or Linux), next to Claude Code, Codex or OpenCode:
 
+- `motty-host pair` adds this machine to the app with a QR code: no password, no copying keys (see [Pair with a QR code](#pair-with-a-qr-code)).
 - `motty-host install` adds hooks to the agents' configs.
 - When an agent inside tmux finishes or needs you, the hook stores a short event on the host and sends a **content-free wake signal** to your phone's UnifiedPush endpoint (ntfy).
 - The motty app wakes up, connects to the host over SSH and asks `motty-host events --json` what happened. The notification opens the right host and tmux session.
@@ -33,9 +34,58 @@ motty-host install
 
 `install` sets up every agent whose config directory exists (`~/.claude`, `$CODEX_HOME` or `~/.codex`, `~/.config/opencode`); pick some with `--agents claude,codex`. It prints what it changed. The hooks call the binary by its absolute path, so run `install` again after moving it.
 
-Then pair your phone: in motty tap **Push** on the host list, install the ntfy app if motty asks for it, and enable the host. motty registers a UnifiedPush endpoint for this host and runs `motty-host pair <endpoint>` over SSH. To pair by hand, copy the endpoint from the app and run `motty-host pair '<endpoint>'`.
+To add the machine to motty, run `motty-host pair` and scan the code (next section). Then enable push: in motty tap **Push** on the host list, install the ntfy app if motty asks for it, and enable the host. motty registers a UnifiedPush endpoint for this host and runs `motty-host pair <endpoint>` over SSH. To pair by hand, copy the endpoint from the app and run `motty-host pair '<endpoint>'`.
 
 Try the whole path without an agent: `motty-host test` (inside tmux, the notification opens that session).
+
+### Pair with a QR code
+
+```sh
+motty-host pair
+```
+
+It shows a QR code; in motty open **Add host › Pair with a QR code** and scan it. motty creates its own SSH key, and `pair` asks before it allows that key:
+
+```
+Phone "motty on Pixel 9" wants to log in as me with the key
+  SHA256:3jvR…
+motty shows the same fingerprint. Accept? [y/N]
+```
+
+After `y` the host is saved in motty as a normal key login (push with content, reconnects, Mosh). Nothing else listens: the phone talks to your sshd.
+
+How it works:
+
+1. `pair` makes a throwaway Ed25519 key and adds it to `~/.ssh/authorized_keys` as
+   `restrict,expiry-time="<now + 10 min>",command="<bin> pair-accept <id>" ssh-ed25519 … motty-host-pair:<id>:<expiry>`.
+   sshd enforces all of it: no shell, pty or forwarding, only `pair-accept`, and not after the expiry time.
+2. The QR code holds the address, port, user, the host key's type and fingerprint, and the throwaway private key (its 32-byte seed), as `motty://pair?…`.
+3. motty logs in with the throwaway key and accepts only the host key from the code (no "unknown host key" question), then sends its own public key to `pair-accept`.
+4. `pair-accept` removes the throwaway entry at once, so the code works only once, and waits for your answer at `pair`. On `y` it appends the phone's key (`ssh-ed25519 … <device>@motty`, no options); otherwise nothing.
+
+Someone who photographs the code can at most ask; without your `y` they get nothing. Ctrl-C, a `n` or the expiry remove the throwaway entry; the next `pair` also cleans up entries left by a killed one. Only lines in exactly this format are ever removed; your own keys stay byte for byte. Edits go through a temp file and a rename and keep the file's mode; a missing `~/.ssh` is created with mode 0700.
+
+The address: a Tailscale address (100.64.0.0/10) if the machine has one, else a private LAN address. The phone must reach it over SSH:
+
+- same Wi-Fi: the LAN address works at home only;
+- Tailscale on both devices: works from anywhere (recommended);
+- a public address with the SSH port open;
+- away from home with neither Tailscale nor an open port: not possible.
+
+| Flag | Default |
+| --- | --- |
+| `--address ADDR` | Tailscale, else LAN address |
+| `--port N` | 22 (the port sshd listens on, as the phone sees it) |
+| `--user USER` | the current user |
+| `--ttl 10m` | how long the code is valid (at most 1h) |
+| `--host-key FILE` | `/etc/ssh/ssh_host_ed25519_key.pub`, else the ECDSA, else the RSA key |
+| `--authorized-keys FILE` | `~/.ssh/authorized_keys` (change it if sshd's `AuthorizedKeysFile` points elsewhere) |
+| `--name NAME` | this machine's name, as the host's name in motty |
+| `--text` | also print the code as text, for **Paste code** in motty |
+
+`motty-host` must sit at a path without spaces or quotes: sshd runs the forced command through your login shell. The pairing files are in `~/.local/state/motty-host/pairing/` (not `$XDG_STATE_HOME`, which sshd does not pass on).
+
+`pair-accept` reads `{"public_key": "ssh-ed25519 …", "name": "…"}` on stdin and prints `{"version": 1, "ok": true, "host", "user", "fingerprint", "bin"}` or `{"version": 1, "ok": false, "error": "…"}`. It accepts only one Ed25519 key and writes the line itself, never the text it was sent.
 
 ### Where the signal goes (ntfy.sh or your own server)
 
@@ -211,6 +261,8 @@ They type into an agent's tmux pane on the default tmux server, so they work whi
 
 ### `motty-host pair --json [--name NAME] ENDPOINT`
 
+With an endpoint (any argument with `://` last), `pair` registers the app's push endpoint; without one it shows the QR code above.
+
 ```json
 { "version": 1, "helper": "0.1.0", "bin": "/Users/me/.local/bin/motty-host", "added": true, "last_event": "1798458000123456789" }
 ```
@@ -265,6 +317,7 @@ Checked by hand with Claude Code 2.1.352 (allow and deny from `answer`, Yes and 
 | `~/.local/state/motty-host/agents/<agent>-<session>.json` | Latest status per agent session (with Claude Code's `transcript_path`) |
 | `~/.local/state/motty-host/approvals/<id>.json`, `<id>.decision` | A waiting `PermissionRequest` hook and the decision handed to it |
 | `~/.local/state/motty-host/hook.log` | What hooks did, kept under 256 KB |
+| `~/.local/state/motty-host/pairing/<id>.*` (always under `~`) | A running `pair`: its state, the phone's request, the answer; removed when it ends |
 
 ## Development
 

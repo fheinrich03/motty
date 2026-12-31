@@ -26,6 +26,40 @@ motty is licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)). Builds of mot
 
 The list of libghostty-vt's bundled projects comes from `deps/libghostty-vt-third-party.json` in its source tarball; their license texts are in that tarball and its dependency tarball.
 
+## motty-host
+
+The host helper `motty-host` (in `host/`, built separately from the APK) includes [rsc.io/qr](https://github.com/rsc/qr) 0.2.0, BSD-3-Clause, to draw the pairing QR code:
+
+```
+Copyright (c) 2009 The Go Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ## mosh-client
 
 motty runs `mosh-client` from mosh 1.4.0 (https://mosh.org, GPL-3.0-or-later) as a separate program. The APK contains the prebuilt executable (as `lib/<abi>/libmosh-client.so`) and the `xterm-256color` terminfo entry from the CI releases of [connectbot/mosh4android](https://github.com/connectbot/mosh4android), release `android-2026.11.12`, commit `362e1b20080535c5b9ead23a209d4989734d1a9d`. `native/mosh/fetch-mosh-client.sh` downloads them and checks their SHA-256.

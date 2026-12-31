@@ -38,13 +38,16 @@ Usage:
   motty-host approve --pane ID (yes | no)
   motty-host answer [--json] REQUEST_ID (allow | deny)
   motty-host focus --pane PANE [--json]
+  motty-host pair [--address ADDR] [--port N] [--user USER] [--ttl 10m] [--text]
   motty-host pair [--name NAME] [--json] ENDPOINT
   motty-host unpair (ENDPOINT | --all)
   motty-host test
   motty-host hook (claude | codex | opencode) [ARGS...]
   motty-host version
 
-Pairing is done by the app: in motty, open Push and enable a host. See host/README.md.
+Add this machine to motty: run motty-host pair and scan the code in the app (Add host ›
+Pair with a QR code). Push pairing is done by the app: open Push and enable a host.
+See host/README.md.
 `
 
 func main() {
@@ -69,21 +72,22 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 0
 	}
 	commands := map[string]func([]string) error{
-		"install":   a.install,
-		"uninstall": a.uninstall,
-		"status":    a.status,
-		"sessions":  a.sessions,
-		"events":    a.events,
-		"chat":      a.chat,
-		"send":      a.send,
-		"keys":      a.keys,
-		"approve":   a.approve,
-		"answer":    a.answer,
-		"focus":     a.focus,
-		"pair":      a.pair,
-		"unpair":    a.unpair,
-		"test":      a.test,
-		"version":   func([]string) error { fmt.Fprintln(stdout, "motty-host", version); return nil },
+		"install":     a.install,
+		"uninstall":   a.uninstall,
+		"status":      a.status,
+		"sessions":    a.sessions,
+		"events":      a.events,
+		"chat":        a.chat,
+		"send":        a.send,
+		"keys":        a.keys,
+		"approve":     a.approve,
+		"answer":      a.answer,
+		"focus":       a.focus,
+		"pair":        a.pair,
+		"pair-accept": a.pairAccept,
+		"unpair":      a.unpair,
+		"test":        a.test,
+		"version":     func([]string) error { fmt.Fprintln(stdout, "motty-host", version); return nil },
 	}
 	fn, ok := commands[command]
 	if !ok {
@@ -613,7 +617,12 @@ type pairReport struct {
 	LastEvent string `json:"last_event"`
 }
 
+// pair without an endpoint shows a QR code to add this host to the app (pairing.go); with one, it
+// registers the app's push endpoint, as the app does when push is enabled.
 func (a *app) pair(args []string) error {
+	if len(args) == 0 || !strings.Contains(args[len(args)-1], "://") {
+		return a.pairQR(args)
+	}
 	fs := a.flags("pair")
 	name := fs.String("name", "", "a label for the phone")
 	asJSON := fs.Bool("json", false, "print JSON")
