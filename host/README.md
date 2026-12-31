@@ -3,7 +3,7 @@
 The host side of motty's agent notifications. It runs on your dev machine (macOS or Linux), next to Claude Code, Codex or OpenCode:
 
 - `motty-host pair` adds this machine to the app with a QR code: no password, no copying keys (see [Pair with a QR code](#pair-with-a-qr-code)).
-- `motty-host install` adds hooks to the agents' configs.
+- `motty-host install` adds hooks to the agents' configs; `motty-host update` replaces the binary with a newer release (see [Update](#update)).
 - When an agent inside tmux finishes or needs you, the hook stores a short event on the host and sends a **content-free wake signal** to your phone's UnifiedPush endpoint (ntfy).
 - The motty app wakes up, connects to the host over SSH and asks `motty-host events --json` what happened. The notification opens the right host and tmux session.
 - Chat View: the app reads a Claude Code session as messages and tool cards (`motty-host chat`) and types prompts, keys and approvals into its tmux pane (`send`, `keys`, `approve`), all over SSH.
@@ -24,7 +24,7 @@ One static binary per OS and CPU (`CGO_ENABLED=0`), no runtime to install, cross
 
 ## Install
 
-Download `motty-host-<os>-<arch>` (`linux` or `darwin`, `amd64` or `arm64`) from the newest snapshot on the [releases page](https://github.com/fheinrich03/motty/releases); every push to `main` publishes one, with `SHA256SUMS` next to the binaries:
+Download `motty-host-<os>-<arch>` (`linux` or `darwin`, `amd64` or `arm64`) from the latest stable release or the newest snapshot on the [releases page](https://github.com/fheinrich03/motty/releases); every push to `main` publishes a snapshot, every `v*` tag a stable release, each with `SHA256SUMS` next to the binaries. Later, `motty-host update` fetches newer ones itself:
 
 ```sh
 mkdir -p ~/.local/bin
@@ -34,6 +34,21 @@ motty-host install
 ```
 
 Or build it yourself (Go 1.26 or later): `cd host && CGO_ENABLED=0 go build -trimpath -o ~/.local/bin/motty-host .`
+
+### Update
+
+```sh
+motty-host update            # the latest stable release
+motty-host update --unstable # the newest build, snapshots of main included
+motty-host update --select   # pick a stable release or snapshot in a fuzzy finder
+motty-host update TAG        # e.g. snapshot-main-20261231-110853-de3ed94 or v0.2.0
+motty-host update --check    # only show the installed and the newest versions
+motty-host version           # the release tag this binary was built for (dev if built locally)
+```
+
+`update` downloads `motty-host-<os>-<arch>` of the release, checks it against the release's `SHA256SUMS`, keeps the running binary as `<path>.old` and renames the new one over it in one step, so the path stays the same and the installed hooks keep working while it runs. A symlink to the binary stays a symlink; the file it points to is replaced. Until the first `v*` tag there is no stable release, and plain `update` says so; use `--unstable` or `--select`. `--select` needs a terminal: it shows the newest 100 releases at once and loads older ones while it is open (Enter installs, Esc cancels). It never installs a release without `SHA256SUMS` (the snapshots before 2026-12-31). Run `motty-host install` after an update when the release notes say a version uses new hooks.
+
+The GitHub API allows 60 requests an hour per network without an account; `GITHUB_TOKEN` or `GH_TOKEN`, if set, raises that.
 
 `install` sets up every agent whose config directory exists (`~/.claude`, `$CODEX_HOME` or `~/.codex`, `~/.config/opencode`); pick some with `--agents claude,codex`. It prints what it changed. The hooks call the binary by its absolute path, so run `install` again after moving it.
 
@@ -329,4 +344,4 @@ cd host
 gofmt -l . && go vet ./... && go test ./...
 ```
 
-The tests use a temporary `HOME` and never touch your real agent configs. Three tests drive a real tmux server (skipped without tmux): two the default server (one of them answers a fake permission dialog with a waiting hook), one a private one under a temporary `TMUX_TMPDIR`. CI runs them on Linux and macOS and builds `motty-host-{linux,darwin}-{amd64,arm64}` for the snapshot release; the emulator tests install the Linux binary next to an sshd and fetch its events from the app.
+The tests use a temporary `HOME` and never touch your real agent configs. Three tests drive a real tmux server (skipped without tmux): two the default server (one of them answers a fake permission dialog with a waiting hook), one a private one under a temporary `TMUX_TMPDIR`. CI runs them on Linux and macOS and builds `motty-host-{linux,darwin}-{amd64,arm64}`, with the release tag as `main.version`, for the snapshot or stable release; the emulator tests install the Linux binary next to an sshd and fetch its events from the app.

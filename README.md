@@ -6,7 +6,7 @@ Connect to your dev machine over SSH or Mosh, attach to your tmux or herdr sessi
 
 motty is free and open source - no paid tiers.
 
-> Status: early development. The first slice is implemented: a GPU-rendered terminal (libghostty-vt) over SSH or Mosh, with password or Ed25519 key login. CI tests it on an Android emulator; it has not been tried on a phone yet. Every push to `main` publishes a snapshot pre-release with the debug APK (`motty-debug.apk`) and the `motty-host` binaries: [releases](https://github.com/fheinrich03/motty/releases).
+> Status: early development. The first slice is implemented: a GPU-rendered terminal (libghostty-vt) over SSH or Mosh, with password or Ed25519 key login. CI tests it on an Android emulator; it has not been tried on a phone yet. Every push to `main` publishes a snapshot pre-release with the debug APK (`motty-debug.apk`) and the `motty-host` binaries, a `v*` tag a stable release with the same files: [releases](https://github.com/fheinrich03/motty/releases).
 
 ## Features
 
@@ -20,6 +20,7 @@ Working now:
 - Session picker after login with a tab each for tmux and [herdr](https://herdr.dev) (tested with herdr 0.9.5): tmux sessions, or running herdr sessions with their workspaces. motty attaches the pick (herdr focuses the picked workspace first), re-attaches it after a dropped connection or an app kill, and opens it from `motty://connect?host=<id>&tmux=<session>` or `motty://connect?host=<id>&herdr=<session>[&workspace=<id>][&tab=<id>][&pane=<id>]`
 
 - Add a host with a QR code: `motty-host pair` on the computer shows a code with a one-time SSH key; motty scans it, pins the host key and hands over its own key, which the host adds after you confirm there. The phone must reach the host over SSH (same Wi-Fi, Tailscale on both devices, or an open SSH port)
+- Updates from GitHub in Settings › Updates: the latest stable release, and with "Snapshots" on the three newest builds of `main` plus a fuzzy search (tag, date, commit) that loads older ones from GitHub when nothing loaded matches. Installing downloads the APK, checks it against the release's `SHA256SUMS` and hands it to Android's installer (motty asks once for "Install unknown apps"). Android does not install an older build over a newer one, so motty marks older builds and explains that going back needs an uninstall. No background checks, no account; GitHub allows 60 requests an hour per network
 - Agent push: when Claude Code, Codex or OpenCode in tmux finishes or needs approval, the host helper [`motty-host`](host/README.md) sends a content-free wake signal through ntfy/UnifiedPush (no motty server, no FCM); motty fetches the details over SSH and the notification opens that tmux session. Set up per host on the Push screen; needs the ntfy app and, for details, a key login
 
 Planned:
@@ -82,15 +83,25 @@ Project layout:
 | `app/src/main/java/dev/motty/mosh/` | mosh-server bootstrap over SSH, mosh-client in a PTY as a transport |
 | `app/src/main/java/dev/motty/pair/` | Adding a host from the `motty-host pair` QR code |
 | `app/src/main/java/dev/motty/push/` | Push screen, UnifiedPush receiver, background fetch of agent events over SSH, notifications |
-| `host/` | `motty-host`, the host-side helper (Go): QR pairing, agent hooks, events, wake signal |
+| `app/src/main/java/dev/motty/update/` | Settings › Updates: GitHub releases, fuzzy search, APK download with checksum check, package installer |
+| `host/` | `motty-host`, the host-side helper (Go): QR pairing, agent hooks, events, wake signal, self-update |
 | `app/src/main/java/dev/motty/data/` | Hosts, keys and known hosts, stored in the app's private files |
 | `app/src/androidTest/` | Instrumented tests: libghostty-vt bridge, rendered frames, key storage, SSH login, Mosh session |
 | `native/build-libghostty-vt.sh` | Builds the static libghostty-vt for Android |
 | `native/mosh/fetch-mosh-client.sh` | Fetches the prebuilt mosh-client and its terminfo |
 | `gradle/libs.versions.toml` | Version catalog for all plugins and libraries |
-| `.github/workflows/ci.yml` | CI: builds libghostty-vt (cached), runs `./gradlew lint assembleDebug`, builds `motty-host`, publishes both as a new snapshot pre-release on every push to `main`, then runs the instrumented tests on an x86_64 emulator against a local sshd with mosh-server |
+| `.github/workflows/ci.yml` | CI: builds libghostty-vt (cached), runs `./gradlew lint assembleDebug`, builds `motty-host`, publishes both as a new snapshot pre-release on every push to `main` (a stable release for a `v*` tag), then runs the instrumented tests on an x86_64 emulator against a local sshd with mosh-server |
 
 The app targets Android 8.0 (API 26) and up, and builds against API 37.
+
+### Releases
+
+CI gives every build one identity (job "Build identity" in `ci.yml`): the release tag, a `versionCode` equal to the workflow's run number, so each build installs over every earlier one, and a `versionName` the app and `motty-host` use to find themselves among the releases (a snapshot's tag, or a stable tag without its `v`). Local builds are `dev` with versionCode 1. The versionCode is also written into the release notes as `<!-- motty-version-code: N -->`, which the updater reads to tell older builds apart.
+
+- Snapshot: every push to `main` publishes the pre-release `snapshot-main-<UTC time>-<sha>`, never marked latest.
+- Stable: push a tag `v<major>.<minor>.<patch>` on a commit of `main`, e.g. `git tag v0.2.0 && git push origin v0.2.0`. CI builds it like a snapshot and publishes a release marked latest, with generated notes. The app's stable channel and `motty-host update` take GitHub's latest release.
+
+All APKs are signed with the same key from the repository secrets (`MOTTY_SIGNING_*`), so stable and snapshot builds install over each other in both directions as long as the versionCode grows.
 
 ## Acknowledgements
 
