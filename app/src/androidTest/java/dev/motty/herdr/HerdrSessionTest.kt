@@ -15,6 +15,7 @@ import dev.motty.session.SessionTarget
 import dev.motty.ssh.SshAuth
 import dev.motty.ssh.SshConnector
 import dev.motty.ssh.TofuHostKeyVerifier
+import dev.motty.terminal.TerminalKey
 import dev.motty.terminal.TerminalSession
 import dev.motty.terminal.TerminalSnapshot
 import net.schmizz.sshj.common.IOUtils
@@ -222,12 +223,6 @@ class HerdrSessionTest {
         assumeTrue("herdr is not installed on the test host", shell.run("command -v herdr").isNotBlank())
         LiveSessionStore(context.filesDir).clear()
         shell.stopSessions()
-        // herdr's welcome screen is modal and would swallow the clicks; finishing it writes the same line.
-        shell.run(
-            "f=\"\${XDG_CONFIG_HOME:-\$HOME/.config}/herdr/config.toml\"; mkdir -p \"\${f%/*}\"; " +
-                "if ! grep -q '^onboarding' \"\$f\" 2>/dev/null; then " +
-                "{ echo 'onboarding = false'; cat \"\$f\" 2>/dev/null; } > \"\$f.tmp\" && mv \"\$f.tmp\" \"\$f\"; fi",
-        )
 
         try {
             shell.run("setsid -f herdr --session $TAP_SESSION server >/dev/null 2>&1 </dev/null")
@@ -253,6 +248,7 @@ class HerdrSessionTest {
             awaitScreen(controller, terminal, "the switch button") { rows ->
                 terminal.terminal.mouseTracking() && rows.any { it.contains("switch") }
             }
+            closeHerdrOverlays(controller, terminal)
             val header = screenRows(terminal)
             val switchRow = header.indexOfFirst { it.contains("switch") }
             tapCell(terminal, header[switchRow].indexOf("switch"), switchRow)
@@ -272,6 +268,22 @@ class HerdrSessionTest {
         } finally {
             shell.stopSessions()
         }
+    }
+
+    /**
+     * herdr's first-run welcome screen and the integrations page it opens are modal and swallow
+     * clicks: Enter continues, Esc closes. The shell in the pane draws no box, herdr's overlays do.
+     */
+    private fun closeHerdrOverlays(controller: SessionController, terminal: TerminalSession) {
+        val deadline = System.currentTimeMillis() + 30_000
+        while (System.currentTimeMillis() < deadline) {
+            Thread.sleep(1000)
+            val rows = screenRows(terminal)
+            if (rows.none { it.contains('┌') }) return
+            terminal.sendKey(if (rows.any { it.contains("continue") }) TerminalKey.ENTER else TerminalKey.ESCAPE)
+        }
+        val screen = screenRows(terminal).joinToString("\n")
+        throw AssertionError("herdr overlay did not close; state ${controller.state}, screen:\n$screen")
     }
 
     private fun tapCell(terminal: TerminalSession, col: Int, row: Int) {
