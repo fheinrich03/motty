@@ -232,8 +232,14 @@ jobs:
             herdr session list --json
             setsid -f herdr --session motty-ci-smoke server >/dev/null 2>&1 </dev/null
             for i in $(seq 1 50); do herdr --session motty-ci-smoke workspace list >/dev/null 2>&1 && break; sleep 0.2; done
-            herdr --session motty-ci-smoke workspace create --label smoke --no-focus
-            herdr --session motty-ci-smoke workspace list
+            created=$(herdr --session motty-ci-smoke workspace create --label smoke --no-focus)
+            tab=$(printf %s "$created" | jq -r .result.tab.tab_id)
+            pane=$(printf %s "$created" | jq -r .result.root_pane.pane_id)
+            # The deep link focus commands: tab focus switches workspace and tab.
+            herdr --session motty-ci-smoke tab focus "$tab"
+            herdr --session motty-ci-smoke workspace list | jq -e --arg tab "$tab" ".result.workspaces[] | select(.focused) | .active_tab_id == \$tab"
+            # agent focus takes a pane id; a shell pane is refused by the server (1), not as bad syntax (2).
+            set +e; herdr --session motty-ci-smoke agent focus "$pane"; status=$?; set -e; [ "$status" = 1 ]
             herdr session list
             herdr session stop motty-ci-smoke
             herdr session delete motty-ci-smoke'
