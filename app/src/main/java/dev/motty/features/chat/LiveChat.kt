@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.motty.data.AppSettings
 import dev.motty.data.AuthMethod
 import dev.motty.data.Host
 import dev.motty.data.HostRepository
@@ -136,6 +137,7 @@ class LiveChat(context: Context, val target: ChatTarget) {
         val args = buildList {
             add("chat")
             addAll(targetArgs())
+            addAll(thinkingArgs())
             cursor?.let { addAll(listOf("--after", it)) }
         }
         val reply = call(args) ?: return
@@ -161,7 +163,7 @@ class LiveChat(context: Context, val target: ChatTarget) {
         val from = before ?: return
         loadingEarlier = true
         try {
-            val reply = call(listOf("chat") + targetArgs() + listOf("--before", from)) ?: return
+            val reply = call(listOf("chat") + targetArgs() + thinkingArgs() + listOf("--before", from)) ?: return
             val earlier = ChatPage.parse(reply)
             if (earlier.reset) {
                 // Another session took over meanwhile; the next poll starts over.
@@ -198,6 +200,9 @@ class LiveChat(context: Context, val target: ChatTarget) {
     fun close() = ChatConnections.release(target.hostId)
 
     // The tmux session, not the pane last seen: a Claude Code started again in another pane shows up.
+    /** Settings › Chat View › Expand thinking: fetch Claude's thinking blocks too. */
+    private fun thinkingArgs(): List<String> = if (AppSettings.expandThinking.value) listOf("--thinking") else emptyList()
+
     private fun targetArgs(): List<String> =
         if (target.pane != null) listOf("--pane", target.pane) else listOf("--tmux-session", checkNotNull(target.tmuxSession))
 

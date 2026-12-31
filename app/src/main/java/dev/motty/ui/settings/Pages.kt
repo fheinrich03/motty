@@ -249,7 +249,7 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
                     "Claude Code sessions open in Chat View instead of the terminal: a tapped agent and every terminal " +
                         "session running Claude Code. The Chat View key in the toolbar switches one session.",
                 ),
-                PageRow.Toggle("Expand thinking", AppSettings.expandThinking, Icons.Filled.Psychology),
+                PageRow.Toggle("Expand thinking", AppSettings.expandThinking, Icons.Filled.Psychology, "Show Claude's thinking blocks, opened"),
                 PageRow.Choice("Tool calls", AppSettings.toolCalls),
             ),
             footer = "Chat View works for Claude Code in tmux sessions on hosts with motty-host.",

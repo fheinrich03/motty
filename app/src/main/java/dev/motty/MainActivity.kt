@@ -155,7 +155,15 @@ private fun chatActions(model: MottyViewModel) = ChatActions(
     back = { model.nav.pop() },
     open = model.nav::push,
     webServers = { model.nav.sheet = Sheet.WebServers },
-    terminal = if (model.session != null) ({ model.nav.bringToFront(Route.Terminal) }) else null,
+    terminal = if (model.session != null) {
+        {
+            // Asked for the terminal: show it even where Show as Chat would open Chat View.
+            model.showChat(false)
+            model.nav.bringToFront(Route.Terminal)
+        }
+    } else {
+        null
+    },
 )
 
 @Composable
@@ -167,32 +175,37 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
         Route.Home -> HomeScreen(model)
         Route.Terminal -> {
             val session = model.session
-            if (session == null) {
-                LaunchedEffect(Unit) { nav.remove(Route.Terminal) }
-            } else {
-                TerminalScreen(
+            val host = model.sessionHost
+            val tmux = model.tmuxSession
+            when {
+                session == null -> LaunchedEffect(Unit) { nav.remove(Route.Terminal) }
+                model.showingChat && host != null && tmux != null -> {
+                    BackHandler(onBack = model::minimize)
+                    LiveChatScreen(
+                        ChatTarget(host.id, tmuxSession = tmux),
+                        ChatActions(
+                            back = model::minimize,
+                            open = nav::push,
+                            webServers = { nav.sheet = Sheet.WebServers },
+                            terminal = { model.showChat(false) },
+                        ),
+                    )
+                }
+                else -> TerminalScreen(
                     session = session,
-                    title = model.sessionHost?.label.orEmpty(),
+                    title = host?.label.orEmpty(),
                     connected = model.connected,
                     onDisconnect = model::disconnect,
                     onMinimize = model::minimize,
                     subtitle = model.sessionTarget?.label,
-                    transport = model.sessionHost?.transport() ?: "SSH",
+                    transport = host?.transport() ?: "SSH",
                     onOpenCode = { nav.push(Route.Code()) },
                     onOpenPreview = { nav.sheet = Sheet.Preview },
-                    onOpenChat = {
-                        val host = model.sessionHost
-                        val tmux = model.tmuxSession
-                        if (host != null && tmux != null) {
-                            nav.push(Route.Chat(agentId = "", target = ChatTarget(host.id, tmuxSession = tmux)))
-                        } else {
-                            toast(context, "Chat View needs a tmux session: attach one first.")
-                        }
-                    },
+                    onOpenChat = if (model.canShowChat) ({ model.showChat(true) }) else null,
                     onOpenHistory = { nav.sheet = Sheet.History },
                     sidebar = { close ->
                         SessionSidebar(
-                            live = LiveTarget(model.sessionHost?.label.orEmpty(), model.sessionTarget, model.connected),
+                            live = LiveTarget(host?.label.orEmpty(), model.sessionTarget, model.connected),
                             onClose = close,
                         )
                     },

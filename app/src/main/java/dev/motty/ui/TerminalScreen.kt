@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import dev.motty.data.AppSettings
 import dev.motty.input.InputSettingsStore
 import dev.motty.input.VolumeKeys
 import dev.motty.terminal.TerminalSession
@@ -81,7 +83,8 @@ fun TerminalScreen(
     transport: String = "SSH",
     onOpenCode: () -> Unit = {},
     onOpenPreview: () -> Unit = {},
-    onOpenChat: () -> Unit = {},
+    /** Switches this session to Chat View; null hides the key (no tmux session or no Claude Code in it). */
+    onOpenChat: (() -> Unit)? = null,
     onOpenHistory: () -> Unit = {},
     sidebar: (@Composable (onClose: () -> Unit) -> Unit)? = null,
 ) {
@@ -127,9 +130,12 @@ fun TerminalScreen(
                 Spacer(Modifier.width(8.dp))
                 HeaderCircle(Icons.Outlined.Explore, "Web preview", MottyColors.compass, onOpenPreview)
             }
+            // A new text size needs a new view; the session stays attached to the old one until then.
+            val textSize = AppSettings.terminalTextSize.label.toFloat()
+            key(textSize) {
             AndroidView(
                 factory = { context ->
-                    TerminalSurfaceView(context).apply {
+                    TerminalSurfaceView(context, textSize).apply {
                         attach(session)
                         keyInterceptor = { event -> VolumeKeys.handle(event, store.settings, session) }
                         post { showKeyboard() }
@@ -145,6 +151,7 @@ fun TerminalScreen(
                 },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
+            }
             if (dictating) {
                 DictationBar(onStop = {
                     dictating = false
@@ -171,9 +178,11 @@ fun TerminalScreen(
                         }
                         ToolbarIcon(Icons.Outlined.History, "History", onClick = onOpenHistory)
                         ToolbarIcon(Icons.Outlined.Mic, "Dictate") { dictating = true }
-                        ToolbarIcon(Icons.AutoMirrored.Outlined.Chat, "Chat View", onClick = onOpenChat)
                     },
                 ) {
+                    if (onOpenChat != null) {
+                        ToolbarIcon(Icons.AutoMirrored.Outlined.Chat, "Chat View", plain = true, modifier = Modifier.testTag("toolbar-chat-view"), onClick = onOpenChat)
+                    }
                     ToolbarIcon(if (keyboardShown) Icons.Outlined.KeyboardHide else Icons.Outlined.Keyboard, "Keyboard", plain = true) {
                         val view = terminalView ?: return@ToolbarIcon
                         if (keyboardShown) {
@@ -221,8 +230,8 @@ private fun HeaderCircle(icon: ImageVector, label: String, color: Color, onClick
 }
 
 @Composable
-private fun ToolbarIcon(icon: ImageVector, label: String, plain: Boolean = false, onClick: () -> Unit) {
-    Keycap(Modifier.clip(CircleShape).clickable(onClick = onClick), icon = icon, contentDescription = label, plain = plain)
+private fun ToolbarIcon(icon: ImageVector, label: String, plain: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Keycap(modifier.clip(CircleShape).clickable(onClick = onClick), icon = icon, contentDescription = label, plain = plain)
 }
 
 /** Shown instead of the key bar while dictating. */

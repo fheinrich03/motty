@@ -14,6 +14,7 @@ import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
+import dev.motty.terminal.HostClipboard
 import dev.motty.terminal.TerminalKey
 import dev.motty.terminal.TerminalMods
 import dev.motty.terminal.TerminalSession
@@ -80,22 +81,29 @@ class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZ
         isFocusableInTouchMode = true
     }
 
+    private val screenChanged: () -> Unit = {
+        requestRender()
+        if (selection.isActive) post { selection.refresh() }
+    }
+
+    private val hostClipboard: (HostClipboard) -> Unit = { content -> post { selection.hostClipboard(content) } }
+
     fun attach(session: TerminalSession) {
         this.session = session
         renderer.terminal = session.terminal
-        session.onScreenChanged = {
-            requestRender()
-            if (selection.isActive) post { selection.refresh() }
-        }
-        session.onHostClipboard = { content -> post { selection.hostClipboard(content) } }
+        session.onScreenChanged = screenChanged
+        session.onHostClipboard = hostClipboard
         grid?.let { (cols, rows, cellWidth, cellHeight) -> session.resize(cols, rows, cellWidth, cellHeight) }
         requestRender()
     }
 
     fun detach() {
         selection.finish()
-        session?.onScreenChanged = null
-        session?.onHostClipboard = null
+        // A view that replaced this one (e.g. for a new text size) may already own the session.
+        session?.let { attached ->
+            if (attached.onScreenChanged === screenChanged) attached.onScreenChanged = null
+            if (attached.onHostClipboard === hostClipboard) attached.onHostClipboard = null
+        }
         session = null
         renderer.terminal = null
     }

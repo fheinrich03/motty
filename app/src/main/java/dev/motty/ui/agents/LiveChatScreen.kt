@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import dev.motty.data.AppSettings
 import dev.motty.features.agents.AgentKind
 import dev.motty.features.agents.AgentState
 import dev.motty.features.agents.Ask
@@ -105,8 +106,19 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** Text of messages in Chat View. */
-private val ChatBody = TextStyle(fontSize = 16.sp, lineHeight = 22.sp)
+/** Text of messages in Chat View, in the size chosen under Settings › Fonts & size. */
+private val ChatBody: TextStyle
+    get() {
+        val size = AppSettings.chatTextSize.label.toFloat()
+        return TextStyle(fontSize = size.sp, lineHeight = (size + 6).sp)
+    }
+
+/** Settings › Chat View › Tool calls: which tool cards the transcript shows; plans always stay. */
+private fun visibleItems(items: List<LiveItem>, toolCalls: Int): List<LiveItem> = when (toolCalls) {
+    AppSettings.TOOL_CALLS_HIDE_ALL -> items.filter { it !is LiveItem.Tool || it.name == "TodoWrite" }
+    AppSettings.TOOL_CALLS_HIDE_SUCCESSFUL -> items.filter { it !is LiveItem.Tool || it.name == "TodoWrite" || it.result?.isError != false }
+    else -> items
+}
 
 /**
  * Chat View for a Claude Code session: its transcript from motty-host as messages, tool cards
@@ -187,6 +199,9 @@ private fun LiveChatHeader(chat: LiveChat, actions: ChatActions) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        actions.terminal?.let { terminal ->
+            HeaderIconButton(Icons.Outlined.Terminal, "Terminal", terminal, Modifier.testTag("chat-terminal"), tint = MottyColors.text)
+        }
         HeaderIconButton(Icons.Outlined.Difference, "Diff", { actions.open(Route.Code()) }, tint = MottyColors.diff)
         HeaderIconButton(Icons.Outlined.Language, "Web preview", actions.webServers, tint = MottyColors.compass)
     }
@@ -205,7 +220,7 @@ private fun ChatProblem(text: String, actions: ChatActions, onRetry: () -> Unit)
 
 @Composable
 private fun Transcript(chat: LiveChat, actions: ChatActions) {
-    val items = chat.log.items
+    val items = visibleItems(chat.log.items, AppSettings.toolCalls.value)
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     // Follow new items while the list is at the bottom; leave it where the user scrolled to.
@@ -233,7 +248,7 @@ private fun Transcript(chat: LiveChat, actions: ChatActions) {
                                 scope.launch {
                                     chat.loadEarlier()
                                     // Stay on the message that was at the top instead of the new page's start.
-                                    val index = chat.log.items.indexOfFirst { it.id == anchor }
+                                    val index = visibleItems(chat.log.items, AppSettings.toolCalls.value).indexOfFirst { it.id == anchor }
                                     if (index >= 0) listState.scrollToItem(index + if (chat.canLoadEarlier) 1 else 0)
                                 }
                             })
@@ -297,7 +312,7 @@ private fun LiveItemView(item: LiveItem, lastOfTurn: Boolean, maybeRunning: Bool
             if (lastOfTurn) shortTime(item.time).takeIf { it.isNotEmpty() }?.let { MetaText(it, Modifier.padding(top = 4.dp)) }
         }
         is LiveItem.Thinking -> {
-            var open by remember { mutableStateOf(false) }
+            var open by remember { mutableStateOf(AppSettings.expandThinking.value) }
             Row(padding.clickable { open = !open }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Outlined.Psychology, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(18.dp))
                 Text(if (open) item.text else "Thinking…", style = MottyType.rowSubtitle, fontStyle = FontStyle.Italic, color = MottyColors.textSecondary)

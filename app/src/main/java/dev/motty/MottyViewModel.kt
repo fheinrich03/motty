@@ -4,11 +4,14 @@ import android.app.Application
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.motty.agents.LiveAgentSource
+import dev.motty.data.AppSettings
 import dev.motty.data.HomeStyle
 import dev.motty.data.Host
 import dev.motty.data.HostRepository
@@ -17,6 +20,8 @@ import dev.motty.data.KnownHostRepository
 import dev.motty.data.SshKey
 import dev.motty.data.SshKeyRepository
 import dev.motty.data.UiPrefs
+import dev.motty.features.Features
+import dev.motty.features.agents.AgentKind
 import dev.motty.nav.Navigator
 import dev.motty.nav.Route
 import dev.motty.session.LinkState
@@ -67,6 +72,55 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
     val sessionTarget: SessionTarget? get() = sessions.target
     val linkState: LinkState get() = sessions.state
     val connected: Boolean get() = sessions.state == LinkState.CONNECTED
+    /**
+     * Terminal or Chat View, per tmux session (`hostId/session`), once the user switched it with the
+     * toolbar key; until then Settings › Chat View › Show as Chat decides.
+     */
+    private val chatChoices = mutableStateMapOf<String, Boolean>()
+
+    private val chatKey: String?
+        get() {
+            val host = sessionHost ?: return null
+            val tmux = tmuxSession ?: return null
+            return "${host.id}/$tmux"
+        }
+
+    /**
+     * Whether the attached tmux session runs Claude Code, as the inbox saw it: null while the
+     * host's agents are unknown (not fetched yet, password login, no motty-host).
+     */
+    val sessionRunsClaude: Boolean?
+        get() {
+            val host = sessionHost ?: return false
+            val tmux = tmuxSession ?: return false
+            val inbox = Features.inbox(getApplication<Application>())
+            val agents = if (inbox is LiveAgentSource) {
+                val seen = inbox.inboxes.firstOrNull { it.hostId == host.id } ?: return null
+                if (seen.problem != null && seen.agents.isEmpty()) return null
+                seen.agents
+            } else {
+                inbox.agents.filter { it.live?.hostId == host.id }
+            }
+            return agents.any { it.kind == AgentKind.CLAUDE && it.live?.tmuxSession == tmux }
+        }
+
+    /** The toolbar shows the Chat View key: a tmux session that runs Claude Code or might. */
+    val canShowChat: Boolean get() = chatKey != null && sessionRunsClaude != false
+
+    /** The terminal screen shows Chat View instead of the terminal for the attached session. */
+    val showingChat: Boolean
+        get() {
+            val key = chatKey ?: return false
+            val runsClaude = sessionRunsClaude
+            val chosen = chatChoices[key] ?: return AppSettings.showAsChat.value && runsClaude == true
+            return chosen && runsClaude != false
+        }
+
+    /** The toolbar key and Chat View's terminal key: switches the attached session. */
+    fun showChat(show: Boolean) {
+        chatKey?.let { chatChoices[it] = show }
+    }
+
     val passwordPrompt: Host? get() = sessions.passwordPrompt
     val hostKeyPrompt: HostKeyPrompt? get() = sessions.hostKeyPrompt
     val sessionPicker: SessionPickerRequest? get() = sessions.picker
@@ -86,6 +140,12 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             snapshotFlow { sessions.session }.collect { live ->
                 if (live != null) nav.bringToFront(Route.Terminal) else nav.remove(Route.Terminal)
+            }
+        }
+        // Ask the host which agents run in a newly attached session, for the Chat View key.
+        viewModelScope.launch {
+            snapshotFlow { chatKey to sessionHost?.id }.collect { (key, hostId) ->
+                if (key != null && hostId != null) LiveAgentSource.get(getApplication<Application>()).refresh(listOf(hostId))
             }
         }
     }
