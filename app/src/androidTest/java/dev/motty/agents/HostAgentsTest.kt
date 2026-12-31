@@ -93,8 +93,8 @@ class HostAgentsTest {
         assertEquals("live:h1:herdr:work:w1:p2", herdr.id)
         assertEquals(HerdrPlace("work", "w1", "w1:t2", "w1:p2"), herdr.live!!.herdr)
         assertEquals("", herdr.live!!.tmuxSession)
-        // No hook waits and Claude Code's screen in herdr cannot be answered: only the terminal can.
-        assertFalse((herdr.ask as Ask.Approval).answerable)
+        // No hook waits, but Claude Code's dialog in herdr can be answered on its screen (motty-host approve --herdr).
+        assertTrue((herdr.ask as Ask.Approval).answerable)
         assertEquals("motty", herdr.project)
 
         val spaces = sessions.map { Workspace("lagoon", it.name, "", 0, it.multiplexer, emptyList(), herdr = it.workspaces) }
