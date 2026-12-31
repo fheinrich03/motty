@@ -215,6 +215,16 @@ class TerminalSession : AutoCloseable {
         if (steps != 0) terminal.mouseWheel(steps, x, y, cellWidth, cellHeight)?.let { send(it) }
     }
 
+    /**
+     * A tap at pixel ([x], [y]) of the grid: a left click when the program tracks the mouse
+     * (herdr, tmux with mouse on, vim with mouse=a). False, sending nothing, otherwise.
+     */
+    fun tap(x: Float, y: Float): Boolean {
+        val click = terminal.mouseClick(x, y, cellWidth, cellHeight) ?: return false
+        send(click)
+        return true
+    }
+
     /** Closes the transport; the session stays readable until [close]. */
     fun disconnect() {
         val t = transport ?: return

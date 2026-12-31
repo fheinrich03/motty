@@ -500,6 +500,58 @@ static jbyteArray native_mouse_wheel(JNIEnv* env, jclass cls, jlong handle, jint
   return out;
 }
 
+// Encodes a left click (press, then release) at pixel position (x, y) of the grid, with the
+// program's mouse format. A position past the last full cell, such as the strip right of the
+// grid, counts as that cell: the encoder drops presses outside the grid. NULL if the program
+// doesn't track the mouse. X10 tracking reports only the press.
+static jbyteArray native_mouse_click(JNIEnv* env, jclass cls, jlong handle, jfloat x, jfloat y, jint cell_width,
+                                     jint cell_height) {
+  (void)cls;
+  MottyTerminal* m = (MottyTerminal*)(intptr_t)handle;
+  uint16_t cols = 0;
+  uint16_t rows = 0;
+  ghostty_terminal_get(m->terminal, GHOSTTY_TERMINAL_DATA_COLS, &cols);
+  ghostty_terminal_get(m->terminal, GHOSTTY_TERMINAL_DATA_ROWS, &rows);
+  if (cols == 0 || rows == 0 || cell_width <= 0 || cell_height <= 0) return NULL;
+
+  GhosttyMouseEncoderSize size = GHOSTTY_INIT_SIZED(GhosttyMouseEncoderSize);
+  size.screen_width = (uint32_t)cols * (uint32_t)cell_width;
+  size.screen_height = (uint32_t)rows * (uint32_t)cell_height;
+  size.cell_width = (uint32_t)cell_width;
+  size.cell_height = (uint32_t)cell_height;
+  ghostty_mouse_encoder_set_from_terminal(m->mouse_encoder, m->terminal);
+  ghostty_mouse_encoder_set(m->mouse_encoder, GHOSTTY_MOUSE_ENCODER_OPT_SIZE, &size);
+
+  float max_x = (float)(size.screen_width - 1);
+  float max_y = (float)(size.screen_height - 1);
+  GhosttyMousePosition position = {
+      .x = x < 0 ? 0 : (x > max_x ? max_x : x),
+      .y = y < 0 ? 0 : (y > max_y ? max_y : y),
+  };
+  ghostty_mouse_event_set_button(m->mouse_event, GHOSTTY_MOUSE_BUTTON_LEFT);
+  ghostty_mouse_event_set_mods(m->mouse_event, 0);
+  ghostty_mouse_event_set_position(m->mouse_event, position);
+
+  uint8_t bytes[128];
+  size_t press_len = 0;
+  ghostty_mouse_event_set_action(m->mouse_event, GHOSTTY_MOUSE_ACTION_PRESS);
+  if (ghostty_mouse_encoder_encode(m->mouse_encoder, m->mouse_event, bytes, sizeof(bytes) / 2, &press_len) !=
+          GHOSTTY_SUCCESS ||
+      press_len == 0) {
+    return NULL;
+  }
+  size_t release_len = 0;
+  ghostty_mouse_event_set_action(m->mouse_event, GHOSTTY_MOUSE_ACTION_RELEASE);
+  if (ghostty_mouse_encoder_encode(m->mouse_encoder, m->mouse_event, bytes + press_len, sizeof(bytes) - press_len,
+                                   &release_len) != GHOSTTY_SUCCESS) {
+    release_len = 0;
+  }
+  size_t len = press_len + release_len;
+  jbyteArray out = (*env)->NewByteArray(env, (jsize)len);
+  if (out) (*env)->SetByteArrayRegion(env, out, 0, (jsize)len, (const jbyte*)bytes);
+  return out;
+}
+
 typedef struct {
   const uint8_t* data;
   size_t len;
@@ -688,6 +740,7 @@ static const JNINativeMethod NATIVE_METHODS[] = {
     {"nativeSelectionText", "(J)[B", (void*)native_selection_text},
     {"nativeMouseTracking", "(J)Z", (void*)native_mouse_tracking},
     {"nativeMouseWheel", "(JIFFII)[B", (void*)native_mouse_wheel},
+    {"nativeMouseClick", "(JFFII)[B", (void*)native_mouse_click},
     {"nativePaste", "(J[BZ)[B", (void*)native_paste},
 };
 

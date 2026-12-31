@@ -175,6 +175,24 @@ class GhosttyTerminalTest {
     }
 
     @Test
+    fun encodesLeftClickOnlyWhenTheProgramTracksTheMouse() {
+        GhosttyTerminal(80, 24).use { terminal ->
+            assertNull(terminal.mouseClick(25f, 45f, 10, 20))
+
+            terminal.write("\u001b[?1000h\u001b[?1006h".toByteArray())
+            assertEquals("\u001b[<0;3;3M\u001b[<0;3;3m", terminal.mouseClick(25f, 45f, 10, 20)?.decodeToString())
+            // Right of and below the grid, as when the view is not a whole number of cells: the last cell.
+            assertEquals("\u001b[<0;80;24M\u001b[<0;80;24m", terminal.mouseClick(805f, 485f, 10, 20)?.decodeToString())
+
+            // Without SGR the default format; X10 tracking (mode 9) reports only the press.
+            terminal.write("\u001b[?1006l".toByteArray())
+            assertEquals("\u001b[M !!\u001b[M#!!", terminal.mouseClick(0f, 0f, 10, 20)?.decodeToString())
+            terminal.write("\u001b[?1000l\u001b[?9h".toByteArray())
+            assertEquals("\u001b[M !!", terminal.mouseClick(0f, 0f, 10, 20)?.decodeToString())
+        }
+    }
+
+    @Test
     fun pastesSafelyAndBracketed() {
         GhosttyTerminal(80, 24).use { terminal ->
             assertEquals("ls -l", terminal.paste("ls -l", allowUnsafe = false)?.decodeToString())

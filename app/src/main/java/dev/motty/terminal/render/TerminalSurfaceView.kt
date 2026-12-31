@@ -50,7 +50,12 @@ class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZ
         override fun onDown(e: MotionEvent) = true
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
-            if (selection.isActive) selection.finish() else showKeyboard()
+            when {
+                selection.isActive -> selection.finish()
+                // Programs that track the mouse get the tap as a click; the toolbar still opens the keyboard.
+                session?.tap(e.x, e.y) == true -> requestFocus()
+                else -> showKeyboard()
+            }
             return true
         }
 

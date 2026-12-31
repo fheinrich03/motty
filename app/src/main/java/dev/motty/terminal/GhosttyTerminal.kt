@@ -107,6 +107,14 @@ class GhosttyTerminal(cols: Int, rows: Int) : AutoCloseable {
     }
 
     /**
+     * Encodes a left click, press and release, at a pixel position of the grid. Null if the
+     * program doesn't track the mouse.
+     */
+    fun mouseClick(x: Float, y: Float, cellWidth: Int, cellHeight: Int): ByteArray? = synchronized(lock) {
+        if (handle == 0L) null else GhosttyNative.nativeMouseClick(handle, x, y, cellWidth, cellHeight)
+    }
+
+    /**
      * Encodes pasted text for the program (bracketed paste when it asked for it). Null if the text
      * could run commands, a line break without bracketed paste, and [allowUnsafe] is false.
      */

@@ -55,5 +55,7 @@ internal object GhosttyNative {
         cellHeight: Int,
     ): ByteArray?
 
+    @JvmStatic external fun nativeMouseClick(handle: Long, x: Float, y: Float, cellWidth: Int, cellHeight: Int): ByteArray?
+
     @JvmStatic external fun nativePaste(handle: Long, text: ByteArray, allowUnsafe: Boolean): ByteArray?
 }

@@ -18,6 +18,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.util.Base64
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -76,6 +78,45 @@ class TerminalSurfaceViewTest {
     }
 
     @Test
+    fun tapClicksWhenTheProgramTracksTheMouse() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val session = TerminalSession()
+            val host = RecordingTransport()
+            lateinit var view: TerminalSurfaceView
+            scenario.onActivity { activity ->
+                view = TerminalSurfaceView(activity)
+                activity.setContentView(view)
+                view.attach(session)
+            }
+            session.attach(host) {}
+            Thread.sleep(RENDER_WAIT_MS)
+
+            fun tap(x: Float, y: Float) {
+                val tapTime = SystemClock.uptimeMillis()
+                scenario.onActivity {
+                    view.dispatchTouchEvent(MotionEvent.obtain(tapTime, tapTime, MotionEvent.ACTION_DOWN, x, y, 0))
+                    view.dispatchTouchEvent(MotionEvent.obtain(tapTime, tapTime + 50, MotionEvent.ACTION_UP, x, y, 0))
+                }
+            }
+
+            // A shell: the tap opens the keyboard and sends nothing.
+            tap(view.cellWidth * 2.5f, view.cellHeight * 1.5f)
+            Thread.sleep(500)
+            assertEquals("", host.written())
+
+            // herdr, tmux with mouse on: a left click on the cell under the finger (column 3, row 2).
+            session.printLocal("\u001b[?1000h\u001b[?1006h")
+            tap(view.cellWidth * 2.5f, view.cellHeight * 1.5f)
+            host.await("\u001b[<0;3;2M\u001b[<0;3;2m")
+
+            // The strip right of the last whole cell, where herdr's switch button ends: the last column.
+            tap(view.width - 1f, view.cellHeight * 0.5f)
+            host.await("\u001b[<0;3;2M\u001b[<0;3;2m\u001b[<0;${session.cols};1M\u001b[<0;${session.cols};1m")
+            session.close()
+        }
+    }
+
+    @Test
     fun hostClipboardReachesThePhoneClipboard() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val session = TerminalSession()
@@ -98,6 +139,33 @@ class TerminalSurfaceViewTest {
             }
             assertEquals("from the host", clip)
             session.close()
+        }
+    }
+
+    /** A host that sends nothing and records what the terminal writes. */
+    private class RecordingTransport : TerminalTransport {
+        private val closed = CountDownLatch(1)
+        private val received = ByteArrayOutputStream()
+
+        override val input = object : InputStream() {
+            override fun read(): Int {
+                closed.await()
+                return -1
+            }
+        }
+
+        override fun write(bytes: ByteArray) = synchronized(received) { received.write(bytes) }
+
+        override fun resize(cols: Int, rows: Int, widthPx: Int, heightPx: Int) = Unit
+
+        override fun close() = closed.countDown()
+
+        fun written(): String = synchronized(received) { received.toString(Charsets.UTF_8.name()) }
+
+        fun await(expected: String) {
+            val deadline = SystemClock.uptimeMillis() + 5000
+            while (written() != expected && SystemClock.uptimeMillis() < deadline) Thread.sleep(50)
+            assertEquals(expected, written())
         }
     }
 
