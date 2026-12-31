@@ -2,7 +2,7 @@
 
 **motty** (*mobile tty*) is an open-source Android terminal for working with AI coding agents such as Claude Code, Codex and OpenCode from your phone.
 
-Connect to your dev machine over SSH or Mosh, attach to your tmux sessions, and get a push notification when an agent finishes or needs your input.
+Connect to your dev machine over SSH or Mosh, attach to your tmux or herdr sessions, and get a push notification when an agent finishes or needs your input.
 
 motty is free and open source - no paid tiers.
 
@@ -17,12 +17,12 @@ Working now:
 - Ed25519 keys generated on the device or imported, encrypted with a key from the Android Keystore; public key to copy or share
 - Host list, soft keyboard input and an extra-keys row (Esc, Ctrl, Alt, Tab, arrows, Home/End, PgUp/PgDn)
 - Mosh per host ("Use Mosh"): SSH starts `mosh-server`, then `mosh-client` takes over over UDP, so the session survives network switches and sleep. The host needs `mosh-server` and open UDP ports 60000-61000
+- Session picker after login with a tab each for tmux and [herdr](https://herdr.dev) (tested with herdr 0.9.5): tmux sessions, or running herdr sessions with their workspaces. motty attaches the pick (herdr focuses the picked workspace first), re-attaches it after a dropped connection or an app kill, and opens it from `motty://connect?host=<id>&tmux=<session>` or `motty://connect?host=<id>&herdr=<session>[&workspace=<id>][&tab=<id>][&pane=<id>]`
 
 - Agent push: when Claude Code, Codex or OpenCode in tmux finishes or needs approval, the host helper [`motty-host`](host/README.md) sends a content-free wake signal through ntfy/UnifiedPush (no motty server, no FCM); motty fetches the details over SSH and the notification opens that tmux session. Set up per host on the Push screen; needs the ntfy app and, for details, a key login
 
 Planned:
 
-- tmux session picker and automatic reattach
 - Voice input for prompts
 
 ## Architecture
