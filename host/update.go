@@ -420,8 +420,9 @@ func copyFile(from, to string, mode fs.FileMode) error {
 
 // --- the --select picker ---
 
-// pickRelease shows the installable releases in a fuzzy finder. The first page is there at once;
-// older pages load in the background and appear while the finder is open.
+// pickRelease shows the installable releases in a fuzzy finder, the newest next to the prompt and
+// under the cursor. The first page is there at once; older pages load in the background and
+// appear while the finder is open.
 func (a *app) pickRelease(ctx context.Context, client *releaseClient, binary string) (*release, error) {
 	in, isFile := a.stdin.(*os.File)
 	if !isFile || !term.IsTerminal(int(in.Fd())) {
@@ -454,7 +455,6 @@ func (a *app) pickRelease(ctx context.Context, client *releaseClient, binary str
 		fuzzyfinder.WithContext(ctx),
 		fuzzyfinder.WithHeader("motty-host "+version+" installed · Enter installs · Esc cancels"),
 		fuzzyfinder.WithPromptString("release> "),
-		fuzzyfinder.WithCursorPosition(fuzzyfinder.CursorPositionTop),
 	)
 	if errors.Is(err, fuzzyfinder.ErrAbort) {
 		return nil, errors.New("nothing selected")

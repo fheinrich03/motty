@@ -28,17 +28,20 @@ jobs:
       code: ${{ steps.identity.outputs.code }}
       name: ${{ steps.identity.outputs.name }}
       channel: ${{ steps.identity.outputs.channel }}
+      time: ${{ steps.identity.outputs.time }}
     steps:
       - name: Compute tag, versionCode and versionName
         id: identity
         run: |
+          now=$(date -u +%s)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             tag=$GITHUB_REF_NAME name=${GITHUB_REF_NAME#v} channel=stable
           else
-            tag="snapshot-${GITHUB_REF_NAME//\//-}-$(date -u +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}" channel=snapshot
+            tag="snapshot-${GITHUB_REF_NAME//\//-}-$(date -u -d "@$now" +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}" channel=snapshot
             name=$tag
           fi
           {
+            echo "time=$(date -u -d "@$now" '+%Y-%m-%d %H:%M')"
             echo "tag=$tag"
             echo "code=$GITHUB_RUN_NUMBER"
             echo "name=$name"
@@ -151,6 +154,7 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
           CODE: ${{ needs.version.outputs.code }}
           CHANNEL: ${{ needs.version.outputs.channel }}
+          TIME: ${{ needs.version.outputs.time }}
         run: |
           cp apk/*.apk release/motty-debug.apk
           cd release
@@ -171,7 +175,7 @@ jobs:
               --target "$GITHUB_SHA" \
               --prerelease \
               --latest=false \
-              --title "Snapshot $GITHUB_REF_NAME $(date -u '+%Y-%m-%d %H:%M') (${GITHUB_SHA::7})" \
+              --title "Snapshot $GITHUB_REF_NAME $TIME UTC (${GITHUB_SHA::7})" \
               --notes "Not a release: debug build of $GITHUB_REF_NAME at $GITHUB_SHA. $assets All snapshots: https://github.com/$GH_REPO/releases
           $marker"
           fi
