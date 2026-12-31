@@ -366,7 +366,7 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
             "Screens",
             listOf(
                 PageRow.Info("Spaces on Home", "Sample"),
-                PageRow.Info("Chat View of Codex and OpenCode agents", "Sample"),
+                PageRow.Info("Chat View of sample agents (Spaces), Codex and OpenCode", "Sample"),
                 PageRow.Info("Chat View attachments and dictation", "Sample"),
                 PageRow.Nav("Chief") { it.open(Route.Chief) },
                 PageRow.Nav("Code panel") { it.open(Route.Code()) },

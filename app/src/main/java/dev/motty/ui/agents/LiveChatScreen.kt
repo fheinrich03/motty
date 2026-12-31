@@ -225,7 +225,19 @@ private fun Transcript(chat: LiveChat, actions: ChatActions) {
             if (chat.canLoadEarlier || chat.loadingEarlier) {
                 item(key = "earlier") {
                     Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                        if (chat.loadingEarlier) Spinner() else TextAction("Load earlier messages", { scope.launch { chat.loadEarlier() } })
+                        if (chat.loadingEarlier) {
+                            Spinner()
+                        } else {
+                            TextAction("Load earlier messages", {
+                                val anchor = items.firstOrNull()?.id
+                                scope.launch {
+                                    chat.loadEarlier()
+                                    // Stay on the message that was at the top instead of the new page's start.
+                                    val index = chat.log.items.indexOfFirst { it.id == anchor }
+                                    if (index >= 0) listState.scrollToItem(index + if (chat.canLoadEarlier) 1 else 0)
+                                }
+                            })
+                        }
                     }
                 }
             }
@@ -242,7 +254,7 @@ private fun Transcript(chat: LiveChat, actions: ChatActions) {
                 "Jump to the latest message",
                 onClick = {
                     stick = true
-                    scope.launch { listState.animateScrollToItem(items.size + EXTRA_ROWS) }
+                    scope.launch { listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
                 },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
                 container = MottyColors.raised,
