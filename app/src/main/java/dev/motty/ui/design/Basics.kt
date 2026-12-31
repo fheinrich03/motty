@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -64,6 +65,17 @@ fun Text(
     minLines = minLines,
     style = style,
 )
+
+/** Styled text with spans and links, e.g. Markdown in Chat View. */
+@Composable
+fun Text(
+    text: AnnotatedString,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    style: TextStyle = LocalTextStyle.current,
+    overflow: TextOverflow = TextOverflow.Clip,
+    maxLines: Int = Int.MAX_VALUE,
+) = BaseText(text = text, modifier = modifier, color = color, style = style, overflow = overflow, maxLines = maxLines)
 
 /** A line icon; [tint] defaults to the surrounding content colour. */
 @Composable

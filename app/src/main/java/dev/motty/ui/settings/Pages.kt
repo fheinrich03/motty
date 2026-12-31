@@ -349,6 +349,7 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
                 ),
                 PageRow.Paragraph("The terminal opens like a sheet with a floating key bar; drag the header down to minimize."),
                 PageRow.Paragraph("Settings are grouped like Moshi's: connections, terminal, agents, input, security, general, help."),
+                PageRow.Paragraph("Chat View is real for Claude Code: open it from the terminal's key bar to read the session as messages and tool cards, approve, and send prompts."),
             ),
         ),
     )
@@ -365,6 +366,8 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
             "Screens",
             listOf(
                 PageRow.Info("Spaces on Home", "Sample"),
+                PageRow.Info("Chat View of Codex and OpenCode agents", "Sample"),
+                PageRow.Info("Chat View attachments and dictation", "Sample"),
                 PageRow.Nav("Chief") { it.open(Route.Chief) },
                 PageRow.Nav("Code panel") { it.open(Route.Code()) },
                 PageRow.Nav("Web preview") { it.open(Route.Browser("vite")) },

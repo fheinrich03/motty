@@ -17,7 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import dev.motty.agents.LiveAgentSource
 import dev.motty.data.HomeStyle
-import dev.motty.features.Features
+import dev.motty.features.chat.ChatTarget
 import dev.motty.input.InputSettingsStore
 import dev.motty.nav.Route
 import dev.motty.nav.Sheet
@@ -36,6 +36,7 @@ import dev.motty.ui.agents.ChatActions
 import dev.motty.ui.agents.ChatScreen
 import dev.motty.ui.agents.ChiefScreen
 import dev.motty.ui.agents.InboxScreen
+import dev.motty.ui.agents.LiveChatScreen
 import dev.motty.ui.code.CodePanelScreen
 import dev.motty.ui.code.DiffFileScreen
 import dev.motty.ui.code.FileSourceScreen
@@ -57,6 +58,7 @@ import dev.motty.ui.design.DialogText
 import dev.motty.ui.design.MottyDialog
 import dev.motty.ui.design.MottyTheme
 import dev.motty.ui.design.popoverBackdrop
+import dev.motty.ui.design.toast
 
 class MainActivity : ComponentActivity() {
     private val model: MottyViewModel by viewModels()
@@ -161,9 +163,13 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
                     onOpenCode = { nav.push(Route.Code()) },
                     onOpenPreview = { nav.sheet = Sheet.Preview },
                     onOpenChat = {
-                        val agent = Features.agents.agents.firstOrNull { it.host == model.sessionHost?.label && !it.archived }
-                            ?: Features.agents.agents.first()
-                        nav.push(Route.Chat(agent.id))
+                        val host = model.sessionHost
+                        val tmux = model.tmuxSession
+                        if (host != null && tmux != null) {
+                            nav.push(Route.Chat(agentId = "", target = ChatTarget(host.id, tmuxSession = tmux)))
+                        } else {
+                            toast(context, "Chat View needs a tmux session: attach one first.")
+                        }
                     },
                     onOpenHistory = { nav.sheet = Sheet.History },
                     sidebar = { close ->
@@ -229,7 +235,10 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
             onUsage = { nav.sheet = Sheet.Usage },
             onBack = back,
         )
-        is Route.Chat -> ChatScreen(route, chatActions(model))
+        is Route.Chat -> {
+            val target = route.target
+            if (target != null) LiveChatScreen(target, chatActions(model)) else ChatScreen(route, chatActions(model))
+        }
         Route.Chief -> ChiefScreen(chatActions(model))
         is Route.Code -> CodePanelScreen(route, onOpen = nav::push, onBack = back)
         is Route.DiffFile -> DiffFileScreen(route, onBack = back)

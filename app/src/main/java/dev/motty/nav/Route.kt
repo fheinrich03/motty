@@ -1,6 +1,7 @@
 package dev.motty.nav
 
 import dev.motty.data.Host
+import dev.motty.features.chat.ChatTarget
 import dev.motty.ui.settings.Page
 
 /** How much of a screen works today; anything but [REAL] shows a "Preview" tag. */
@@ -19,7 +20,9 @@ sealed class Route(val title: String, val moshi: String, val status: Status) {
 
     data object Inbox : Route("Inbox", "Inbox (from the Terminal-focused Home)", Status.REAL)
 
-    data class Chat(val agentId: String) : Route("Chat View", "Chat View", Status.PREVIEW)
+    /** An agent's Chat View: real for a Claude Code [target] on a host, a sample for [agentId] otherwise. */
+    data class Chat(val agentId: String, val target: ChatTarget? = null) :
+        Route("Chat View", "Chat View", if (target != null) Status.PARTLY else Status.PREVIEW)
 
     data object Chief : Route("Chief", "Chief screen", Status.PREVIEW)
 

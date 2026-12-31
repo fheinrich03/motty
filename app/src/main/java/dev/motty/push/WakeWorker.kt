@@ -13,6 +13,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import dev.motty.R
+import dev.motty.features.chat.ChatWakes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -23,6 +24,7 @@ import kotlinx.coroutines.withContext
 class WakeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val hostId = inputData.getString(KEY_HOST) ?: return Result.failure()
+        if (!inputData.getBoolean(KEY_REPAIR, false)) ChatWakes.signal(hostId)
         withContext(Dispatchers.IO) {
             val wake = PushWake.create(applicationContext)
             if (inputData.getBoolean(KEY_REPAIR, false)) wake.repair(hostId) else wake.handle(hostId)

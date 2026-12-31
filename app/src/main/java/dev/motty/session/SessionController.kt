@@ -41,6 +41,9 @@ import java.io.IOException
 
 enum class LinkState { CONNECTING, CONNECTED, RECONNECTING, OFFLINE }
 
+/** What [SessionController.execAccess] hands out: a client to share, a password to reuse. */
+class ExecAccess(val client: SSHClient?, val password: String?)
+
 /**
  * Owns the live terminal session for the whole process, so it outlives the activity while
  * [SessionService] keeps the process in the foreground. Runs the multiplexer preflight and the
@@ -175,6 +178,16 @@ class SessionController(context: Context) {
         hostKeyPrompt = null
         hostKeyAnswer?.complete(trust)
         hostKeyAnswer = null
+    }
+
+    /**
+     * For exec channels next to the terminal (Chat View): the live session's SSH client on
+     * [hostId] when the terminal runs over SSH there, and the password it logged in with, so a
+     * second connection needs no prompt. Null if the live session is on another host. Main thread.
+     */
+    fun execAccess(hostId: String): ExecAccess? {
+        if (host?.id != hostId) return null
+        return ExecAccess(liveClient.takeIf { state == LinkState.CONNECTED }, password)
     }
 
     /** Closes the session on the user's request; the tmux or herdr session keeps running on the host. */

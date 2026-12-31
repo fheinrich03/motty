@@ -1,0 +1,540 @@
+package dev.motty.ui.agents
+
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.IndeterminateCheckBox
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Difference
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import dev.motty.features.agents.AgentKind
+import dev.motty.features.agents.AgentState
+import dev.motty.features.agents.Ask
+import dev.motty.features.chat.ChatTarget
+import dev.motty.features.chat.LiveChat
+import dev.motty.features.chat.LiveItem
+import dev.motty.features.chat.ToolResult
+import dev.motty.nav.Route
+import dev.motty.ui.design.BlockSurface
+import dev.motty.ui.design.CodeColors
+import dev.motty.ui.design.FilledField
+import dev.motty.ui.design.FloatingBar
+import dev.motty.ui.design.HeaderIconButton
+import dev.motty.ui.design.Icon
+import dev.motty.ui.design.MetaText
+import dev.motty.ui.design.MottyColors
+import dev.motty.ui.design.MottyShapes
+import dev.motty.ui.design.MottyType
+import dev.motty.ui.design.PillChip
+import dev.motty.ui.design.PopoverItem
+import dev.motty.ui.design.PopoverMenu
+import dev.motty.ui.design.PreviewMarker
+import dev.motty.ui.design.RoundIconButton
+import dev.motty.ui.design.SecondaryButton
+import dev.motty.ui.design.Spinner
+import dev.motty.ui.design.Text
+import dev.motty.ui.design.TextAction
+import dev.motty.ui.design.previewToast
+import dev.motty.ui.design.toast
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/** Text of messages in Chat View. */
+private val ChatBody = TextStyle(fontSize = 16.sp, lineHeight = 22.sp)
+
+/**
+ * Chat View for a Claude Code session: its transcript from motty-host as messages, tool cards
+ * and plans, an approval bar while it waits for permission, and a composer that types into its
+ * tmux pane. Polls while visible; a push wake fetches at once.
+ */
+@Composable
+fun LiveChatScreen(target: ChatTarget, actions: ChatActions) {
+    val context = LocalContext.current
+    val chat = remember(target) { LiveChat.get(context, target) }
+    val scope = rememberCoroutineScope()
+    val lifecycle = remember(context) { context.findActivity()?.lifecycle }
+    LaunchedEffect(chat, lifecycle) {
+        if (lifecycle != null) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { chat.run() } else chat.run()
+    }
+    DisposableEffect(chat) { onDispose { chat.close() } }
+    chat.notice?.let { message ->
+        LaunchedEffect(message) {
+            toast(context, message)
+            chat.notice = null
+        }
+    }
+    val page = chat.page
+    Column(Modifier.fillMaxSize().background(MottyColors.background).safeDrawingPadding().imePadding()) {
+        LiveChatHeader(chat, actions)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                !chat.loaded && chat.error == null -> Spinner(Modifier.align(Alignment.Center), size = 24.dp)
+                !chat.loaded -> ChatProblem("Couldn't load this chat: ${chat.error}", actions, onRetry = chat::refreshSoon)
+                page != null && !page.found -> ChatProblem(page.reason, actions, onRetry = chat::refreshSoon)
+                else -> Transcript(chat, actions)
+            }
+        }
+        if (page != null && page.found) {
+            val pending = page.pending
+            when {
+                pending != null -> ApprovalBar(
+                    Ask.Approval(toolLabel(pending.name), pending.target.ifEmpty { pending.detail }),
+                    onApprove = { scope.launch { chat.approve(true) } },
+                    onDeny = { scope.launch { chat.approve(false) } },
+                )
+                page.status == LiveChat.STATUS_WAITING_INPUT -> InputNeeded(page.statusMessage, actions.terminal)
+            }
+            LiveComposer(chat, actions)
+        }
+    }
+}
+
+private fun Context.findActivity(): ComponentActivity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is ComponentActivity) return current
+        current = current.baseContext
+    }
+    return null
+}
+
+@Composable
+private fun LiveChatHeader(chat: LiveChat, actions: ChatActions) {
+    val page = chat.page
+    FloatingBar {
+        HeaderIconButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", actions.back)
+        AgentAvatar(AgentKind.CLAUDE, size = 28.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            val title = page?.title?.ifEmpty { null } ?: page?.tmuxSession?.ifEmpty { null } ?: chat.target.tmuxSession ?: "Claude Code"
+            Text(title, style = MottyType.rowTitle, color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("chat-title"))
+            val details = listOfNotNull(
+                page?.project?.ifEmpty { null },
+                page?.model?.ifEmpty { null }?.removePrefix("claude-"),
+                page?.branch?.ifEmpty { null },
+            )
+            Text(
+                details.joinToString(" · ").ifEmpty { "Claude Code" },
+                style = MottyType.meta,
+                color = MottyColors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        HeaderIconButton(Icons.Outlined.Difference, "Diff", { actions.open(Route.Code()) }, tint = MottyColors.diff)
+        HeaderIconButton(Icons.Outlined.Language, "Web preview", actions.webServers, tint = MottyColors.compass)
+    }
+}
+
+@Composable
+private fun ChatProblem(text: String, actions: ChatActions, onRetry: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(text, style = MottyType.rowSubtitle, color = MottyColors.text, modifier = Modifier.testTag("chat-problem"))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            TextAction("Try again", onRetry)
+            actions.terminal?.let { TextAction("Open terminal", it, color = MottyColors.text) }
+        }
+    }
+}
+
+@Composable
+private fun Transcript(chat: LiveChat, actions: ChatActions) {
+    val items = chat.log.items
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    // Follow new items while the list is at the bottom; leave it where the user scrolled to.
+    var stick by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }.collect { (scrolling, canScrollForward) ->
+            if (scrolling) stick = !canScrollForward
+        }
+    }
+    val lastId = items.lastOrNull()?.id
+    LaunchedEffect(lastId) {
+        // An index past the end lands on the last row (the working row, if shown).
+        if (stick && items.isNotEmpty()) listState.scrollToItem(items.size + EXTRA_ROWS)
+    }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize().testTag("chat-list"), state = listState) {
+            if (chat.canLoadEarlier || chat.loadingEarlier) {
+                item(key = "earlier") {
+                    Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                        if (chat.loadingEarlier) Spinner() else TextAction("Load earlier messages", { scope.launch { chat.loadEarlier() } })
+                    }
+                }
+            }
+            if (items.isEmpty()) item(key = "empty") { MetaText("No messages yet.", Modifier.padding(16.dp)) }
+            itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
+                val lastOfTurn = item is LiveItem.Assistant && items.getOrNull(index + 1).let { it == null || it is LiveItem.User }
+                LiveItemView(item, lastOfTurn, chat.working && item is LiveItem.Tool && index >= items.lastIndex - 2, actions)
+            }
+            if (chat.working) item(key = "working") { LiveWorkingRow { scope.launch { chat.keys("Escape") } } }
+        }
+        if (!stick && items.isNotEmpty()) {
+            RoundIconButton(
+                Icons.Outlined.ArrowDownward,
+                "Jump to the latest message",
+                onClick = {
+                    stick = true
+                    scope.launch { listState.animateScrollToItem(items.size + EXTRA_ROWS) }
+                },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+                container = MottyColors.raised,
+                tint = MottyColors.text,
+            )
+        }
+    }
+}
+
+/** Rows besides the items: "Load earlier", "No messages yet" and "Working…". */
+private const val EXTRA_ROWS = 3
+
+private val timeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+/** "14:05" in the phone's time zone, or empty. */
+fun shortTime(rfc3339: String): String = runCatching {
+    timeFormat.format(Instant.parse(rfc3339).atZone(ZoneId.systemDefault()))
+}.getOrDefault("")
+
+@Composable
+private fun LiveItemView(item: LiveItem, lastOfTurn: Boolean, maybeRunning: Boolean, actions: ChatActions) {
+    val padding = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+    when (item) {
+        is LiveItem.User -> Column(padding.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+            Column(Modifier.widthIn(max = 320.dp).clip(MottyShapes.card).background(MottyColors.high).padding(14.dp)) {
+                if (item.images > 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Outlined.Image, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(16.dp))
+                        MetaText(if (item.images == 1) "1 image" else "${item.images} images")
+                    }
+                    if (item.text.isNotEmpty()) Spacer(Modifier.size(6.dp))
+                }
+                if (item.text.isNotEmpty()) Text(item.text, style = ChatBody, color = MottyColors.text)
+            }
+            shortTime(item.time).takeIf { it.isNotEmpty() }?.let { MetaText(it, Modifier.padding(top = 4.dp, end = 4.dp)) }
+        }
+        is LiveItem.Assistant -> Column(padding) {
+            MarkdownText(item.text, ChatBody)
+            if (item.truncated) MetaText("… cut here; the full reply is in the terminal")
+            if (lastOfTurn) shortTime(item.time).takeIf { it.isNotEmpty() }?.let { MetaText(it, Modifier.padding(top = 4.dp)) }
+        }
+        is LiveItem.Thinking -> {
+            var open by remember { mutableStateOf(false) }
+            Row(padding.clickable { open = !open }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.Psychology, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(18.dp))
+                Text(if (open) item.text else "Thinking…", style = MottyType.rowSubtitle, fontStyle = FontStyle.Italic, color = MottyColors.textSecondary)
+            }
+        }
+        is LiveItem.Marker -> MetaText("— ${item.text} —", padding.fillMaxWidth())
+        is LiveItem.Tool -> if (item.name == "TodoWrite") PlanCard(item, padding) else ToolCard(item, maybeRunning, padding, actions)
+    }
+}
+
+/** Claude Code's names, as its terminal shows them. */
+fun toolLabel(name: String): String = when {
+    name == "Edit" || name == "MultiEdit" -> "Update"
+    name == "Agent" -> "Task"
+    // mcp__server__tool
+    name.startsWith("mcp__") -> name.removePrefix("mcp__").split("__").joinToString(" · ")
+    else -> name
+}
+
+private fun toolIcon(name: String): ImageVector = when (name) {
+    "Bash" -> Icons.Outlined.Terminal
+    "Read", "NotebookRead" -> Icons.Outlined.Description
+    "Edit", "MultiEdit", "Write", "NotebookEdit" -> Icons.Outlined.Edit
+    "Grep", "Glob" -> Icons.Outlined.Search
+    "WebFetch", "WebSearch" -> Icons.Outlined.Language
+    "Task", "Agent" -> Icons.Outlined.SmartToy
+    "Skill" -> Icons.Outlined.AutoAwesome
+    else -> Icons.Outlined.Extension
+}
+
+/** Lines of an edit shown before the card is opened. */
+private const val SMALL_DIFF_LINES = 8
+
+@Composable
+private fun ToolCard(item: LiveItem.Tool, maybeRunning: Boolean, modifier: Modifier, actions: ChatActions) {
+    var open by rememberSaveable(item.id) { mutableStateOf(false) }
+    val result = item.result
+    val diff = result?.diff?.ifEmpty { null } ?: item.inputDiff
+    val isEdit = item.name in setOf("Edit", "MultiEdit", "Write")
+    val output = result?.output.orEmpty()
+    val canOpen = output.isNotEmpty() || item.inputText.isNotEmpty() || diff.size > SMALL_DIFF_LINES || (!isEdit && diff.isNotEmpty()) || item.detail.isNotEmpty()
+    BlockSurface(modifier.testTag("tool-card").clickable(enabled = canOpen) { open = !open }) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(toolIcon(item.name), contentDescription = null, modifier = Modifier.size(16.dp), tint = MottyColors.accent)
+                Text(toolLabel(item.name), style = MottyType.meta, color = MottyColors.text)
+                Text(
+                    item.target,
+                    style = MottyType.meta,
+                    color = MottyColors.textSecondary,
+                    maxLines = if (open) Int.MAX_VALUE else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                ToolStatus(result, diff, isEdit, maybeRunning)
+            }
+            if (isEdit && diff.isNotEmpty()) {
+                DiffLines(if (open) diff else diff.take(SMALL_DIFF_LINES), Modifier.padding(top = 8.dp))
+                if (!open && diff.size > SMALL_DIFF_LINES) MetaText("${diff.size - SMALL_DIFF_LINES} more lines", Modifier.padding(top = 4.dp))
+            }
+            if (open) {
+                if (item.detail.isNotEmpty()) MetaText(item.detail, Modifier.padding(top = 6.dp))
+                if (item.inputText.isNotEmpty()) CodeBlock(item.inputText, Modifier.padding(top = 8.dp))
+                if (!isEdit && diff.isNotEmpty()) DiffLines(diff, Modifier.padding(top = 8.dp))
+                if (output.isNotEmpty()) {
+                    Text(
+                        output,
+                        style = MottyType.meta,
+                        color = if (result?.isError == true) MottyColors.destructive else CodeColors.code,
+                        modifier = Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+                        softWrap = false,
+                    )
+                }
+                if (result?.truncated == true) MetaText("Cut here; the rest is in the terminal.", Modifier.padding(top = 4.dp))
+                if (item.name == "Read" && item.target.isNotEmpty()) {
+                    TextAction("Open file", { actions.open(Route.FileSource(item.target)) }, Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolStatus(result: ToolResult?, diff: List<String>, isEdit: Boolean, maybeRunning: Boolean) {
+    if (result == null) {
+        if (maybeRunning) Spinner()
+        return
+    }
+    when {
+        result.isError -> {
+            MetaText(result.summary.ifEmpty { "Error" }, color = MottyColors.destructive)
+            Icon(Icons.Filled.Close, contentDescription = "Failed", modifier = Modifier.size(16.dp), tint = MottyColors.destructive)
+        }
+        else -> {
+            val summary = result.summary.ifEmpty {
+                if (isEdit) "+${diff.count { it.startsWith("+") }} −${diff.count { it.startsWith("-") }}" else ""
+            }
+            if (summary.isNotEmpty()) MetaText(summary, color = MottyColors.ok)
+            Icon(Icons.Filled.Check, contentDescription = "Succeeded", modifier = Modifier.size(16.dp), tint = MottyColors.ok)
+        }
+    }
+}
+
+/** A few lines of a diff with the usual colours. */
+@Composable
+private fun DiffLines(lines: List<String>, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().clip(MottyShapes.small).horizontalScroll(rememberScrollState())) {
+        for (line in lines) {
+            val (background, color) = when {
+                line.startsWith("+") -> CodeColors.addedLine to CodeColors.added
+                line.startsWith("-") -> CodeColors.removedLine to CodeColors.removed
+                else -> Color.Transparent to CodeColors.code
+            }
+            Text(
+                line.ifEmpty { " " },
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                color = color,
+                softWrap = false,
+                modifier = Modifier.background(background).padding(horizontal = 6.dp),
+            )
+        }
+    }
+}
+
+/** TodoWrite as the plan checklist. */
+@Composable
+private fun PlanCard(item: LiveItem.Tool, modifier: Modifier) {
+    BlockSurface(modifier) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (todo in item.todos) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val icon = when {
+                        todo.done -> Icons.Filled.CheckBox
+                        todo.status == "in_progress" -> Icons.Filled.IndeterminateCheckBox
+                        else -> Icons.Filled.CheckBoxOutlineBlank
+                    }
+                    Icon(icon, contentDescription = todo.status, tint = MottyColors.accent)
+                    Text(
+                        todo.text,
+                        style = MottyType.rowSubtitle,
+                        textDecoration = if (todo.done) TextDecoration.LineThrough else null,
+                        color = if (todo.done) MottyColors.textSecondary else MottyColors.text,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveWorkingRow(onStop: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        AgentStateIndicator(AgentState.WORKING)
+        Spacer(Modifier.width(8.dp))
+        Text("Working…", style = MottyType.rowSubtitle, color = MottyColors.textSecondary, modifier = Modifier.weight(1f))
+        TextAction("Stop", onStop, color = MottyColors.destructive)
+    }
+}
+
+/** Claude asks something Chat View cannot answer yet (a question dialog): the terminal can. */
+@Composable
+private fun InputNeeded(message: String, terminal: (() -> Unit)?) {
+    BlockSurface(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = MottyColors.raised) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Claude Code is asking you", style = MottyType.rowTitle, color = MottyColors.attention)
+                if (message.isNotEmpty()) Text(message, style = MottyType.meta, color = MottyColors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (terminal != null) SecondaryButton("Answer", terminal)
+        }
+    }
+}
+
+/**
+ * Types into the agent's pane: the text and Enter, plus Claude Code's quick keys (Esc interrupts,
+ * Shift+Tab cycles the permission mode, / starts a command). `>_` goes back to the terminal.
+ */
+@Composable
+private fun LiveComposer(chat: LiveChat, actions: ChatActions) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var text by rememberSaveable(chat.target) { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    val mode = chat.page?.permissionMode.orEmpty()
+    BlockSurface(Modifier.padding(8.dp), color = MottyColors.raised) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            PillChip("Esc", selected = false, onClick = { scope.launch { chat.keys("Escape") } })
+            PillChip(if (mode.isEmpty()) "⇧Tab mode" else "⇧Tab · ${modeLabel(mode)}", selected = false, onClick = { scope.launch { chat.keys("BTab") } })
+            PillChip("/", selected = false, onClick = { if (!text.startsWith("/")) text = "/$text" })
+        }
+        FilledField(
+            value = text,
+            onValueChange = { text = it },
+            placeholder = "Message Claude Code…",
+            singleLine = false,
+            container = MottyColors.raised,
+            modifier = Modifier.testTag("chat-composer"),
+        )
+        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                HeaderIconButton(Icons.Outlined.Add, "Attach", { menu = true })
+                PopoverMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    PopoverItem("Photos", {
+                        menu = false
+                        previewToast(context, "attach an image")
+                    }, Icons.Outlined.Image)
+                    PopoverItem("File", {
+                        menu = false
+                        previewToast(context, "upload a file to the host")
+                    }, Icons.Outlined.Description)
+                }
+            }
+            PreviewMarker()
+            val terminal = actions.terminal
+            if (terminal != null) TextAction(">_", terminal, color = MottyColors.text)
+            Spacer(Modifier.weight(1f))
+            HeaderIconButton(Icons.Outlined.Mic, "Dictate", { previewToast(context, "dictate into the composer") }, tint = MottyColors.textSecondary)
+            if (sending) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Spinner(size = 18.dp) }
+            } else {
+                HeaderIconButton(
+                    Icons.AutoMirrored.Outlined.Send,
+                    "Send",
+                    {
+                        val message = text
+                        if (message.isNotBlank()) {
+                            sending = true
+                            scope.launch {
+                                if (chat.send(message)) text = ""
+                                sending = false
+                            }
+                        }
+                    },
+                    tint = if (text.isNotBlank()) MottyColors.accent else MottyColors.textTertiary,
+                )
+            }
+        }
+    }
+}
+
+private fun modeLabel(mode: String): String = when (mode) {
+    "default" -> "ask"
+    "acceptEdits" -> "accept edits"
+    "bypassPermissions" -> "bypass"
+    else -> mode
+}

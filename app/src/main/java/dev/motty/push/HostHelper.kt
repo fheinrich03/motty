@@ -1,5 +1,6 @@
 package dev.motty.push
 
+import dev.motty.tmux.TmuxCommands
 import net.schmizz.sshj.SSHClient
 import org.json.JSONObject
 import java.io.IOException
@@ -58,20 +59,24 @@ object HostHelper {
         }
     }
 
-    /** Single-quotes [value] for sh (and bash, zsh, fish, which agree on plain '...' strings). */
-    fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+    /** Quotes [value] as one word for sh, bash, zsh and fish (fish also escapes `\\` inside quotes). */
+    fun quote(value: String): String = TmuxCommands.quote(value)
 
-    /** Runs motty-host with [args] and returns its stdout; throws with its stderr on failure. */
-    fun run(client: SSHClient, helperPath: String?, args: List<String>): String {
+    /**
+     * Runs motty-host with [args] and returns its stdout; throws with its stderr on failure.
+     * [stdin], if given, is written to the helper and closed.
+     */
+    fun run(client: SSHClient, helperPath: String?, args: List<String>, stdin: ByteArray? = null): String {
         client.startSession().use { session ->
             val command = session.exec(command(helperPath, args))
+            if (stdin != null) command.outputStream.use { it.write(stdin) }
             val stdout = command.inputStream.readBytes().decodeToString()
             val stderr = command.errorStream.readBytes().decodeToString()
             command.join(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             val status = command.exitStatus
             if (status == NOT_FOUND) {
                 // Moved since pairing: look it up again.
-                if (helperPath != null) return run(client, null, args)
+                if (helperPath != null) return run(client, null, args, stdin)
                 throw HelperMissingException()
             }
             if (status != 0) throw IOException("motty-host ${args.first()} failed: ${stderr.trim().ifEmpty { "exit $status" }}")
