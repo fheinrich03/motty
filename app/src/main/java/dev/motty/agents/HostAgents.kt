@@ -144,8 +144,8 @@ object HostAgents {
                 Ask.Approval(
                     action = approval?.tool?.ifEmpty { null } ?: "Permission",
                     command = approval?.detail?.ifEmpty { null } ?: agent.message.ifEmpty { "Wants your permission" },
-                    // Claude Code's dialog in tmux can also be answered on its screen (motty-host approve).
-                    answerable = approval?.answerable == true || agent.agent == "claude" && agent.herdr == null,
+                    // Claude Code's dialog in tmux or herdr can also be answered on its screen (motty-host approve).
+                    answerable = approval?.answerable == true || agent.agent == "claude",
                 )
             }
             "waiting_input" -> Ask.Question(agent.message.ifEmpty { "Waiting for your answer" }, emptyList())

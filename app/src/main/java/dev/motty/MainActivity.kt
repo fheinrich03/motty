@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import dev.motty.agents.LiveAgentSource
 import dev.motty.data.HomeStyle
-import dev.motty.features.chat.ChatTarget
 import dev.motty.input.InputSettingsStore
 import dev.motty.nav.Route
 import dev.motty.nav.Sheet
@@ -183,13 +182,13 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
         Route.Terminal -> {
             val session = model.session
             val host = model.sessionHost
-            val tmux = model.tmuxSession
+            val chatTarget = model.sessionChatTarget
             when {
                 session == null -> LaunchedEffect(Unit) { nav.remove(Route.Terminal) }
-                model.showingChat && host != null && tmux != null -> {
+                model.showingChat && chatTarget != null -> {
                     BackHandler(onBack = model::minimize)
                     LiveChatScreen(
-                        ChatTarget(host.id, tmuxSession = tmux),
+                        chatTarget,
                         ChatActions(
                             back = model::minimize,
                             open = nav::push,

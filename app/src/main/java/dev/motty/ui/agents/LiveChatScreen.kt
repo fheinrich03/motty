@@ -123,7 +123,7 @@ private fun visibleItems(items: List<LiveItem>, toolCalls: Int): List<LiveItem> 
 /**
  * Chat View for a Claude Code session: its transcript from motty-host as messages, tool cards
  * and plans, an approval bar while it waits for permission, and a composer that types into its
- * tmux pane. Polls while visible; a push wake fetches at once.
+ * tmux or herdr pane. Polls while visible; a push wake fetches at once.
  */
 @Composable
 fun LiveChatScreen(target: ChatTarget, actions: ChatActions) {
@@ -184,7 +184,8 @@ private fun LiveChatHeader(chat: LiveChat, actions: ChatActions) {
         AgentAvatar(AgentKind.CLAUDE, size = 28.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            val title = page?.title?.ifEmpty { null } ?: page?.tmuxSession?.ifEmpty { null } ?: chat.target.tmuxSession ?: "Claude Code"
+            val title = page?.title?.ifEmpty { null } ?: page?.tmuxSession?.ifEmpty { null } ?: page?.herdrSession?.ifEmpty { null }
+                ?: chat.target.tmuxSession ?: chat.target.herdrSession ?: "Claude Code"
             Text(title, style = MottyType.rowTitle, color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("chat-title"))
             val details = listOfNotNull(
                 page?.project?.ifEmpty { null },

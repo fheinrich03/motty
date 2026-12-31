@@ -219,7 +219,7 @@ class LiveAgentSource(
             if (requestId != null) {
                 AgentCommands.answer(client, helper, requestId, allow)
             } else {
-                AgentCommands.approveOnScreen(client, helper, ref.pane, allow)
+                AgentCommands.approveOnScreen(client, helper, ref, allow)
             }
         }
     }
@@ -230,10 +230,6 @@ class LiveAgentSource(
         val agent = agent(id) ?: return
         val ref = agent.live ?: return
         if (text.isBlank()) return
-        if (ref.herdr != null) {
-            notify("Replies to agents in herdr are not supported yet; open the terminal.")
-            return
-        }
         if (agent.ask is Ask.Approval) {
             notify("Allow or deny first; the reply would answer the prompt.")
             return
@@ -243,7 +239,7 @@ class LiveAgentSource(
 
     /** Types [text] into the agent's pane and presses Enter. */
     suspend fun sendNow(ref: LiveRef, text: String) = withContext(Dispatchers.IO) {
-        withHost(ref) { client, helper -> AgentCommands.send(client, helper, ref.pane, text) }
+        withHost(ref) { client, helper -> AgentCommands.send(client, helper, ref, text) }
     }
 
     /** Selects the agent's pane on its host, then runs [open] (also if that failed or took long). */

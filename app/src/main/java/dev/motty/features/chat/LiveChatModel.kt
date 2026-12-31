@@ -4,12 +4,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Where a real Chat View reads from: a host and the tmux pane its Claude Code runs in. Without a
- * pane, motty-host picks the newest Claude Code in [tmuxSession].
+ * Where a real Chat View reads from: a host and the tmux or herdr pane its Claude Code runs in.
+ * Without a pane, motty-host picks the newest Claude Code in [tmuxSession], or in [herdrSession]
+ * the one in the pane herdr has focused (else the newest). With [herdrSession], [pane] is herdr's
+ * pane id.
  */
-data class ChatTarget(val hostId: String, val tmuxSession: String? = null, val pane: String? = null) {
+data class ChatTarget(val hostId: String, val tmuxSession: String? = null, val pane: String? = null, val herdrSession: String? = null) {
     init {
-        require(tmuxSession != null || pane != null) { "a chat needs a tmux session or a pane" }
+        require(tmuxSession != null || pane != null || herdrSession != null) { "a chat needs a session or a pane" }
+        require(tmuxSession == null || herdrSession == null) { "a chat is in tmux or in herdr" }
     }
 }
 
@@ -60,6 +63,8 @@ data class ChatPage(
     val reason: String,
     val agentSession: String,
     val tmuxSession: String,
+    /** The herdr session the agent runs in, empty in tmux; [pane] is then herdr's pane id. */
+    val herdrSession: String,
     val pane: String,
     val project: String,
     val title: String,
@@ -84,6 +89,7 @@ data class ChatPage(
                 reason = json.optString("reason"),
                 agentSession = json.optString("agent_session"),
                 tmuxSession = json.optString("tmux_session"),
+                herdrSession = json.optJSONObject("herdr")?.optString("session").orEmpty(),
                 pane = json.optString("pane"),
                 project = json.optString("project"),
                 title = json.optString("title"),

@@ -214,8 +214,7 @@ private fun LiveDetails(agent: Agent, live: LiveRef, onTerminal: (Agent) -> Unit
             onClick = { onTerminal(agent) },
             modifier = Modifier.testTag("detail-open"),
         )
-        // Chat View reads tmux panes only.
-        if (agent.kind == AgentKind.CLAUDE && live.herdr == null) {
+        if (agent.kind == AgentKind.CLAUDE) {
             RowDivider()
             ListRow(
                 "Open in Chat View",

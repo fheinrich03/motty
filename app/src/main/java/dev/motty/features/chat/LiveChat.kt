@@ -180,21 +180,28 @@ class LiveChat(context: Context, val target: ChatTarget) {
 
     /** Types [text] into the agent's pane and presses Enter. */
     suspend fun send(text: String): Boolean {
-        val pane = page?.pane?.ifEmpty { null } ?: return false
-        val sent = call(listOf("send", "--pane", pane), text.toByteArray(), action = true) != null
+        val pane = paneArgs() ?: return false
+        val sent = call(listOf("send") + pane, text.toByteArray(), action = true) != null
         if (sent) refreshSoon()
         return sent
     }
 
-    /** Sends tmux keys (Escape, BTab, …) to the agent's pane. */
+    /** Sends keys by their tmux names (Escape, BTab, …) to the agent's pane, also in herdr. */
     suspend fun keys(vararg keys: String) {
-        val pane = page?.pane?.ifEmpty { null } ?: return
-        if (call(listOf("keys", "--pane", pane) + keys, action = true) != null) refreshSoon()
+        val pane = paneArgs() ?: return
+        if (call(listOf("keys") + pane + keys, action = true) != null) refreshSoon()
     }
 
     suspend fun approve(allow: Boolean) {
-        val pane = page?.pane?.ifEmpty { null } ?: return
-        if (call(listOf("approve", "--pane", pane, if (allow) "yes" else "no"), action = true) != null) refreshSoon()
+        val pane = paneArgs() ?: return
+        if (call(listOf("approve") + pane + (if (allow) "yes" else "no"), action = true) != null) refreshSoon()
+    }
+
+    /** The agent's pane as motty-host takes it: `--pane %3`, in herdr `--herdr work --pane w1:p3`. */
+    private fun paneArgs(): List<String>? {
+        val current = page ?: return null
+        val pane = current.pane.ifEmpty { null } ?: return null
+        return if (current.herdrSession.isNotEmpty()) listOf("--herdr", current.herdrSession, "--pane", pane) else listOf("--pane", pane)
     }
 
     fun close() = ChatConnections.release(target.hostId)
@@ -203,8 +210,11 @@ class LiveChat(context: Context, val target: ChatTarget) {
     /** Settings › Chat View › Expand thinking: fetch Claude's thinking blocks too. */
     private fun thinkingArgs(): List<String> = if (AppSettings.expandThinking.value) listOf("--thinking") else emptyList()
 
-    private fun targetArgs(): List<String> =
-        if (target.pane != null) listOf("--pane", target.pane) else listOf("--tmux-session", checkNotNull(target.tmuxSession))
+    private fun targetArgs(): List<String> = when {
+        target.herdrSession != null -> listOf("--herdr", target.herdrSession) + listOfNotNull(target.pane?.let { "--pane" }, target.pane)
+        target.pane != null -> listOf("--pane", target.pane)
+        else -> listOf("--tmux-session", checkNotNull(target.tmuxSession))
+    }
 
     /**
      * Runs motty-host on the host and returns its stdout, or null after recording why it failed:
@@ -244,6 +254,9 @@ class LiveChat(context: Context, val target: ChatTarget) {
         val message = e.message ?: e.javaClass.simpleName
         return when {
             message.contains("unknown command") -> "This host's motty-host is too old for Chat View. Update it (see host/README.md)."
+            // Helpers from before herdr support have no --herdr flag.
+            message.contains("flag provided but not defined: -herdr") ->
+                "This host's motty-host is too old for Chat View in herdr. Update it with motty-host update."
             else -> message.removePrefix("motty-host ").trim()
         }
     }

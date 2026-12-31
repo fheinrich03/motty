@@ -129,8 +129,7 @@ fun openAgent(model: MottyViewModel, context: Context, agent: Agent) {
     }
     when {
         details -> model.nav.sheet = Sheet.AgentDetail(agent.id)
-        // Chat View reads tmux panes only.
-        agent.live != null && agent.live.herdr == null && agent.kind == AgentKind.CLAUDE && AppSettings.showAsChat.value -> openAgentChat(model, agent)
+        agent.live != null && agent.kind == AgentKind.CLAUDE && AppSettings.showAsChat.value -> openAgentChat(model, agent)
         agent.live != null -> openAgentTerminal(model, context, agent)
         else -> model.nav.push(Route.Chat(agent.id))
     }
@@ -140,7 +139,9 @@ fun openAgent(model: MottyViewModel, context: Context, agent: Agent) {
 fun openAgentChat(model: MottyViewModel, agent: Agent) {
     val live = agent.live ?: return
     model.nav.sheet = null
-    model.nav.push(Route.Chat(agent.id, ChatTarget(live.hostId, tmuxSession = live.tmuxSession, pane = live.pane)))
+    val target = live.herdr?.let { ChatTarget(live.hostId, pane = it.pane, herdrSession = it.session) }
+        ?: ChatTarget(live.hostId, tmuxSession = live.tmuxSession, pane = live.pane)
+    model.nav.push(Route.Chat(agent.id, target))
 }
 
 /** Opens the terminal at a real agent's tmux or herdr session, with its pane selected first. */

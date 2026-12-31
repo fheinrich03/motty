@@ -22,6 +22,7 @@ import dev.motty.data.SshKeyRepository
 import dev.motty.data.UiPrefs
 import dev.motty.features.Features
 import dev.motty.features.agents.AgentKind
+import dev.motty.features.chat.ChatTarget
 import dev.motty.nav.Navigator
 import dev.motty.nav.Route
 import dev.motty.pair.PairingCode
@@ -77,26 +78,37 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
     val linkState: LinkState get() = sessions.state
     val connected: Boolean get() = sessions.state == LinkState.CONNECTED
     /**
-     * Terminal or Chat View, per tmux session (`hostId/session`), once the user switched it with the
-     * toolbar key; until then Settings › Chat View › Show as Chat decides.
+     * Terminal or Chat View, per tmux or herdr session (`hostId/tmux/session`), once the user
+     * switched it with the toolbar key; until then Settings › Chat View › Show as Chat decides.
      */
     private val chatChoices = mutableStateMapOf<String, Boolean>()
 
     private val chatKey: String?
         get() {
             val host = sessionHost ?: return null
-            val tmux = tmuxSession ?: return null
-            return "${host.id}/$tmux"
+            val target = sessionTarget ?: return null
+            return "${host.id}/${target.multiplexer}/${target.name}"
+        }
+
+    /** What Chat View reads for the attached session: its Claude Code (in herdr the focused one). */
+    val sessionChatTarget: ChatTarget?
+        get() {
+            val host = sessionHost ?: return null
+            return when (val target = sessionTarget) {
+                is SessionTarget.Tmux -> ChatTarget(host.id, tmuxSession = target.name)
+                is SessionTarget.Herdr -> ChatTarget(host.id, herdrSession = target.name)
+                null -> null
+            }
         }
 
     /**
-     * Whether the attached tmux session runs Claude Code, as the inbox saw it: null while the
-     * host's agents are unknown (not fetched yet, password login, no motty-host).
+     * Whether the attached tmux or herdr session runs Claude Code, as the inbox saw it: null while
+     * the host's agents are unknown (not fetched yet, password login, no motty-host).
      */
     val sessionRunsClaude: Boolean?
         get() {
             val host = sessionHost ?: return false
-            val tmux = tmuxSession ?: return false
+            val target = sessionTarget ?: return false
             val inbox = Features.inbox(getApplication<Application>())
             val agents = if (inbox is LiveAgentSource) {
                 val seen = inbox.inboxes.firstOrNull { it.hostId == host.id } ?: return null
@@ -105,10 +117,16 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 inbox.agents.filter { it.live?.hostId == host.id }
             }
-            return agents.any { it.kind == AgentKind.CLAUDE && it.live?.tmuxSession == tmux }
+            return agents.any { agent ->
+                val live = agent.live
+                agent.kind == AgentKind.CLAUDE && live != null && when (target) {
+                    is SessionTarget.Tmux -> live.herdr == null && live.tmuxSession == target.name
+                    is SessionTarget.Herdr -> live.herdr?.session == target.name
+                }
+            }
         }
 
-    /** The toolbar shows the Chat View key: a tmux session that runs Claude Code or might. */
+    /** The toolbar shows the Chat View key: a session that runs Claude Code or might. */
     val canShowChat: Boolean get() = chatKey != null && sessionRunsClaude != false
 
     /** The terminal screen shows Chat View instead of the terminal for the attached session. */

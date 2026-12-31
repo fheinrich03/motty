@@ -1,5 +1,6 @@
 package dev.motty.agents
 
+import dev.motty.features.agents.LiveRef
 import dev.motty.push.HelperMissingException
 import dev.motty.push.HostHelper
 import dev.motty.session.SessionTarget
@@ -31,8 +32,8 @@ object AgentCommands {
         checkReport(HostHelper.run(client, helperPath, listOf("answer", "--json", requestId, if (allow) "allow" else "deny")))
 
     /** Answers the permission prompt on the pane's screen; for prompts no hook waits on. */
-    fun approveOnScreen(client: SSHClient, helperPath: String?, pane: String, allow: Boolean) {
-        HostHelper.run(client, helperPath, listOf("approve", "--pane", pane, if (allow) "yes" else "no"))
+    fun approveOnScreen(client: SSHClient, helperPath: String?, ref: LiveRef, allow: Boolean) {
+        HostHelper.run(client, helperPath, listOf("approve") + paneArgs(ref) + (if (allow) "yes" else "no"))
     }
 
     /** Selects the agent's pane, so attaching its session shows it. */
@@ -49,9 +50,13 @@ object AgentCommands {
     }
 
     /** Types [text] into the agent's pane and presses Enter (`motty-host send`, text on stdin). */
-    fun send(client: SSHClient, helperPath: String?, pane: String, text: String) {
-        runWithInput(client, helperPath, listOf("send", "--pane", pane), text)
+    fun send(client: SSHClient, helperPath: String?, ref: LiveRef, text: String) {
+        runWithInput(client, helperPath, listOf("send") + paneArgs(ref), text)
     }
+
+    /** The agent's pane for send and approve: a tmux pane id, or a herdr session and pane id. */
+    private fun paneArgs(ref: LiveRef): List<String> =
+        ref.herdr?.let { listOf("--herdr", it.session, "--pane", it.pane) } ?: listOf("--pane", ref.pane)
 
     private fun checkReport(output: String) {
         val report = JSONObject(output)
