@@ -220,9 +220,14 @@ class HerdrSessionTest {
         val password = args.getString("sshPassword")!!
         val shell = HostShell(host, password)
         assumeTrue("herdr is not installed on the test host", shell.run("command -v herdr").isNotBlank())
-        HostRepository(context.filesDir).save(host)
         LiveSessionStore(context.filesDir).clear()
         shell.stopSessions()
+        // herdr's welcome screen is modal and would swallow the clicks; finishing it writes the same line.
+        shell.run(
+            "f=\"\${XDG_CONFIG_HOME:-\$HOME/.config}/herdr/config.toml\"; mkdir -p \"\${f%/*}\"; " +
+                "if ! grep -q '^onboarding' \"\$f\" 2>/dev/null; then " +
+                "{ echo 'onboarding = false'; cat \"\$f\" 2>/dev/null; } > \"\$f.tmp\" && mv \"\$f.tmp\" \"\$f\"; fi",
+        )
 
         try {
             shell.run("setsid -f herdr --session $TAP_SESSION server >/dev/null 2>&1 </dev/null")
