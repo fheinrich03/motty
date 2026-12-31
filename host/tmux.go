@@ -187,15 +187,18 @@ func locateAgent(e *env, t *tmuxClient, agent, cwd string) (Tmux, bool) {
 	return Tmux{}, false
 }
 
-func parentPid(pid int) int {
-	ps, err := exec.LookPath("ps")
-	if err != nil {
-		ps = "/bin/ps"
-		if _, err := os.Stat(ps); err != nil {
-			ps = "/usr/bin/ps"
-		}
+func psPath() string {
+	if ps, err := exec.LookPath("ps"); err == nil {
+		return ps
 	}
-	out, err := exec.Command(ps, "-o", "ppid=", "-p", strconv.Itoa(pid)).Output()
+	if _, err := os.Stat("/bin/ps"); err == nil {
+		return "/bin/ps"
+	}
+	return "/usr/bin/ps"
+}
+
+func parentPid(pid int) int {
+	out, err := exec.Command(psPath(), "-o", "ppid=", "-p", strconv.Itoa(pid)).Output()
 	if err != nil {
 		return 0
 	}

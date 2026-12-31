@@ -38,6 +38,7 @@ Usage:
   motty-host approve --pane ID (yes | no)
   motty-host answer [--json] REQUEST_ID (allow | deny)
   motty-host focus --pane PANE [--json]
+  motty-host focus --herdr SESSION (--workspace ID | --tab ID | --pane ID) [--json]
   motty-host pair [--address ADDR] [--port N] [--user USER] [--ttl 10m] [--text]
   motty-host pair [--name NAME] [--json] ENDPOINT
   motty-host unpair (ENDPOINT | --all)
@@ -164,24 +165,39 @@ func (a *app) hook(args []string) {
 	if !ok {
 		return
 	}
-	tmux := findTmux(a.env)
-	where, inTmux := locateAgent(a.env, tmux, agent, ev.Cwd)
-	if !inTmux {
-		// The app could not open the session, so there is nothing to push.
-		a.log("%s %s: not in tmux, ignored", agent, ev.Category)
-		return
+	var screen func() (string, error)
+	where := ""
+	if h := findHerdr(a.env); inHerdrPane(a.env) {
+		place, ok := locateHerdrAgent(a.env, h)
+		if !ok {
+			a.log("%s %s: herdr pane not found, ignored", agent, ev.Category)
+			return
+		}
+		ev.Herdr = &place
+		where = "herdr " + place.Session
+		screen = func() (string, error) { return h.readPane(place.Session, place.Pane) }
+	} else {
+		tmux := findTmux(a.env)
+		place, inTmux := locateAgent(a.env, tmux, agent, ev.Cwd)
+		if !inTmux {
+			// The app could not open the session, so there is nothing to push.
+			a.log("%s %s: not in tmux or herdr, ignored", agent, ev.Category)
+			return
+		}
+		ev.Tmux = place
+		where = place.Session
+		screen = func() (string, error) { return tmux.capture(place.Pane) }
 	}
-	ev.Tmux = where
 	added, err := a.store().record(ev)
 	if err != nil {
 		a.log("%s %s: %v", agent, ev.Category, err)
 		return
 	}
 	if added {
-		a.signal(fmt.Sprintf("%s %s in %s", agent, ev.Category, where.Session))
+		a.signal(fmt.Sprintf("%s %s in %s", agent, ev.Category, where))
 	}
 	if ev.Approval != nil {
-		a.awaitDecision(ev, tmux)
+		a.awaitDecision(ev, screen)
 	}
 }
 
@@ -289,7 +305,7 @@ func (a *app) install(args []string) error {
 		fmt.Fprintf(a.stdout, "%-9s %s\n", agent, msg)
 	}
 	fmt.Fprintf(a.stdout, "\nHooks call %s; reinstall if you move it.\n", *bin)
-	fmt.Fprintln(a.stdout, "Agents push only when they run inside tmux.")
+	fmt.Fprintln(a.stdout, "Agents push only when they run inside tmux or herdr.")
 	fmt.Fprintln(a.stdout, "Next: in the motty app open Push and enable this host. The app sends its")
 	fmt.Fprintln(a.stdout, "UnifiedPush endpoint here over SSH (or run: motty-host pair <endpoint>).")
 	if failed {
@@ -415,6 +431,7 @@ type statusReport struct {
 	Bin       string          `json:"bin"`
 	Host      string          `json:"host"`
 	Tmux      bool            `json:"tmux"`
+	Herdr     bool            `json:"herdr"`
 	Agents    map[string]bool `json:"agents"`
 	Endpoints []string        `json:"endpoints"`
 }
@@ -426,7 +443,7 @@ func (a *app) status(args []string) error {
 		return err
 	}
 	bin, _ := os.Executable()
-	report := statusReport{Version: jsonVersion, Helper: version, Bin: bin, Host: hostname(), Tmux: findTmux(a.env) != nil, Agents: map[string]bool{}, Endpoints: []string{}}
+	report := statusReport{Version: jsonVersion, Helper: version, Bin: bin, Host: hostname(), Tmux: findTmux(a.env) != nil, Herdr: findHerdr(a.env) != nil, Agents: map[string]bool{}, Endpoints: []string{}}
 	if data, _ := readOptional(a.env.claudeSettings()); data != nil {
 		report.Agents["claude"] = hasClaudeHooks(data)
 	} else {
@@ -448,6 +465,7 @@ func (a *app) status(args []string) error {
 	}
 	fmt.Fprintf(a.stdout, "motty-host %s at %s\n", version, bin)
 	fmt.Fprintf(a.stdout, "tmux: %v\n", report.Tmux)
+	fmt.Fprintf(a.stdout, "herdr: %v\n", report.Herdr)
 	for _, agent := range allAgents {
 		fmt.Fprintf(a.stdout, "%-9s hooks installed: %v\n", agent, report.Agents[agent])
 	}
@@ -460,11 +478,14 @@ func (a *app) status(args []string) error {
 
 // --- sessions ---
 
+// sessionAgent is one agent of a session. For herdr agents Workspace is the workspace id, Window
+// the tab id and Pane herdr's pane id.
 type sessionAgent struct {
 	Agent        string           `json:"agent"`
 	Status       string           `json:"status"`
 	Category     string           `json:"category"`
 	AgentSession string           `json:"agent_session,omitempty"`
+	Workspace    string           `json:"workspace,omitempty"`
 	Window       string           `json:"window"`
 	Pane         string           `json:"pane"`
 	Cwd          string           `json:"cwd,omitempty"`
@@ -483,18 +504,23 @@ type sessionApproval struct {
 	Answerable bool `json:"answerable"`
 }
 
+// sessionEntry is a tmux session, or a running herdr session with its workspace tree (then
+// Windows counts its workspaces and Attached is always false).
 type sessionEntry struct {
-	Name     string         `json:"name"`
-	Attached bool           `json:"attached"`
-	Windows  int            `json:"windows"`
-	Activity string         `json:"activity,omitempty"`
-	Agents   []sessionAgent `json:"agents"`
+	Name        string           `json:"name"`
+	Multiplexer string           `json:"multiplexer"`
+	Attached    bool             `json:"attached"`
+	Windows     int              `json:"windows"`
+	Activity    string           `json:"activity,omitempty"`
+	Workspaces  []herdrWorkspace `json:"workspaces,omitempty"`
+	Agents      []sessionAgent   `json:"agents"`
 }
 
 type sessionsReport struct {
 	Version  int            `json:"version"`
 	Host     string         `json:"host"`
 	Tmux     bool           `json:"tmux"`
+	Herdr    bool           `json:"herdr"`
 	Sessions []sessionEntry `json:"sessions"`
 }
 
@@ -511,14 +537,24 @@ func (a *app) sessions(args []string) error {
 	if *asJSON {
 		return a.printJSON(report)
 	}
-	if !report.Tmux {
-		fmt.Fprintln(a.stdout, "tmux not found")
+	if !report.Tmux && !report.Herdr {
+		fmt.Fprintln(a.stdout, "neither tmux nor herdr found")
 		return nil
 	}
 	for _, s := range report.Sessions {
-		fmt.Fprintf(a.stdout, "%s (%d windows%s)\n", s.Name, s.Windows, map[bool]string{true: ", attached"}[s.Attached])
+		if s.Multiplexer == "herdr" {
+			fmt.Fprintf(a.stdout, "herdr %s (%d workspaces)\n", s.Name, s.Windows)
+			for _, w := range s.Workspaces {
+				fmt.Fprintf(a.stdout, "  %s %s%s\n", w.ID, w.Label, map[bool]string{true: " (focused)"}[w.Focused])
+				for _, tab := range w.Tabs {
+					fmt.Fprintf(a.stdout, "    %s %s%s, %d panes\n", tab.ID, tab.Label, map[bool]string{true: " (active)"}[tab.Active], len(tab.Panes))
+				}
+			}
+		} else {
+			fmt.Fprintf(a.stdout, "%s (%d windows%s)\n", s.Name, s.Windows, map[bool]string{true: ", attached"}[s.Attached])
+		}
 		for _, ag := range s.Agents {
-			fmt.Fprintf(a.stdout, "  %s %s in window %s: %s\n", ag.Agent, ag.Status, ag.Window, ag.Message)
+			fmt.Fprintf(a.stdout, "  %s %s in pane %s: %s\n", ag.Agent, ag.Status, ag.Pane, ag.Message)
 		}
 	}
 	return nil
@@ -526,65 +562,126 @@ func (a *app) sessions(args []string) error {
 
 func (a *app) collectSessions() (*sessionsReport, error) {
 	report := &sessionsReport{Version: jsonVersion, Host: hostname(), Sessions: []sessionEntry{}}
-	// Not $TMUX's server: list what a fresh `tmux attach` would show.
-	t := findTmux(newEnv(a.env.home, func(key string) string {
-		if key == "TMUX" {
-			return ""
-		}
-		return a.env.getenv(key)
-	}))
-	if t == nil {
-		return report, nil
-	}
-	report.Tmux = true
-	sessions, err := t.sessions()
-	if err != nil {
-		return nil, err
-	}
 	statuses, err := a.store().statuses()
 	if err != nil {
 		return nil, err
 	}
-	// Latest status per pane; the pane's current session wins over the recorded one (renames).
+	// Newest first: the latest status of a pane wins.
+	sort.Slice(statuses, func(i, j int) bool { return statuses[i].Updated > statuses[j].Updated })
+	// Not $TMUX's server: list what a fresh `tmux attach` would show.
+	if t := a.defaultTmux(); t != nil {
+		report.Tmux = true
+		entries, err := a.tmuxSessions(t, statuses)
+		if err != nil {
+			return nil, err
+		}
+		report.Sessions = append(report.Sessions, entries...)
+	}
+	if h := findHerdr(a.env); h != nil {
+		report.Herdr = true
+		report.Sessions = append(report.Sessions, a.herdrSessions(h, statuses)...)
+	}
+	return report, nil
+}
+
+func (a *app) tmuxSessions(t *tmuxClient, statuses []AgentStatus) ([]sessionEntry, error) {
+	sessions, err := t.sessions()
+	if err != nil {
+		return nil, err
+	}
+	// The pane's current session wins over the recorded one (renames).
 	panes := map[string]pane{}
 	for _, p := range t.panes() {
 		panes[p.Pane] = p
 	}
-	sort.Slice(statuses, func(i, j int) bool { return statuses[i].Updated > statuses[j].Updated })
 	bySession := map[string][]sessionAgent{}
 	seenPane := map[string]bool{}
 	for _, st := range statuses {
 		p, ok := panes[st.Tmux.Pane]
-		if !ok || seenPane[st.Tmux.Pane] {
+		if st.Herdr != nil || !ok || seenPane[st.Tmux.Pane] {
 			continue
 		}
 		seenPane[st.Tmux.Pane] = true
-		entry := sessionAgent{
-			Agent: st.Agent, Status: st.Status, Category: st.Category, AgentSession: st.AgentSession,
-			Window: p.Window, Pane: p.Pane, Cwd: st.Cwd, Message: st.Message, Updated: st.Updated,
-			Title: cleanTitle(p.title), Model: st.Model, Prompt: st.Prompt, LastReply: st.LastReply,
-		}
-		if st.Approval != nil && st.Status == statusWaitingApproval {
-			if a.store().waiterDied(st.Approval.ID) {
-				// Killed without a word: the turn was interrupted at the terminal.
-				entry.Status, entry.Category, entry.Message = statusWaitingInput, categoryInputRequired, interruptedMessage
-			} else {
-				entry.Approval = &sessionApproval{Approval: *st.Approval, Answerable: a.store().liveWaiter(st.Approval.ID) != nil}
-			}
-		}
+		entry := a.sessionAgent(st)
+		entry.Window, entry.Pane, entry.Title = p.Window, p.Pane, cleanTitle(p.title)
 		bySession[p.Session] = append(bySession[p.Session], entry)
 	}
+	var entries []sessionEntry
 	for _, s := range sessions {
-		entry := sessionEntry{Name: s.name, Attached: s.attached, Windows: s.windows, Agents: bySession[s.name]}
+		entry := sessionEntry{Name: s.name, Multiplexer: "tmux", Attached: s.attached, Windows: s.windows, Agents: bySession[s.name]}
 		if s.activity > 0 {
 			entry.Activity = time.Unix(s.activity, 0).UTC().Format(time.RFC3339)
 		}
 		if entry.Agents == nil {
 			entry.Agents = []sessionAgent{}
 		}
-		report.Sessions = append(report.Sessions, entry)
+		entries = append(entries, entry)
 	}
-	return report, nil
+	return entries, nil
+}
+
+// herdrSessions lists every running herdr session with its tree. A session herdr cannot answer
+// for is left out; it may be stopping.
+func (a *app) herdrSessions(h *herdrClient, statuses []AgentStatus) []sessionEntry {
+	sessions, err := h.sessions()
+	if err != nil {
+		return nil
+	}
+	var entries []sessionEntry
+	for _, s := range sessions {
+		if !s.Running {
+			continue
+		}
+		workspaces, err := h.tree(s.Name)
+		if err != nil {
+			continue
+		}
+		// Where each pane is now: workspace and tab change when a pane moves.
+		type place struct{ workspace, tab, title string }
+		where := map[string]place{}
+		for _, w := range workspaces {
+			for _, tab := range w.Tabs {
+				for _, p := range tab.Panes {
+					where[p.ID] = place{w.ID, tab.ID, p.Label}
+				}
+			}
+		}
+		agents := []sessionAgent{}
+		seenPane := map[string]bool{}
+		for _, st := range statuses {
+			if st.Herdr == nil || st.Herdr.Session != s.Name || seenPane[st.Herdr.Pane] {
+				continue
+			}
+			now, ok := where[st.Herdr.Pane]
+			if !ok {
+				continue
+			}
+			seenPane[st.Herdr.Pane] = true
+			entry := a.sessionAgent(st)
+			entry.Workspace, entry.Window, entry.Pane, entry.Title = now.workspace, now.tab, st.Herdr.Pane, cleanTitle(now.title)
+			agents = append(agents, entry)
+		}
+		entries = append(entries, sessionEntry{Name: s.Name, Multiplexer: "herdr", Windows: len(workspaces), Workspaces: workspaces, Agents: agents})
+	}
+	return entries
+}
+
+// sessionAgent is an agent's status as `sessions` reports it, without its place.
+func (a *app) sessionAgent(st AgentStatus) sessionAgent {
+	entry := sessionAgent{
+		Agent: st.Agent, Status: st.Status, Category: st.Category, AgentSession: st.AgentSession,
+		Cwd: st.Cwd, Message: st.Message, Updated: st.Updated,
+		Model: st.Model, Prompt: st.Prompt, LastReply: st.LastReply,
+	}
+	if st.Approval != nil && st.Status == statusWaitingApproval {
+		if a.store().waiterDied(st.Approval.ID) {
+			// Killed without a word: the turn was interrupted at the terminal.
+			entry.Status, entry.Category, entry.Message = statusWaitingInput, categoryInputRequired, interruptedMessage
+		} else {
+			entry.Approval = &sessionApproval{Approval: *st.Approval, Answerable: a.store().liveWaiter(st.Approval.ID) != nil}
+		}
+	}
+	return entry
 }
 
 // --- events ---

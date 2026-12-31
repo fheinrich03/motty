@@ -24,6 +24,10 @@ func testHome(t *testing.T) string {
 	t.Setenv("CODEX_HOME", "")
 	t.Setenv("TMUX", "")
 	t.Setenv("TMUX_PANE", "")
+	// Tests may run inside a herdr pane; its variables would point hooks at the real herdr.
+	for _, key := range []string{"HERDR_ENV", "HERDR_PANE_ID", "HERDR_TAB_ID", "HERDR_WORKSPACE_ID", "HERDR_SOCKET_PATH", "HERDR_SESSION", "HERDR_BIN_PATH"} {
+		t.Setenv(key, "")
+	}
 	return home
 }
 

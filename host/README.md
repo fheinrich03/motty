@@ -4,15 +4,15 @@ The host side of motty's agent notifications. It runs on your dev machine (macOS
 
 - `motty-host pair` adds this machine to the app with a QR code: no password, no copying keys (see [Pair with a QR code](#pair-with-a-qr-code)).
 - `motty-host install` adds hooks to the agents' configs; `motty-host update` replaces the binary with a newer release (see [Update](#update)).
-- When an agent inside tmux finishes or needs you, the hook stores a short event on the host and sends a **content-free wake signal** to your phone's UnifiedPush endpoint (ntfy).
-- The motty app wakes up, connects to the host over SSH and asks `motty-host events --json` what happened. The notification opens the right host and tmux session.
+- When an agent inside tmux or herdr finishes or needs you, the hook stores a short event on the host and sends a **content-free wake signal** to your phone's UnifiedPush endpoint (ntfy).
+- The motty app wakes up, connects to the host over SSH and asks `motty-host events --json` what happened. The notification opens the right host and tmux or herdr session.
 - Chat View: the app reads a Claude Code session as messages and tool cards (`motty-host chat`) and types prompts, keys and approvals into its tmux pane (`send`, `keys`, `approve`), all over SSH.
-- The app's inbox lists every agent with `motty-host sessions --json` and answers Claude Code's permission prompts with `motty-host answer` (see [Approvals from the phone](#approvals-from-the-phone)).
+- The app's inbox, Spaces and terminal sidebar list every tmux session, every herdr session with its workspaces, tabs and panes, and the agents in them with `motty-host sessions --json`; the inbox answers Claude Code's permission prompts with `motty-host answer` (see [Approvals from the phone](#approvals-from-the-phone)).
 
 Agent output, prompts and paths never leave the host except over your own SSH connection. ntfy only sees that *something* happened, and when.
 
 ```
-agent (in tmux) ── hook ── motty-host ─┬─ events.jsonl / agent status (on the host)
+agent (tmux/herdr) hook ── motty-host ─┬─ events.jsonl / agent status (on the host)
                                        └─ POST "1" ──► ntfy ──► ntfy app (UnifiedPush) ──► motty
                                                                                            │
                          motty-host events --json  ◄──────────── SSH exec ─────────────────┘
@@ -129,7 +129,9 @@ The OpenCode plugin follows the V2 plugin docs (`ctx.event.subscribe`) and event
 
 ## When it pushes
 
-Only when the agent runs inside tmux, because the notification has to open a session. The pane comes from `$TMUX_PANE` if the hook inherited it (Claude Code documents that hooks inherit its environment), else from the tmux pane whose shell is an ancestor of the hook process, else (OpenCode, whose server may run apart from the TUI) from a pane in the session's directory running `opencode`.
+Only when the agent runs inside tmux or herdr, because the notification has to open a session. The tmux pane comes from `$TMUX_PANE` if the hook inherited it (Claude Code documents that hooks inherit its environment), else from the tmux pane whose shell is an ancestor of the hook process, else (OpenCode, whose server may run apart from the TUI) from a pane in the session's directory running `opencode`.
+
+A herdr pane (herdr 0.9 or newer, checked against 0.9.5) is recognized by the variables herdr sets in every pane: `$HERDR_PANE_ID` names the pane, the session is the one whose socket is `$HERDR_SOCKET_PATH` (`herdr session list --json`, else `$HERDR_SESSION`, else `default`), and its current workspace and tab come from `herdr pane get`. If a pane has the variables of both (tmux started in a herdr pane or the other way round), the nearer of the two servers among the hook's ancestor processes decides.
 
 | Agent event | Category | Agent status | Push |
 | --- | --- | --- | --- |
@@ -144,7 +146,7 @@ Only when the agent runs inside tmux, because the notification has to open a ses
 | Codex `agent-turn-complete` | `task_complete` | `done` | yes |
 | OpenCode session idle | `task_complete` | `done` | yes |
 | OpenCode `permission.asked` | `approval_required` | `waiting_approval` | yes |
-| `motty-host test` | `test` | – | yes, even outside tmux |
+| `motty-host test` | `test` | – | yes, even outside tmux (inside herdr it opens no pane) |
 
 The same category for the same agent session and pane within 3 seconds counts once (OpenCode reports idle twice). Messages are cut to 200 characters with whitespace collapsed. A hook never prints anything and always exits 0, so it cannot block or slow an agent beyond the 5-second signal timeout; problems go to `~/.local/state/motty-host/hook.log`.
 
@@ -179,20 +181,23 @@ Stored events, oldest first; at most `--limit` (default 20) of the newest, only 
 - `id`: decimal string, strictly increasing (nanoseconds since 1970, bumped on collisions). Compare as a number.
 - `agent`: `claude`, `codex`, `opencode` or `motty-host` (test events).
 - `category`: `task_complete`, `approval_required`, `input_required` or `test`.
-- `tmux`: where the agent runs; all fields empty for a test event sent outside tmux.
+- `tmux`: where the agent runs; all fields empty for an agent in herdr and for a test event sent outside tmux.
+- `herdr` (newer helpers only, for an agent in a herdr pane): `{ "session": "work", "workspace": "w1", "tab": "w1:t2", "pane": "w1:p3" }`, herdr's public ids. They are unique only within one herdr session.
 
 ### `motty-host sessions --json`
 
-The tmux sessions a fresh `tmux attach` would see, each with the agents last seen in its panes.
+The tmux sessions a fresh `tmux attach` would see, then every running herdr session with its workspaces, tabs and panes, each with the agents last seen in its panes.
 
 ```json
 {
   "version": 1,
   "host": "lagoon",
   "tmux": true,
+  "herdr": true,
   "sessions": [
     {
       "name": "motty",
+      "multiplexer": "tmux",
       "attached": false,
       "windows": 3,
       "activity": "2026-12-28T12:20:00Z",
@@ -209,12 +214,41 @@ The tmux sessions a fresh `tmux attach` would see, each with the agents last see
           "updated": "2026-12-28T12:19:58Z"
         }
       ]
+    },
+    {
+      "name": "work",
+      "multiplexer": "herdr",
+      "attached": false,
+      "windows": 2,
+      "workspaces": [
+        {
+          "id": "w1",
+          "label": "site",
+          "focused": true,
+          "agent_status": "working",
+          "tabs": [
+            {
+              "id": "w1:t1",
+              "label": "1",
+              "active": true,
+              "agent_status": "working",
+              "panes": [{ "id": "w1:p1", "focused": true, "label": "Fix the tests", "agent": "claude", "agent_status": "working", "cwd": "/Users/me/src/site" }]
+            }
+          ]
+        },
+        { "id": "w2", "label": "notes", "focused": false, "tabs": [ … ] }
+      ],
+      "agents": [
+        { "agent": "claude", "status": "working", "workspace": "w1", "window": "w1:t1", "pane": "w1:p1", "updated": "2026-12-28T12:19:58Z" }
+      ]
     }
   ]
 }
 ```
 
-- `tmux`: false if tmux is not installed; `sessions` is then empty. It is also empty if no tmux server runs.
+- `multiplexer` (newer helpers; a reader treats a missing one as `tmux`): `tmux` or `herdr`.
+- `tmux`: false if tmux is not installed; then there are no tmux sessions. There are none either if no tmux server runs.
+- `herdr` (newer helpers): true if herdr is installed. Only running herdr sessions are listed; a herdr session has no `activity`, `attached` is always false and `windows` counts its workspaces. `workspaces` is herdr's tree from `workspace list`, `tab list` and `pane list`, in herdr's order: `focused` marks the workspace herdr shows, `active` the tab each workspace shows, a pane's `focused` the one pane with the focus in the whole session. `label` falls back to the id; a pane's `label` is its label or title, `agent` the agent herdr itself detects in it. A herdr agent's `workspace` is its workspace id, `window` its tab id and `pane` herdr's pane id, where the pane is now.
 - `status`: `working`, `waiting_approval`, `waiting_input`, `done` or `idle` (started, no task yet). One agent per pane (the latest); agents not heard from for 7 days are dropped.
 - Optional, since helper 0.2: `title` (the pane title without the status glyph Claude Code puts in front; empty while it is tmux's default, the host name), `model` (as the agent reports it, e.g. `claude-opus-5-5`), `prompt` (the user's last prompt, 200 characters), `last_reply` (the agent's last answer, up to 4000 characters with line breaks kept) and `approval` while `status` is `waiting_approval`:
 
@@ -296,12 +330,13 @@ With an endpoint (any argument with `://` last), `pair` registers the app's push
   "bin": "/Users/me/.local/bin/motty-host",
   "host": "lagoon",
   "tmux": true,
+  "herdr": false,
   "agents": { "claude": true, "codex": false, "opencode": false },
   "endpoints": ["https://ntfy.sh/upAbC…"]
 }
 ```
 
-### `motty-host answer [--json] REQUEST_ID (allow | deny)`, `focus --pane ID [--json]`
+### `motty-host answer [--json] REQUEST_ID (allow | deny)`, `focus (--pane ID | --herdr SESSION (--workspace ID | --tab ID | --pane ID)) [--json]`
 
 ```json
 { "version": 1, "ok": false, "error": "this request is no longer waiting: it was answered or it timed out; open the terminal" }
@@ -310,14 +345,15 @@ With an endpoint (any argument with `://` last), `pair` registers the app's push
 With `--json` a refusal is `ok: false` with a reason and exit status 0; only a wrong call exits non-zero.
 
 - `answer` hands the decision to the hook waiting on the request (`approval.id` from `sessions`) and returns once the hook took it. It refuses a request that is no longer waiting.
-- `focus` selects the pane's window and the pane, so attaching the session shows the agent.
+- `focus` selects the pane's window and the pane, so attaching the session shows the agent. With `--herdr` it focuses a workspace, a tab (and its workspace) or a pane's tab, then the pane itself through `herdr agent focus` if herdr sees an agent in it (herdr's CLI focuses other panes only by direction). herdr moves every client attached to the session, the desktop's too, so the app uses it both before attaching and to switch inside an attached session.
+- `send`, `keys`, `approve` and `chat` work on tmux panes only; they refuse a herdr pane id.
 
 ### Approvals from the phone
 
 Claude Code runs the `PermissionRequest` hook when it shows its permission dialog and keeps the dialog usable at the terminal while the hook runs. motty-host's hook stores the request and then waits, up to an hour (the hook's timeout is a minute longer, so Claude Code never has to stop it):
 
 - `motty-host answer` drops a decision in the state dir; the hook prints it as `{"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}` (or `deny` with a message) and Claude Code closes the dialog. Only *allow once* and *deny* are offered; *always allow* stays a terminal choice.
-- Answered at the terminal: Claude Code goes on and ignores the hook's later output. The hook notices the dialog is gone (it reads the pane with `tmux capture-pane`, but only to stop waiting, and only after it saw the dialog once) or a newer hook event, and lets go. Esc at the terminal stops the hook; the agent then shows as `waiting_input`.
+- Answered at the terminal: Claude Code goes on and ignores the hook's later output. The hook notices the dialog is gone (it reads the pane with `tmux capture-pane` or `herdr pane read`, but only to stop waiting, and only after it saw the dialog once) or a newer hook event, and lets go. Esc at the terminal stops the hook; the agent then shows as `waiting_input`.
 - No answer within the hour: the hook ends without a decision and the dialog stays for the terminal.
 
 Checked by hand with Claude Code 2.1.352 (allow and deny from `answer`, Yes and Esc at the terminal, `/exit`). CI runs the same path against a fake dialog in a real tmux pane, not against Claude Code. The dialog's keys are not documented; `approve` (above) is the fallback that types into it when no hook waits. That fallback answers whatever prompt is on the screen at that moment, which may be a newer one than the phone showed; the hook path is tied to one request id.
@@ -344,4 +380,4 @@ cd host
 gofmt -l . && go vet ./... && go test ./...
 ```
 
-The tests use a temporary `HOME` and never touch your real agent configs. Three tests drive a real tmux server (skipped without tmux): two the default server (one of them answers a fake permission dialog with a waiting hook), one a private one under a temporary `TMUX_TMPDIR`. CI runs them on Linux and macOS and builds `motty-host-{linux,darwin}-{amd64,arm64}`, with the release tag as `main.version`, for the snapshot or stable release; the emulator tests install the Linux binary next to an sshd and fetch its events from the app.
+The tests use a temporary `HOME` and never touch your real agent configs. The herdr tests run against a fake `herdr` script that answers with herdr 0.9.5's real output (`testdata/herdr`). Three tests drive a real tmux server (skipped without tmux): two the default server (one of them answers a fake permission dialog with a waiting hook), one a private one under a temporary `TMUX_TMPDIR`. CI runs them on Linux and macOS and builds `motty-host-{linux,darwin}-{amd64,arm64}`, with the release tag as `main.version`, for the snapshot or stable release; the emulator tests install the Linux binary next to an sshd and fetch its events from the app.

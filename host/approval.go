@@ -103,10 +103,15 @@ func dialogVisible(screen string) bool {
 // awaitDecision runs in Claude Code's PermissionRequest hook after the request was stored. It
 // prints the hook's decision if the phone answers, and nothing if the request is settled
 // elsewhere or the wait times out (Claude Code then keeps its dialog).
-func (a *app) awaitDecision(ev Event, t *tmuxClient) {
+// readScreen reads the agent's pane: tmux's capture or herdr's pane read.
+func (a *app) awaitDecision(ev Event, readScreen func() (string, error)) {
 	s := a.store()
 	id := ev.Approval.ID
-	marker, err := marshalCompact(waiter{Pid: os.Getpid(), Agent: ev.Agent, AgentSession: ev.AgentSession, Pane: ev.Tmux.Pane})
+	pane := ev.Tmux.Pane
+	if ev.Herdr != nil {
+		pane = ev.Herdr.Pane
+	}
+	marker, err := marshalCompact(waiter{Pid: os.Getpid(), Agent: ev.Agent, AgentSession: ev.AgentSession, Pane: pane})
 	if err != nil {
 		return
 	}
@@ -139,11 +144,11 @@ func (a *app) awaitDecision(ev Event, t *tmuxClient) {
 			if !a.stillPending(ev) {
 				return
 			}
-			screen, err := t.capture(ev.Tmux.Pane)
+			screen, err := readScreen()
 			if err != nil {
 				// The signal that stops this hook also stops its tmux call; look again next round.
 				if captureFailures++; captureFailures >= 2 {
-					a.log("approval %s: pane %s gone", id, ev.Tmux.Pane)
+					a.log("approval %s: pane %s gone", id, pane)
 					return
 				}
 				time.Sleep(approvalPoll)
@@ -287,19 +292,60 @@ func (a *app) deliver(id, decision string) error {
 
 // --- focus ---
 
+const focusUsage = "usage: motty-host focus --pane PANE [--json]\n       motty-host focus --herdr SESSION (--workspace ID | --tab ID | --pane ID) [--json]"
+
+// focus selects what attaching shows: a tmux pane (and its window), or a herdr workspace, tab or
+// pane. herdr moves every client attached to the session at once.
 func (a *app) focus(args []string) error {
 	fs := a.flags("focus")
 	asJSON := fs.Bool("json", false, "print JSON")
-	paneID := fs.String("pane", "", "tmux pane id, like %3")
+	paneID := fs.String("pane", "", "tmux pane id, like %3, or with --herdr a herdr pane id, like w1:p3")
+	session := fs.String("herdr", "", "herdr session name")
+	workspace := fs.String("workspace", "", "herdr workspace id, like w1")
+	tab := fs.String("tab", "", "herdr tab id, like w1:t2")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *paneID == "" {
-		return errors.New("usage: motty-host focus --pane PANE [--json]")
+	if *session != "" {
+		return a.report(*asJSON, a.focusHerdr(*session, *workspace, *tab, *paneID))
+	}
+	if *paneID == "" || *workspace != "" || *tab != "" {
+		return errors.New(focusUsage)
 	}
 	t, refusal := a.paneTmux(*paneID)
 	if refusal == nil {
 		refusal = t.focus(*paneID)
 	}
 	return a.report(*asJSON, refusal)
+}
+
+func (a *app) focusHerdr(session, workspace, tab, pane string) error {
+	targets := 0
+	for _, id := range []string{workspace, tab, pane} {
+		if id == "" {
+			continue
+		}
+		targets++
+		if !validHerdrID(id) {
+			return fmt.Errorf("invalid herdr id %q", id)
+		}
+	}
+	if targets != 1 {
+		return errors.New(focusUsage)
+	}
+	if !validHerdrSession(session) {
+		return fmt.Errorf("invalid herdr session %q", session)
+	}
+	h := findHerdr(a.env)
+	if h == nil {
+		return errors.New("herdr not found")
+	}
+	switch {
+	case workspace != "":
+		return h.focusWorkspace(session, workspace)
+	case tab != "":
+		return h.focusTab(session, tab)
+	default:
+		return h.focusPane(session, pane)
+	}
 }

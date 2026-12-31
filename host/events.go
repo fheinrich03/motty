@@ -46,7 +46,7 @@ const (
 	statusMaxAge    = 7 * 24 * time.Hour
 )
 
-// Tmux is where an agent runs.
+// Tmux is where an agent runs in tmux; empty for an agent in herdr.
 type Tmux struct {
 	Session string `json:"session"`
 	Window  string `json:"window"`
@@ -64,6 +64,8 @@ type Event struct {
 	Project      string `json:"project,omitempty"`
 	Message      string `json:"message,omitempty"`
 	Tmux         Tmux   `json:"tmux"`
+	// Herdr is set instead of Tmux for an agent in a herdr pane.
+	Herdr *Herdr `json:"herdr,omitempty"`
 	// TranscriptPath only goes into the agent's status, for `motty-host chat`.
 	TranscriptPath string `json:"-"`
 
@@ -101,6 +103,7 @@ type AgentStatus struct {
 	Message      string `json:"message,omitempty"`
 	Updated      string `json:"updated"`
 	Tmux         Tmux   `json:"tmux"`
+	Herdr        *Herdr `json:"herdr,omitempty"`
 	// TranscriptPath is the agent's session transcript (Claude Code only).
 	TranscriptPath string `json:"transcript_path,omitempty"`
 	Model          string `json:"model,omitempty"`
@@ -314,6 +317,7 @@ func mergeStatus(previous *AgentStatus, ev Event) AgentStatus {
 		Message:        ev.Message,
 		Updated:        ev.Time,
 		Tmux:           ev.Tmux,
+		Herdr:          ev.Herdr,
 		Model:          ev.Model,
 		Prompt:         truncate(ev.Prompt),
 		LastReply:      truncateKeepLines(ev.LastReply, maxReplyRunes),
