@@ -74,7 +74,8 @@ class NavigationTest {
         routes.forEachIndexed { index, route ->
             show(route)
             assertEquals(route, model.nav.current)
-            if (route.status == Status.PREVIEW) rule.onAllNodesWithTag(PREVIEW_TAG).onFirst().assertExists()
+            // The label sits inside clickable rows, whose semantics merge their children.
+            if (route.status == Status.PREVIEW) rule.onAllNodesWithTag(PREVIEW_TAG, useUnmergedTree = true).onFirst().assertExists()
             Screenshots.take("route-%02d-%s".format(index, route))
         }
     }
