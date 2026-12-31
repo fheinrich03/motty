@@ -597,6 +597,7 @@ func readTranscript(path string, after, before int64, limit int, thinking bool) 
 		to = size
 		from = max(0, size-transcriptChunk)
 	}
+	// A cursor sits at a line start; a tail or an earlier page starts mid-line.
 	page, err := readRange(path, from, to, thinking, after < 0, limit)
 	if err != nil {
 		return nil, err
@@ -606,7 +607,10 @@ func readTranscript(path string, after, before int64, limit int, thinking bool) 
 
 var errCursorPastEnd = errors.New("cursor past the end of the transcript")
 
-func readRange(path string, from, to int64, thinking, trim bool, limit int) (*transcriptPage, error) {
+// readRange parses the complete lines in [from, to). With fromMidLine (a tail or an earlier page),
+// the line cut by from is dropped and the result is cut to about limit items; a line cut by to is
+// always left for the next read.
+func readRange(path string, from, to int64, thinking, fromMidLine bool, limit int) (*transcriptPage, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -617,7 +621,7 @@ func readRange(path string, from, to int64, thinking, trim bool, limit int) (*tr
 	}
 	reader := bufio.NewReaderSize(io.LimitReader(f, to-from), 256<<10)
 	offset := from
-	if from > 0 {
+	if fromMidLine && from > 0 {
 		skipped, err := reader.ReadBytes('\n')
 		offset += int64(len(skipped))
 		if err != nil {
@@ -636,7 +640,7 @@ func readRange(path string, from, to int64, thinking, trim bool, limit int) (*tr
 		page.End = offset
 	}
 	page.Unresolved = n.unresolved()
-	if trim {
+	if fromMidLine {
 		n.keepLastItems(limit)
 	}
 	return page, nil
