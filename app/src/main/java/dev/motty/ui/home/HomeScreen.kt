@@ -210,7 +210,8 @@ private fun AgentHome(model: MottyViewModel) {
     var filter by remember { mutableStateOf(SpacesFilter()) }
     var inactiveOpen by remember { mutableStateOf(setOf<String>()) }
     var replyTo by remember { mutableStateOf<Agent?>(null) }
-    val savedHosts = model.hosts.map { host ->
+    // Spaces groups by host label, so two saved hosts with the same label share one section.
+    val savedHosts = model.hosts.distinctBy { it.label }.map { host ->
         val herdr = inbox.workspaces.any { it.host == host.label && it.multiplexer == "herdr" }
         SpacesHost(host.label, if (herdr) listOf("tmux", "herdr") else listOf("tmux"), real = true)
     }

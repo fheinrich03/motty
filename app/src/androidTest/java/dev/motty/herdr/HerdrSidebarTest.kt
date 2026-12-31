@@ -103,7 +103,7 @@ class HerdrSidebarTest {
             val inbox = LiveAgentSource.get(context)
             awaitHost("the herdr tree in the inbox") {
                 runBlocking { inbox.refreshNow(listOf(host.id)) }
-                inbox.workspaces.any { it.host == host.label && it.name == SESSION && it.herdr.size == 2 } &&
+                inbox.workspaces.any { it.host == host.label && it.name == SESSION && it.herdr.map { space -> space.id }.containsAll(listOf(one, two)) } &&
                     inbox.agents.any { it.live?.herdr?.pane == logsPane }
             }
             assertEquals(HerdrPlace(SESSION, two, logs, logsPane), inbox.agents.single { it.live?.herdr?.pane == logsPane }.live!!.herdr)
