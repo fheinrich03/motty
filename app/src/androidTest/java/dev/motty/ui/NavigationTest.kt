@@ -92,8 +92,8 @@ class NavigationTest {
         }
         rule.onNodeWithTag("home-Spaces").performClick()
         rule.waitForIdle()
-        rule.onNodeWithTag("usage-pill").performClick()
-        rule.onNodeWithTag("sheet").assertExists()
+        // Usage is sample data: it lives under Preview features, not on Home.
+        rule.onNodeWithTag("usage-pill").assertDoesNotExist()
     }
 
     @Test

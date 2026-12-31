@@ -11,6 +11,7 @@ import dev.motty.data.AppSettings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import dev.motty.push.AgentNotifier
 import dev.motty.ui.design.enableMottyEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
@@ -207,6 +208,12 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
                         SessionSidebar(
                             live = LiveTarget(host?.label.orEmpty(), model.sessionTarget, model.connected),
                             onClose = close,
+                            onOpenAgent = { openAgentTerminal(model, context, it) },
+                            onOpenSpace = { space ->
+                                model.hosts.firstOrNull { it.label == space.host }?.let { target ->
+                                    model.openLink(AgentNotifier.deepLink(target.id, space.name))
+                                }
+                            },
                         )
                     },
                 )
@@ -263,7 +270,6 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
         Route.Inbox -> InboxScreen(
             onOpen = { openAgent(model, context, it) },
             onTerminal = { openAgentTerminal(model, context, it) },
-            onUsage = { nav.sheet = Sheet.Usage },
             onBack = back,
         )
         is Route.Chat -> {

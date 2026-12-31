@@ -90,24 +90,35 @@ import dev.motty.ui.design.previewToast
 data class LiveTarget(val host: String, val session: SessionTarget?, val connected: Boolean)
 
 /**
- * The session sidebar over the terminal: a rail of hosts, search, and Workspaces (a tree of
- * workspaces, agents and shells) or Inbox (agents by state). The live session is highlighted;
- * the rest are samples. Long-press opens the menu of a workspace, pane or agent.
+ * The session sidebar over the terminal: a rail of hosts, search, and Workspaces (each host's tmux
+ * sessions with their agents, from the inbox) or Inbox (agents by state). The live session is
+ * highlighted; a tap on another session or agent opens it. Long-press opens the menu of a
+ * workspace, pane or agent.
  */
 @Composable
-fun SessionSidebar(live: LiveTarget, onClose: () -> Unit) {
+fun SessionSidebar(
+    live: LiveTarget,
+    onClose: () -> Unit,
+    onOpenAgent: (Agent) -> Unit = {},
+    onOpenSpace: (Workspace) -> Unit = {},
+) {
     val context = LocalContext.current
-    val source = Features.agents
+    val source = Features.inbox(context)
     var query by rememberSaveable { mutableStateOf("") }
     var inboxView by rememberSaveable { mutableStateOf(false) }
     var host by rememberSaveable { mutableStateOf(live.host) }
     var collapsed by remember { mutableStateOf(setOf<String>()) }
     var replyTo by remember { mutableStateOf<Agent?>(null) }
     BackHandler(onBack = onClose)
-    val hosts = (listOf(live.host) + source.workspaces.map { it.host }).distinct()
-    fun jump(what: String) {
-        previewToast(context, "jump to $what")
+    val hosts = (listOf(live.host) + source.workspaces.map { it.host } + source.agents.map { it.host }).distinct()
+    val liveName = live.session?.name ?: "shell"
+    fun openAgent(agent: Agent) {
         onClose()
+        if (agent.live != null) onOpenAgent(agent) else previewToast(context, "jump to ${agent.title}")
+    }
+    fun openSpace(space: Workspace) {
+        onClose()
+        onOpenSpace(space)
     }
     val matches: (Agent) -> Boolean = { query.isBlank() || it.title.contains(query, ignoreCase = true) || it.project.contains(query, ignoreCase = true) }
     Box(Modifier.fillMaxSize().testTag("sidebar")) {
@@ -152,19 +163,17 @@ fun SessionSidebar(live: LiveTarget, onClose: () -> Unit) {
                             if (list.isEmpty()) continue
                             item(key = "state-$state") { SectionLabel(state.label) }
                             items(list, key = { "agent-${it.id}" }) { agent ->
-                                SidebarAgentRow(agent, twoLines = true, onClick = { jump(agent.title) }, onReply = { replyTo = it })
+                                SidebarAgentRow(agent, twoLines = true, onClick = { openAgent(agent) }, onReply = { replyTo = it })
                             }
                         }
-                        if (host == live.host) {
+                        if (source.agents.none { it.host == host }) {
                             item(key = "inbox-empty") {
-                                MetaText("No agents reported from ${live.host} yet.", Modifier.padding(horizontal = 18.dp, vertical = 16.dp))
+                                MetaText("No agents reported from $host yet.", Modifier.padding(horizontal = 18.dp, vertical = 16.dp))
                             }
                         }
                     } else {
                         item(key = "workspaces-header") {
                             SectionLabel("Workspaces") {
-                                PreviewMarker()
-                                Spacer(Modifier.width(10.dp))
                                 Icon(
                                     Icons.Outlined.Add,
                                     contentDescription = "New workspace",
@@ -174,7 +183,7 @@ fun SessionSidebar(live: LiveTarget, onClose: () -> Unit) {
                             }
                         }
                         if (host == live.host) {
-                            val name = live.session?.name ?: "shell"
+                            val name = liveName
                             item(key = "live-node") {
                                 WorkspaceNode(name, meta = live.session?.multiplexer, open = name !in collapsed, onToggle = {
                                     collapsed = if (name in collapsed) collapsed - name else collapsed + name
@@ -184,24 +193,29 @@ fun SessionSidebar(live: LiveTarget, onClose: () -> Unit) {
                                 item(key = "live-pane") {
                                     PaneRow("terminal", live = true, connected = live.connected, onClick = onClose)
                                 }
+                                val liveAgents = source.agents.filter { it.host == host && it.live?.tmuxSession == name && matches(it) }
+                                items(liveAgents, key = { "live-${it.id}" }) { agent ->
+                                    SidebarAgentRow(agent, twoLines = false, onClick = { openAgent(agent) }, onReply = { replyTo = it })
+                                }
                             }
                         }
-                        for (space in source.workspaces.filter { it.host == host }) {
+                        // The live session is listed above.
+                        for (space in source.workspaces.filter { it.host == host && !(host == live.host && it.name == liveName) }) {
                             val agents = source.agentsIn(space).filter(matches)
                             val visible = query.isBlank() || space.name.contains(query, ignoreCase = true) || agents.isNotEmpty()
                             if (!visible) continue
                             val open = space.key !in collapsed
                             item(key = "space-${space.key}") {
-                                WorkspaceNode(space.name, meta = spaceMeta(space), open = open, onToggle = {
+                                WorkspaceNode(space.name, meta = spaceMeta(space), open = open, onOpen = { openSpace(space) }, onToggle = {
                                     collapsed = if (space.key in collapsed) collapsed - space.key else collapsed + space.key
                                 }, menu = { expanded, dismiss -> WorkspaceMenu(space.name, expanded, dismiss) })
                             }
                             if (!open) continue
                             items(agents, key = { "space-${space.key}-${it.id}" }) { agent ->
-                                SidebarAgentRow(agent, twoLines = false, onClick = { jump(agent.title) }, onReply = { replyTo = it })
+                                SidebarAgentRow(agent, twoLines = false, onClick = { openAgent(agent) }, onReply = { replyTo = it })
                             }
                             items(space.shells, key = { "shell-${space.key}-$it" }) { shell ->
-                                PaneRow(shell, live = false, connected = true, onClick = { jump(shell) })
+                                PaneRow(shell, live = false, connected = true, onClick = { openSpace(space) })
                             }
                         }
                     }
@@ -261,6 +275,7 @@ private fun WorkspaceNode(
     open: Boolean,
     onToggle: () -> Unit,
     menu: @Composable (expanded: Boolean, onDismiss: () -> Unit) -> Unit,
+    onOpen: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -277,6 +292,15 @@ private fun WorkspaceNode(
             if (meta != null) {
                 Spacer(Modifier.width(8.dp))
                 MetaText(meta)
+            }
+            if (onOpen != null) {
+                Spacer(Modifier.weight(1f))
+                Icon(
+                    Icons.Outlined.Terminal,
+                    contentDescription = "Open $name",
+                    tint = MottyColors.textSecondary,
+                    modifier = Modifier.size(20.dp).clickable(onClick = onOpen),
+                )
             }
         }
         menu(expanded) { expanded = false }
@@ -296,17 +320,17 @@ private fun WorkspaceMenu(name: String, expanded: Boolean, onDismiss: () -> Unit
     PopoverMenu(expanded = expanded, onDismissRequest = { git = false; onDismiss() }) {
         if (git) {
             PopoverBack("Git") { git = false }
-            PopoverItem("Pull", { run("git pull in $name") }, Icons.Outlined.CloudDownload)
-            PopoverItem("Push", { run("git push in $name") }, Icons.Outlined.CloudUpload)
-            PopoverItem("Fetch", { run("git fetch in $name") }, Icons.Outlined.Refresh)
-            PopoverItem("Branches…", { run("pick a branch of $name") }, Icons.AutoMirrored.Outlined.CallSplit)
+            PopoverItem("Pull", { run("git pull in $name") }, Icons.Outlined.CloudDownload, inactive = true)
+            PopoverItem("Push", { run("git push in $name") }, Icons.Outlined.CloudUpload, inactive = true)
+            PopoverItem("Fetch", { run("git fetch in $name") }, Icons.Outlined.Refresh, inactive = true)
+            PopoverItem("Branches…", { run("pick a branch of $name") }, Icons.AutoMirrored.Outlined.CallSplit, inactive = true)
         } else {
-            PopoverItem("Agent…", { run("start an agent in $name") }, Icons.Outlined.AutoAwesome)
-            PopoverItem("New tab", { run("open a new tab in $name") }, Icons.Outlined.Add)
-            PopoverItem("Git", { git = true }, submenu = true, leading = Icons.AutoMirrored.Outlined.CallSplit)
-            PopoverItem("Rename…", { run("rename $name") }, Icons.Outlined.Edit)
+            PopoverItem("Agent…", { run("start an agent in $name") }, Icons.Outlined.AutoAwesome, inactive = true)
+            PopoverItem("New tab", { run("open a new tab in $name") }, Icons.Outlined.Add, inactive = true)
+            PopoverItem("Git", { git = true }, submenu = true, leading = Icons.AutoMirrored.Outlined.CallSplit, inactive = true)
+            PopoverItem("Rename…", { run("rename $name") }, Icons.Outlined.Edit, inactive = true)
             PopoverGap()
-            PopoverItem("Close workspace", { run("close $name") }, Icons.Filled.Close, destructive = true)
+            PopoverItem("Close workspace", { run("close $name") }, Icons.Filled.Close, destructive = true, inactive = true)
         }
     }
 }
@@ -332,11 +356,11 @@ private fun PaneRow(name: String, live: Boolean, connected: Boolean, onClick: ()
             trailing = { if (live) StatusDot(if (connected) MottyColors.ok else MottyColors.attention) },
         )
         PopoverMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            PopoverItem("Split right", { run("split $name to the right") }, Icons.Outlined.VerticalSplit)
-            PopoverItem("Split down", { run("split $name downwards") }, Icons.Outlined.HorizontalSplit)
-            PopoverItem("Rename…", { run("rename $name") }, Icons.Outlined.Edit)
+            PopoverItem("Split right", { run("split $name to the right") }, Icons.Outlined.VerticalSplit, inactive = true)
+            PopoverItem("Split down", { run("split $name downwards") }, Icons.Outlined.HorizontalSplit, inactive = true)
+            PopoverItem("Rename…", { run("rename $name") }, Icons.Outlined.Edit, inactive = true)
             PopoverGap()
-            PopoverItem("Close pane", { run("close $name") }, Icons.Filled.Close, destructive = true)
+            PopoverItem("Close pane", { run("close $name") }, Icons.Filled.Close, destructive = true, inactive = true)
         }
     }
 }
@@ -393,7 +417,7 @@ private fun SidebarAgentRow(agent: Agent, twoLines: Boolean, onClick: () -> Unit
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    MetaText("${agent.project}  ·  ${agent.model} ${agent.context}%")
+                    MetaText(if (agent.live != null) listOf(agent.project, agent.model).filter { it.isNotEmpty() }.joinToString("  ·  ") else "${agent.project}  ·  ${agent.model} ${agent.context}%")
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     MetaText(ago(agent.minutesAgo))
@@ -420,4 +444,4 @@ private fun SidebarAgentRow(agent: Agent, twoLines: Boolean, onClick: () -> Unit
 }
 
 private fun spaceMeta(space: Workspace): String =
-    space.branch + (if (space.dirty) " *" else "") + (if (space.unpushed > 0) " ↑${space.unpushed}" else "")
+    space.branch.ifEmpty { space.multiplexer } + (if (space.dirty) " *" else "") + (if (space.unpushed > 0) " ↑${space.unpushed}" else "")

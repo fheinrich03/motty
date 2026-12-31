@@ -70,7 +70,7 @@ import dev.motty.ui.design.StatusDot
 import dev.motty.ui.design.TextAction
 import dev.motty.ui.design.previewToast
 
-/** A host in the Spaces list: a saved host ([real]) or one from the sample data. */
+/** A host in the Spaces list: a saved host ([real]) or one only a test's sample inbox knows. */
 data class SpacesHost(val name: String, val multiplexers: List<String>, val real: Boolean)
 
 /** The open terminal, shown as a space on its host. */
@@ -90,6 +90,8 @@ class SpacesActions(
     val reply: (Agent) -> Unit,
     val newWorkspace: (host: String, multiplexer: String) -> Unit,
     val openLive: () -> Unit,
+    /** Attaches the space's tmux session in the terminal. */
+    val openSpace: (Workspace) -> Unit,
     val closeLive: () -> Unit,
     val toolbarSettings: () -> Unit,
     val newAgent: (Workspace) -> Unit,
@@ -209,7 +211,7 @@ fun LazyListScope.spacesItems(
         }
         if (inactive.isNotEmpty() && filter.showInactive) {
             item(key = "space-inactive-${host.name}") {
-                InactiveSpacesCard(inactive, agentsIn, open = host.name in inactiveOpen, onToggle = { onToggleInactive(host.name) })
+                InactiveSpacesCard(inactive, agentsIn, open = host.name in inactiveOpen, onToggle = { onToggleInactive(host.name) }, onOpen = actions.openSpace)
             }
         }
         if (host.real && liveHere == null && spaces.isEmpty()) {
@@ -262,14 +264,7 @@ private fun SpacesHostHeader(host: SpacesHost, onNew: (multiplexer: String) -> U
                         onNew(open)
                     }, leading = Icons.Outlined.Add)
                     PopoverGap()
-                    PopoverCaption("Recently closed")
-                    if (host.real) {
-                        PopoverCaption("Nothing closed yet")
-                    } else {
-                        PopoverItem("notes-archive", { menu = false; previewToast(context, "reopen notes-archive") }, leading = Icons.Outlined.Folder)
-                        PopoverDivider()
-                        PopoverItem("Clear list", { menu = false; previewToast(context, "forget recently closed workspaces") }, leading = Icons.Outlined.DeleteOutline)
-                    }
+                    PopoverItem("Recently closed", { menu = false; previewToast(context, "reopen a recently closed workspace") }, leading = Icons.Outlined.Folder, inactive = true)
                 }
             }
         }
@@ -316,7 +311,7 @@ private fun SpaceCard(space: Workspace, agents: List<Agent>, actions: SpacesActi
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .combinedClickable(onClick = { previewToast(context, "open ${space.name} in the terminal") }, onLongClick = { menu = true })
+                        .combinedClickable(onClick = { actions.openSpace(space) }, onLongClick = { menu = true })
                         .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
@@ -336,11 +331,12 @@ private fun SpaceCard(space: Workspace, agents: List<Agent>, actions: SpacesActi
             }
         }
         PopoverMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            PopoverItem("Agent…", { menu = false; actions.newAgent(space) }, Icons.Outlined.AutoAwesome)
-            PopoverItem("New tab", { menu = false; previewToast(context, "open a new tab in ${space.name}") }, Icons.Outlined.Add)
-            PopoverItem("Rename…", { menu = false; previewToast(context, "rename ${space.name}") }, Icons.Outlined.Edit)
+            PopoverItem("Open in terminal", { menu = false; actions.openSpace(space) }, Icons.Outlined.Terminal)
+            PopoverItem("Agent…", { menu = false; actions.newAgent(space) }, Icons.Outlined.AutoAwesome, inactive = true)
+            PopoverItem("New tab", { menu = false; previewToast(context, "open a new tab in ${space.name}") }, Icons.Outlined.Add, inactive = true)
+            PopoverItem("Rename…", { menu = false; previewToast(context, "rename ${space.name}") }, Icons.Outlined.Edit, inactive = true)
             PopoverGap()
-            PopoverItem("Close workspace", { menu = false; previewToast(context, "close ${space.name}") }, Icons.Filled.Close, destructive = true)
+            PopoverItem("Close workspace", { menu = false; previewToast(context, "close ${space.name}") }, Icons.Filled.Close, destructive = true, inactive = true)
         }
     }
 }
@@ -362,7 +358,12 @@ private fun SpaceAgentRow(agent: Agent, actions: SpacesActions) {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(agent.title, style = MottyType.rowTitle, color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val status = if (agent.state == AgentState.NEEDS_YOU) "wants you" else "${agent.model} · ${100 - agent.context} % left"
+                // motty-host reports no context usage, so real agents show only their model.
+                val status = when {
+                    agent.state == AgentState.NEEDS_YOU -> "wants you"
+                    agent.live != null -> agent.model.ifEmpty { agent.kind.label }
+                    else -> "${agent.model} · ${100 - agent.context} % left"
+                }
                 MetaText(status, color = if (agent.state == AgentState.NEEDS_YOU) MottyColors.attention else MottyColors.textSecondary)
             }
             Column(horizontalAlignment = Alignment.End) {
@@ -376,8 +377,7 @@ private fun SpaceAgentRow(agent: Agent, actions: SpacesActions) {
 
 /** Spaces without a running agent, folded into one card that opens into a list. */
 @Composable
-private fun InactiveSpacesCard(spaces: List<Workspace>, agentsIn: (Workspace) -> List<Agent>, open: Boolean, onToggle: () -> Unit) {
-    val context = LocalContext.current
+private fun InactiveSpacesCard(spaces: List<Workspace>, agentsIn: (Workspace) -> List<Agent>, open: Boolean, onToggle: () -> Unit, onOpen: (Workspace) -> Unit) {
     val idle = spaces.sumOf { space -> agentsIn(space).size }
     SpaceSurface {
         Column {
@@ -399,7 +399,7 @@ private fun InactiveSpacesCard(spaces: List<Workspace>, agentsIn: (Workspace) ->
                 for (space in spaces) {
                     val agents = agentsIn(space)
                     Row(
-                        Modifier.fillMaxWidth().clickable { previewToast(context, "open ${space.name} in the terminal") }.padding(horizontal = 18.dp, vertical = 11.dp),
+                        Modifier.fillMaxWidth().clickable { onOpen(space) }.padding(horizontal = 18.dp, vertical = 11.dp).testTag("space-open-${space.key}"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -410,7 +410,7 @@ private fun InactiveSpacesCard(spaces: List<Workspace>, agentsIn: (Workspace) ->
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        MetaText(listOf(space.branch + if (space.dirty) " *" else "", if (agents.isEmpty()) "no agents" else "${agents.size} idle").joinToString(" · "))
+                        MetaText(listOf(space.branch.ifEmpty { space.multiplexer } + if (space.dirty) " *" else "", if (agents.isEmpty()) "no agents" else "${agents.size} idle").joinToString(" · "))
                     }
                 }
             }
@@ -426,5 +426,5 @@ private fun spaceMeta(space: Workspace): String {
         1 -> " · 1 shell"
         else -> " · ${space.shells.size} shells"
     }
-    return "${space.branch}$dirty$unpushed$shells"
+    return "${space.branch.ifEmpty { space.multiplexer }}$dirty$unpushed$shells"
 }

@@ -46,6 +46,12 @@ object HostAgents {
         }
     }
 
+    /** Every tmux session the report lists, with or without agents. */
+    fun parseSessionNames(text: String): List<String> {
+        val sessions = JSONObject(text).optJSONArray("sessions") ?: return emptyList()
+        return (0 until sessions.length()).map { sessions.getJSONObject(it).getString("name") }
+    }
+
     private fun parseAgent(tmuxSession: String, json: JSONObject) = HostAgent(
         agent = json.optString("agent"),
         status = json.optString("status"),

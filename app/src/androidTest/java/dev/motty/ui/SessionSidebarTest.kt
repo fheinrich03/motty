@@ -8,12 +8,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.motty.MainActivity
+import dev.motty.features.Features
 import dev.motty.session.SessionTarget
 import dev.motty.terminal.TerminalSession
 import dev.motty.terminal.render.TerminalSurfaceView
 import dev.motty.ui.terminal.LiveTarget
 import dev.motty.ui.terminal.SessionSidebar
 import dev.motty.ui.design.MottyTheme
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,8 +26,15 @@ class SessionSidebarTest {
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()
 
+    @After
+    fun realInbox() {
+        Features.inboxOverride = null
+    }
+
     @Test
     fun opensSwitchesAndClosesBackToTheTerminal() {
+        // The sidebar lists what the inbox reports; here the sample hosts, not the test hosts.
+        Features.inboxOverride = Features.agents
         TerminalSession().use { session ->
             rule.runOnUiThread {
                 rule.activity.setContent {

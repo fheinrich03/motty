@@ -64,16 +64,16 @@ class SessionPickerRequest(
     val answer = CompletableDeferred<SessionTarget?>()
 }
 
-private enum class PickerTab(val label: String) { TMUX("Tmux"), HERDR("Herdr"), RECENT("Recent") }
+private enum class PickerTab(val label: String) { TMUX("Tmux"), HERDR("Herdr") }
 
 /**
- * The session picker after connecting: a tab per installed multiplexer (tmux, herdr), recent
- * project folders (preview), and Skip or Back for a plain shell.
+ * The session picker after connecting: a tab per installed multiplexer (tmux, herdr), and Skip or
+ * Back for a plain shell.
  */
 @Composable
 fun SessionPickerDialog(request: SessionPickerRequest, onAnswer: (SessionTarget?) -> Unit) {
     val tabs = remember(request) {
-        listOfNotNull(PickerTab.TMUX.takeIf { request.tmux != null }, PickerTab.HERDR.takeIf { request.herdr != null }, PickerTab.RECENT)
+        listOfNotNull(PickerTab.TMUX.takeIf { request.tmux != null }, PickerTab.HERDR.takeIf { request.herdr != null }).ifEmpty { listOf(PickerTab.TMUX) }
     }
     // Open on the first multiplexer that has sessions.
     var tab by remember(request) {
@@ -97,7 +97,6 @@ fun SessionPickerDialog(request: SessionPickerRequest, onAnswer: (SessionTarget?
                 when (tab) {
                     PickerTab.TMUX -> TmuxTab(request.tmux.orEmpty(), onAnswer)
                     PickerTab.HERDR -> HerdrTab(request.herdr.orEmpty(), onAnswer)
-                    PickerTab.RECENT -> RecentTab(request.hostLabel)
                 }
             }
         }
@@ -157,28 +156,6 @@ private fun workspaceMeta(session: String, workspace: HerdrWorkspace): String {
     val tabs = if (workspace.tabs == 1) "1 tab" else "${workspace.tabs} tabs"
     val status = workspace.agentStatus.takeIf { it == "working" || it == "blocked" || it == "done" }
     return listOfNotNull(session, tabs, status).joinToString(" · ")
-}
-
-@Composable
-private fun RecentTab(hostLabel: String) {
-    val context = LocalContext.current
-    Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        PreviewMarker()
-        Text("Folders your agents worked in. Opens a new tmux session there.", style = MottyType.rowSubtitle, color = MottyColors.textSecondary)
-    }
-    for (dir in Features.picker.recent(hostLabel)) {
-        Row(
-            Modifier.fillMaxWidth().clickable { previewToast(context, "open ${dir.parent}/${dir.name} in tmux") }.padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AgentAvatar(dir.agent, size = 24.dp)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(dir.name, style = MottyType.rowTitle, color = MottyColors.text)
-                MetaText("${dir.parent} · ${dir.ago}")
-            }
-        }
-    }
 }
 
 @Composable

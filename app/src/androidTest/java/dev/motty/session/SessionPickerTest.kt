@@ -7,7 +7,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.motty.features.Features
 import dev.motty.herdr.HerdrSession
 import dev.motty.herdr.HerdrWorkspace
 import dev.motty.tmux.TmuxSession
@@ -100,10 +99,9 @@ class SessionPickerTest {
     }
 
     @Test
-    fun recentTabComposes() {
+    fun offersNoSampleFolders() {
         show()
-        rule.onNodeWithText("Recent").performClick()
-        rule.onNodeWithText(Features.picker.recent("devbox").first().name).assertExists()
+        rule.onNodeWithText("Recent").assertDoesNotExist()
         rule.runOnIdle { assertEquals(emptyList<SessionTarget?>(), answers) }
     }
 }

@@ -165,13 +165,12 @@ private fun HomeHeader(model: MottyViewModel, leading: @Composable () -> Unit) {
 }
 
 /**
- * Agent-focused Home: Inbox (every agent by state) or Spaces (each host's workspaces with their
- * agents), the usage ring and the Chief button. The open terminal shows up as a space on its host.
+ * Agent-focused Home: Inbox (every agent by state) or Spaces (each host's tmux sessions with their
+ * agents) and the Chief button. The open terminal shows up as a space on its host.
  */
 @Composable
 private fun AgentHome(model: MottyViewModel) {
     val context = LocalContext.current
-    val agents = Features.agents
     val inbox = Features.inbox(context)
     var spaces by rememberSaveable { mutableStateOf(true) }
     var idleExpanded by rememberSaveable { mutableStateOf(false) }
@@ -180,10 +179,11 @@ private fun AgentHome(model: MottyViewModel) {
     var inactiveOpen by remember { mutableStateOf(setOf<String>()) }
     var replyTo by remember { mutableStateOf<Agent?>(null) }
     val savedHosts = model.hosts.map { SpacesHost(it.label, listOf("tmux"), real = true) }
-    val sampleHosts = agents.workspaces.groupBy { it.host }
+    // Only a test's stand-in inbox reports hosts that are not saved.
+    val otherHosts = inbox.workspaces.groupBy { it.host }
         .filterKeys { name -> savedHosts.none { it.name == name } }
         .map { (name, list) -> SpacesHost(name, list.map { it.multiplexer }.distinct(), real = false) }
-    val hosts = savedHosts + sampleHosts
+    val hosts = savedHosts + otherHosts
     val live = model.sessionHost?.let { LiveSpace(it.label, model.sessionTarget?.name ?: "shell", it.transport(), model.connected) }
     val actions = SpacesActions(
         openAgent = { openAgent(model, context, it) },
@@ -193,6 +193,10 @@ private fun AgentHome(model: MottyViewModel) {
             if (host != null) model.connect(host) else previewToast(context, "start a new $multiplexer workspace on $hostName")
         },
         openLive = { model.nav.bringToFront(Route.Terminal) },
+        openSpace = { space ->
+            val host = model.hosts.firstOrNull { it.label == space.host }
+            if (host != null) model.openLink(AgentNotifier.deepLink(host.id, space.name)) else previewToast(context, "open ${space.name} in the terminal")
+        },
         closeLive = model::disconnect,
         toolbarSettings = { model.nav.push(Route.Toolbar) },
         newAgent = { model.nav.sheet = Sheet.NewAgent(it.key) },
@@ -207,7 +211,6 @@ private fun AgentHome(model: MottyViewModel) {
                         onSelect = { spaces = it == 1 },
                     )
                     if (inbox.needsYouCount > 0) StatusDot(MottyColors.attention, Modifier.padding(start = 8.dp).testTag("home-needs-you"))
-                    if (spaces) PreviewMarker(Modifier.padding(start = 8.dp))
                 }
             }
             Refreshable(
@@ -275,8 +278,8 @@ private fun AgentHome(model: MottyViewModel) {
                         }
                         spacesItems(
                             hosts = hosts,
-                            workspaces = agents.workspaces,
-                            agentsIn = agents::agentsIn,
+                            workspaces = inbox.workspaces,
+                            agentsIn = inbox::agentsIn,
                             live = live,
                             filter = filter,
                             inactiveOpen = inactiveOpen,
@@ -287,16 +290,11 @@ private fun AgentHome(model: MottyViewModel) {
                 }
             }
         }
-        UsageRing(
-            Features.usage.accounts,
-            onClick = { model.nav.sheet = Sheet.Usage },
-            modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(20.dp),
-        )
         if (AppSettings.chiefButton.value) {
             AccentFab(
                 Icons.AutoMirrored.Outlined.Chat,
                 "Chief",
-                onClick = { if (agents.chief != null) model.nav.push(Route.Chief) else model.nav.sheet = Sheet.ChiefSetup },
+                onClick = { if (Features.agents.chief != null) model.nav.push(Route.Chief) else model.nav.sheet = Sheet.ChiefSetup },
                 modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp).testTag("home-chief"),
             )
         }
@@ -304,13 +302,13 @@ private fun AgentHome(model: MottyViewModel) {
     replyTo?.let { agent -> ReplyDialog(agent, onDismiss = { replyTo = null }) }
 }
 
-/** Shown on Spaces until the first host is saved; the spaces under it are samples. */
+/** Shown until the first host is saved. */
 @Composable
 private fun FirstHostCard(onAdd: () -> Unit) {
     CardGroup(Modifier.padding(vertical = 8.dp)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Connect a computer", style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = MottyColors.text)
-            Footnote("Add a host to open its terminal and tmux sessions here. The spaces below are samples.")
+            Footnote("Add a host to open its terminal and tmux sessions here. With motty-host on it, its agents show up too.")
             PrimaryButton("Add host", onAdd, Modifier.testTag("home-add"))
         }
     }
@@ -351,11 +349,6 @@ private fun TerminalHome(model: MottyViewModel) {
                 }
             }
         }
-        UsageRing(
-            Features.usage.accounts,
-            onClick = { model.nav.sheet = Sheet.Usage },
-            modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(20.dp),
-        )
         AccentFab(
             Icons.Outlined.Add,
             "Add host",

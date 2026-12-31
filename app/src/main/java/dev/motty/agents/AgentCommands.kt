@@ -19,6 +19,12 @@ object AgentCommands {
     fun sessions(client: SSHClient, helperPath: String?): List<HostAgent> =
         HostAgents.parseSessions(HostHelper.run(client, helperPath, listOf("sessions", "--json")))
 
+    /** The host's tmux session names and the agents in them, from one `sessions --json`. */
+    fun sessionsAndAgents(client: SSHClient, helperPath: String?): Pair<List<String>, List<HostAgent>> {
+        val report = HostHelper.run(client, helperPath, listOf("sessions", "--json"))
+        return HostAgents.parseSessionNames(report) to HostAgents.parseSessions(report)
+    }
+
     /** Hands allow or deny to the hook that waits on [requestId]. */
     fun answer(client: SSHClient, helperPath: String?, requestId: String, allow: Boolean) =
         checkReport(HostHelper.run(client, helperPath, listOf("answer", "--json", requestId, if (allow) "allow" else "deny")))

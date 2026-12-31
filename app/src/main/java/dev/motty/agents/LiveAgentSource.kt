@@ -37,8 +37,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.schmizz.sshj.SSHClient
 import java.time.Instant
 
-/** What the inbox knows about one saved host: its agents, or why it has none to show. */
-data class HostInbox(val hostId: String, val label: String, val agents: List<Agent>, val problem: String? = null)
+/** What the inbox knows about one saved host: its tmux sessions and agents, or why it has none to show. */
+data class HostInbox(
+    val hostId: String,
+    val label: String,
+    val agents: List<Agent>,
+    val problem: String? = null,
+    val sessions: List<String> = emptyList(),
+)
 
 /**
  * The agents on the saved hosts, read from motty-host over SSH (`sessions --json`). It fetches
@@ -74,7 +80,14 @@ class LiveAgentSource(
 
     override val agents: List<Agent> get() = inboxes.flatMap { it.agents }
 
-    override val workspaces: List<Workspace> get() = emptyList()
+    /** Every tmux session on the saved hosts, as Spaces and the terminal sidebar show them. */
+    override val workspaces: List<Workspace>
+        get() = inboxes.flatMap { inbox ->
+            inbox.sessions.map { name -> Workspace(host = inbox.label, name = name, branch = "", unpushed = 0, multiplexer = "tmux", shells = emptyList()) }
+        }
+
+    override fun agentsIn(workspace: Workspace): List<Agent> =
+        agents.filter { it.host == workspace.host && it.live?.tmuxSession == workspace.name && !it.archived }
 
     /** Hosts that could not be asked, with the reason. */
     val problems: List<HostInbox> get() = inboxes.filter { it.problem != null }
@@ -121,7 +134,7 @@ class LiveAgentSource(
     private fun apply(inbox: HostInbox) {
         val previous = inboxes.firstOrNull { it.hostId == inbox.hostId }
         // A failed fetch keeps the agents seen last, with the reason next to them.
-        val merged = if (inbox.problem != null && previous != null) inbox.copy(agents = previous.agents) else inbox
+        val merged = if (inbox.problem != null && previous != null) inbox.copy(agents = previous.agents, sessions = previous.sessions) else inbox
         inboxes = (inboxes.filterNot { it.hostId == inbox.hostId } + merged).sortedBy { it.label.lowercase() }
     }
 
@@ -142,9 +155,9 @@ class LiveAgentSource(
         problemWith(host)?.let { return HostInbox(host.id, host.label, emptyList(), it) }
         return withContext(Dispatchers.IO) {
             try {
-                val found = withHost(host) { client, helper -> AgentCommands.sessions(client, helper) }
+                val (sessions, found) = withHost(host) { client, helper -> AgentCommands.sessionsAndAgents(client, helper) }
                 val now = Instant.now()
-                HostInbox(host.id, host.label, found.map { HostAgents.toAgent(host, it, now) })
+                HostInbox(host.id, host.label, found.map { HostAgents.toAgent(host, it, now) }, sessions = sessions)
             } catch (e: HelperMissingException) {
                 HostInbox(host.id, host.label, emptyList(), "motty-host is not installed.")
             } catch (e: Exception) {

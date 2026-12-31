@@ -524,14 +524,13 @@ private fun LiveComposer(chat: LiveChat, actions: ChatActions) {
                     PopoverItem("Photos", {
                         menu = false
                         previewToast(context, "attach an image")
-                    }, Icons.Outlined.Image)
+                    }, Icons.Outlined.Image, inactive = true)
                     PopoverItem("File", {
                         menu = false
                         previewToast(context, "upload a file to the host")
-                    }, Icons.Outlined.Description)
+                    }, Icons.Outlined.Description, inactive = true)
                 }
             }
-            PreviewMarker()
             val terminal = actions.terminal
             if (terminal != null) TextAction(">_", terminal, color = MottyColors.text)
             Spacer(Modifier.weight(1f))

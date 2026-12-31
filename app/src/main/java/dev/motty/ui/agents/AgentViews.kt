@@ -284,24 +284,26 @@ fun AgentPopover(agent: Agent, expanded: Boolean, onDismiss: () -> Unit, onReply
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, value))
         done(if (live != null) "Copied $label" else "Copied (sample id)")
     }
+    // For a real agent only reply, open and the ids work yet.
+    val inactive = live != null
     PopoverMenu(expanded = expanded, onDismissRequest = onDismiss) {
         PopoverItem("Reply", { onDismiss(); onReply(agent) }, Icons.AutoMirrored.Outlined.Reply)
         if (live != null) PopoverItem("Open in terminal", { onDismiss(); onTerminal(agent) }, Icons.Outlined.Terminal)
         if (agent.muted) {
-            PopoverItem("Unmute notifications", { agents.setMuted(agent.id, false); done() }, Icons.Outlined.Notifications)
+            PopoverItem("Unmute notifications", { agents.setMuted(agent.id, false); done() }, Icons.Outlined.Notifications, inactive = inactive)
         } else {
-            PopoverItem("Mute notifications", { agents.setMuted(agent.id, true); done() }, Icons.Outlined.NotificationsOff)
+            PopoverItem("Mute notifications", { agents.setMuted(agent.id, true); done() }, Icons.Outlined.NotificationsOff, inactive = inactive)
         }
         if (agent.chief) {
-            PopoverItem("Remove Chief", { agents.setChief(agent.id, false); done() }, Icons.Outlined.EmojiEvents)
+            PopoverItem("Remove Chief", { agents.setChief(agent.id, false); done() }, Icons.Outlined.EmojiEvents, inactive = inactive)
         } else {
-            PopoverItem("Make Chief", { agents.setChief(agent.id, true); done("${agent.title} is Chief") }, Icons.Outlined.EmojiEvents)
+            PopoverItem("Make Chief", { agents.setChief(agent.id, true); done(if (inactive) null else "${agent.title} is Chief") }, Icons.Outlined.EmojiEvents, inactive = inactive)
         }
         PopoverGap()
-        PopoverItem("New pane", { done("$NOT_ACTIVE: open a new pane next to this agent") }, Icons.Outlined.Add)
-        PopoverItem("Rename…", { agents.rename(agent.id, agent.title + " (renamed)"); done() }, Icons.Outlined.Edit)
-        PopoverItem("Hand off…", { done("$NOT_ACTIVE: hand the task to another agent") }, Icons.Outlined.Handshake)
-        PopoverItem("Move to…", { done("$NOT_ACTIVE: move to another workspace") }, Icons.AutoMirrored.Outlined.DriveFileMove)
+        PopoverItem("New pane", { done("$NOT_ACTIVE: open a new pane next to this agent") }, Icons.Outlined.Add, inactive = true)
+        PopoverItem("Rename…", { agents.rename(agent.id, agent.title + " (renamed)"); done() }, Icons.Outlined.Edit, inactive = inactive)
+        PopoverItem("Hand off…", { done("$NOT_ACTIVE: hand the task to another agent") }, Icons.Outlined.Handshake, inactive = true)
+        PopoverItem("Move to…", { done("$NOT_ACTIVE: move to another workspace") }, Icons.AutoMirrored.Outlined.DriveFileMove, inactive = true)
         PopoverGap()
         if (live == null) {
             PopoverItem("Copy session ID", { copy("session id", "sample-${agent.id}") }, Icons.Outlined.Tag)
@@ -311,7 +313,7 @@ fun AgentPopover(agent: Agent, expanded: Boolean, onDismiss: () -> Unit, onReply
             PopoverItem("Copy tmux ID", { copy("tmux pane ID", live.pane) }, Icons.Outlined.Tag)
         }
         PopoverGap()
-        PopoverItem("Close agent", { agents.close(agent.id); done() }, Icons.Filled.Close, destructive = true)
+        PopoverItem("Close agent", { agents.close(agent.id); done() }, Icons.Filled.Close, destructive = true, inactive = inactive)
     }
 }
 

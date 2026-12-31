@@ -45,7 +45,7 @@ import dev.motty.ui.design.TextAction
  * state and inline approvals. Pull down to ask the hosts again.
  */
 @Composable
-fun InboxScreen(onOpen: (Agent) -> Unit, onUsage: () -> Unit, onBack: () -> Unit, onTerminal: (Agent) -> Unit = {}) {
+fun InboxScreen(onOpen: (Agent) -> Unit, onBack: () -> Unit, onTerminal: (Agent) -> Unit = {}) {
     val context = LocalContext.current
     val source = Features.inbox(context)
     val live = source as? LiveAgentSource
@@ -119,11 +119,6 @@ fun InboxScreen(onOpen: (Agent) -> Unit, onUsage: () -> Unit, onBack: () -> Unit
                 )
                 inboxNotes(source)
             }
-            UsageRing(
-                Features.usage.accounts,
-                onClick = onUsage,
-                modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(20.dp),
-            )
         }
     }
     replyTo?.let { agent -> ReplyDialog(agent, onDismiss = { replyTo = null }) }
