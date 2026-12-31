@@ -116,13 +116,24 @@ fun Release.dateText(zone: ZoneId = ZoneId.systemDefault()): String = DATE_FORMA
  */
 object ReleaseSearch {
     fun search(query: String, releases: List<Release>, zone: ZoneId = ZoneId.systemDefault()): List<Release> {
-        val terms = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val terms = terms(query)
         if (terms.isEmpty()) return releases
         return releases
             .mapNotNull { release -> score(terms, haystack(release, zone))?.let { release to it } }
             .sortedWith(compareByDescending<Pair<Release, Int>> { it.second }.thenByDescending { it.first.published })
             .map { it.first }
     }
+
+    /**
+     * Whether a release matches every word of [query] as a substring. Letters in order match
+     * almost any date or sha, so only this says the build searched for is loaded.
+     */
+    fun hasExactMatch(query: String, releases: List<Release>, zone: ZoneId = ZoneId.systemDefault()): Boolean {
+        val terms = terms(query)
+        return releases.any { release -> haystack(release, zone).let { text -> terms.all { it in text } } }
+    }
+
+    private fun terms(query: String): List<String> = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
 
     private fun haystack(release: Release, zone: ZoneId): String {
         val date = release.dateText(zone)

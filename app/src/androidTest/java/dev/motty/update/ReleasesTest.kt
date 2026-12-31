@@ -103,4 +103,18 @@ class ReleasesTest {
         // A substring hit ranks above an in-order one: 2027-01-03's text also holds 2…0…2…7-0…1-0…1.
         assertEquals(listOf("snapshot-main-20270101-080000-aaaaaaa", "snapshot-main-20270103-090000-ccccccc"), search("2027-01-01"))
     }
+
+    @Test
+    fun onlyExactMatchesStopTheSearchForOlderBuilds() {
+        val snapshots = releases.filter { it.prerelease }
+        assertTrue(ReleaseSearch.hasExactMatch("2027-01-01", snapshots, ZoneOffset.UTC))
+        assertTrue(ReleaseSearch.hasExactMatch("main de3ed94", snapshots, ZoneOffset.UTC))
+        // The texts of 2027-01-03 and 2027-01-01 hold 2027-01-02 letter by letter, but no build of that day is loaded.
+        assertEquals(
+            listOf("snapshot-main-20270103-090000-ccccccc", "snapshot-main-20270101-080000-aaaaaaa"),
+            ReleaseSearch.search("2027-01-02", snapshots, ZoneOffset.UTC).map { it.tag },
+        )
+        assertFalse(ReleaseSearch.hasExactMatch("2027-01-02", snapshots, ZoneOffset.UTC))
+        assertFalse(ReleaseSearch.hasExactMatch("fffffff", snapshots, ZoneOffset.UTC))
+    }
 }

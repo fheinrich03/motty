@@ -140,8 +140,8 @@ object Updater {
     fun matches(): List<Release> = ReleaseSearch.search(query, snapshots)
 
     /**
-     * Filters the snapshots by [text]. When nothing loaded matches, older pages are fetched
-     * (after a short pause for typing) until one matches or every release is loaded.
+     * Filters the snapshots by [text]. Unless a loaded snapshot matches every word exactly, older
+     * pages are fetched (after a short pause for typing) until one does or every release is loaded.
      */
     fun search(text: String) {
         query = text
@@ -150,7 +150,7 @@ object Updater {
         if (text.isBlank()) return
         searchJob = scope.launch {
             delay(SEARCH_PAUSE_MS)
-            while (matches().isEmpty() && !allLoaded) {
+            while (!ReleaseSearch.hasExactMatch(text, snapshots) && !allLoaded) {
                 searchingOlder = true
                 if (!loadNextPage()) break
             }
