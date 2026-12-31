@@ -51,6 +51,9 @@ sealed class Route(val title: String, val moshi: String, val status: Status) {
 
     data object HomeSettings : Route("Start", "Settings › General › Start", Status.PARTLY)
 
+    /** Install stable releases and, if wanted, snapshots from GitHub. */
+    data object Updates : Route("Updates", "motty only: in-app updates from GitHub releases", Status.REAL)
+
     data class SettingsPage(val page: Page) : Route(page.title, page.moshi, page.status)
 
     companion object {
@@ -75,6 +78,7 @@ sealed class Route(val title: String, val moshi: String, val status: Status) {
             add(Keys)
             add(Toolbar)
             add(HomeSettings)
+            add(Updates)
             Page.entries.forEach { add(SettingsPage(it)) }
         }
     }

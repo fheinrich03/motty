@@ -57,6 +57,8 @@ import dev.motty.ui.settings.HostsScreen
 import dev.motty.ui.settings.PageActions
 import dev.motty.ui.settings.SettingsPageScreen
 import dev.motty.ui.settings.SettingsScreen
+import dev.motty.ui.settings.UpdatesScreen
+import dev.motty.update.Updater
 import dev.motty.ui.settings.transport
 import dev.motty.ui.terminal.LiveTarget
 import dev.motty.ui.terminal.SessionSidebar
@@ -87,6 +89,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         model.onForeground()
         LiveAgentSource.get(this).refresh()
+        // Back from Android's "Install unknown apps" page: continue a waiting update.
+        Updater.resumeAfterPermission(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -274,6 +278,7 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
             InputSettingsScreen(settings = store.settings, onChange = store::update, onClose = back)
         }
         Route.HomeSettings -> HomeSettingsScreen(style = model.homeStyle, onStyle = { model.homeStyle = it }, onBack = back)
+        Route.Updates -> UpdatesScreen(onBack = back)
         is Route.SettingsPage -> SettingsPageScreen(route, actions, onBack = back)
         Route.Inbox -> InboxScreen(
             onOpen = { openAgent(model, context, it) },

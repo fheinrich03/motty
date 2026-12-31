@@ -54,6 +54,9 @@ object AppSettings {
     val headerWebServers = BoolSetting("home.iconWeb", true)
     val headerInbox = BoolSetting("home.iconInbox", true)
 
+    /** Settings › Updates › Snapshots: list and install the unstable builds of main too. */
+    val snapshotUpdates = BoolSetting("updates.snapshots", false)
+
     const val TOOL_CALLS_ALL = 0
     const val TOOL_CALLS_HIDE_SUCCESSFUL = 1
     const val TOOL_CALLS_HIDE_ALL = 2

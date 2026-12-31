@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.runtime.Composable
@@ -136,6 +137,13 @@ fun SettingsScreen(
             SectionLabel("General")
             CardGroup {
                 ListRow("Start", icon = Icons.Outlined.Home, value = startValue.ifEmpty { null }, onClick = { onOpen(Route.HomeSettings) })
+                RowDivider()
+                ListRow(
+                    "Updates",
+                    icon = Icons.Outlined.SystemUpdate,
+                    subtitle = if (AppSettings.snapshotUpdates.value) "Stable releases and snapshots" else "Stable releases from GitHub",
+                    onClick = { onOpen(Route.Updates) },
+                )
             }
 
             SectionLabel("Help")

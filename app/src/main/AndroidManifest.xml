@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Pair with a QR code: the scanner asks for the camera when it opens; pasting the code works without -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Settings › Updates hands a downloaded release APK to Android's package installer -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-feature
         android:name="android.hardware.camera"
@@ -73,6 +75,11 @@
                 <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
             </intent-filter>
         </service>
+        <!-- Settings › Updates: the package installer's answer (confirm, installed or refused) -->
+        <receiver
+            android:name=".update.InstallResultReceiver"
+            android:exported="false" />
+
         <!-- The QR scanner (ZXing) follows the phone's orientation instead of its landscape default -->
         <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
