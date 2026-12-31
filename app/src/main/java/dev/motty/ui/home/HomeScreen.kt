@@ -49,8 +49,10 @@ import android.content.Context
 import dev.motty.agents.LiveAgentSource
 import dev.motty.features.Features
 import dev.motty.features.agents.Agent
+import dev.motty.features.agents.AgentKind
 import dev.motty.features.agents.chief
 import dev.motty.features.agents.needsYouCount
+import dev.motty.features.chat.ChatTarget
 import dev.motty.nav.Route
 import dev.motty.nav.Sheet
 import dev.motty.session.LinkState
@@ -127,9 +129,20 @@ fun openAgent(model: MottyViewModel, context: Context, agent: Agent) {
     }
     when {
         details -> model.nav.sheet = Sheet.AgentDetail(agent.id)
+        agent.live != null && agent.kind == AgentKind.CLAUDE && PreviewSettings.values[SHOW_AS_CHAT] == true -> openAgentChat(model, agent)
         agent.live != null -> openAgentTerminal(model, context, agent)
         else -> model.nav.push(Route.Chat(agent.id))
     }
+}
+
+/** Settings › Chat View › Show as Chat: tapping a Claude Code agent opens Chat View. */
+private const val SHOW_AS_CHAT = "chat.showAsChat"
+
+/** Opens Chat View on a real Claude Code agent's pane. */
+fun openAgentChat(model: MottyViewModel, agent: Agent) {
+    val live = agent.live ?: return
+    model.nav.sheet = null
+    model.nav.push(Route.Chat(agent.id, ChatTarget(live.hostId, tmuxSession = live.tmuxSession, pane = live.pane)))
 }
 
 /** Opens the terminal at a real agent's tmux session, with its pane selected first. */

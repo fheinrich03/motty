@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.motty.features.Features
 import dev.motty.features.agents.Agent
+import dev.motty.features.agents.AgentKind
 import dev.motty.features.agents.AgentSource
 import dev.motty.features.agents.Ask
 import dev.motty.features.agents.LiveRef
@@ -73,7 +75,7 @@ import dev.motty.ui.design.toast
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AgentDetailContent(agentId: String, onTerminal: (Agent) -> Unit = {}) {
+fun AgentDetailContent(agentId: String, onTerminal: (Agent) -> Unit = {}, onChat: (Agent) -> Unit = {}) {
     val context = LocalContext.current
     val source = Features.sourceOf(agentId, context)
     val agent = source.agent(agentId)
@@ -141,7 +143,7 @@ fun AgentDetailContent(agentId: String, onTerminal: (Agent) -> Unit = {}) {
             SectionLabel("Details")
             val live = agent.live
             if (live != null) {
-                LiveDetails(agent, live, onTerminal)
+                LiveDetails(agent, live, onTerminal, onChat)
             } else CardGroup {
                 ListRow("tmux session", value = agent.host + "-main")
                 RowDivider()
@@ -172,7 +174,7 @@ fun AgentDetailContent(agentId: String, onTerminal: (Agent) -> Unit = {}) {
 
 /** Where a real agent runs, its session id to copy, and the way into its terminal. */
 @Composable
-private fun LiveDetails(agent: Agent, live: LiveRef, onTerminal: (Agent) -> Unit) {
+private fun LiveDetails(agent: Agent, live: LiveRef, onTerminal: (Agent) -> Unit, onChat: (Agent) -> Unit) {
     val context = LocalContext.current
     CardGroup {
         ListRow("tmux session", value = live.tmuxSession)
@@ -205,6 +207,16 @@ private fun LiveDetails(agent: Agent, live: LiveRef, onTerminal: (Agent) -> Unit
             onClick = { onTerminal(agent) },
             modifier = Modifier.testTag("detail-open"),
         )
+        if (agent.kind == AgentKind.CLAUDE) {
+            RowDivider()
+            ListRow(
+                "Open in Chat View",
+                icon = Icons.AutoMirrored.Outlined.Chat,
+                iconTint = MottyColors.accent,
+                onClick = { onChat(agent) },
+                modifier = Modifier.testTag("detail-chat"),
+            )
+        }
     }
 }
 

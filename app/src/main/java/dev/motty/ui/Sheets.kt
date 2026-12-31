@@ -50,6 +50,7 @@ import dev.motty.nav.Route
 import dev.motty.nav.Sheet
 import dev.motty.ui.agents.AgentAvatar
 import dev.motty.ui.agents.AgentDetailContent
+import dev.motty.ui.home.openAgentChat
 import dev.motty.ui.home.openAgentTerminal
 import dev.motty.ui.design.CardGroup
 import dev.motty.ui.design.Footnote
@@ -84,7 +85,11 @@ fun SheetHost(model: MottyViewModel) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             when (sheet) {
                 Sheet.NewHost -> NewHostSheet(model)
-                is Sheet.AgentDetail -> AgentDetailContent(sheet.agentId, onTerminal = { openAgentTerminal(model, context, it) })
+                is Sheet.AgentDetail -> AgentDetailContent(
+                    sheet.agentId,
+                    onTerminal = { openAgentTerminal(model, context, it) },
+                    onChat = { openAgentChat(model, it) },
+                )
                 is Sheet.NewAgent -> NewAgentSheet(model, sheet.workspace)
                 Sheet.ChiefSetup -> ChiefSetupSheet(model)
                 Sheet.Usage -> UsageSheetContent()
