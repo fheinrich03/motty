@@ -47,6 +47,9 @@ class TerminalSession : AutoCloseable {
     private var cellHeight = 0
     private var wheelRows = 0
 
+    /** Rows the program scrolls per mouse wheel click: tmux 5, herdr and vim 3. Main thread. */
+    var rowsPerWheelStep = ROWS_PER_WHEEL_STEP
+
     @Volatile
     private var transport: TerminalTransport? = null
     private val writer: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "motty-writer") }
@@ -208,10 +211,9 @@ class TerminalSession : AutoCloseable {
      */
     fun swipe(deltaRows: Int, x: Float, y: Float) {
         if (!terminal.mouseTracking()) return scroll(deltaRows)
-        // Programs scroll several lines per wheel click (tmux 5, vim 3).
         wheelRows += deltaRows
-        val steps = wheelRows / ROWS_PER_WHEEL_STEP
-        wheelRows -= steps * ROWS_PER_WHEEL_STEP
+        val steps = wheelRows / rowsPerWheelStep
+        wheelRows -= steps * rowsPerWheelStep
         if (steps != 0) terminal.mouseWheel(steps, x, y, cellWidth, cellHeight)?.let { send(it) }
     }
 
@@ -245,7 +247,8 @@ class TerminalSession : AutoCloseable {
         private const val BUFFER_SIZE = 16 * 1024
         private const val JOIN_TIMEOUT_MS = 2000L
         private const val ESC: Byte = 0x1b
-        private const val ROWS_PER_WHEEL_STEP = 3
+        const val ROWS_PER_WHEEL_STEP = 3
+        const val TMUX_ROWS_PER_WHEEL_STEP = 5
 
         /** The C0 control code for Ctrl plus a non-letter, or null. */
         private fun controlCode(c: Char): Int? = when (c) {

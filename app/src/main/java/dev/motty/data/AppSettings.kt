@@ -46,6 +46,9 @@ object AppSettings {
     val chatTextSize = ChoiceSetting("font.chatSize", listOf("14", "15", "16", "18"), default = 2)
     val terminalTextSize = ChoiceSetting("font.terminalSize", listOf("12", "13", "14", "16"), default = 1)
 
+    /** Settings › Advanced › Scroll speed: terminal rows per finger distance, 1× is one row per text line. */
+    val scrollSpeed = ChoiceSetting("terminal.scrollSpeed", listOf("0.5×", "1×", "1.5×", "2×"), default = 1)
+
     /** What tapping an agent opens; the options are [dev.motty.ui.home.TapOpens]. */
     val tapOpens = ChoiceSetting("notif.tapOpens", listOf("Details first", "Straight to the session", "Smart", "Home"), default = 2)
     val reopenOnStart = BoolSetting("adv.reopen", true)

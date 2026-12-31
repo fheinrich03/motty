@@ -14,6 +14,8 @@ import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
+import android.widget.OverScroller
+import dev.motty.data.AppSettings
 import dev.motty.terminal.HostClipboard
 import dev.motty.terminal.TerminalKey
 import dev.motty.terminal.TerminalMods
@@ -45,11 +47,58 @@ class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZ
     /** True from a long press that selected a word until the finger lifts: moving extends the selection. */
     private var dragSelecting = false
 
-    private var scrollRemainder = 0f
+    /** Whether the current gesture scrolls; decided once, at its first move. */
+    private var scrollingVertically: Boolean? = null
+
+    /** Rows sent for the current drag; it follows the finger from where it went down. */
+    private var draggedRows = 0
+
+    /** True if the last touch-down stopped a fling: its tap does nothing else. */
+    private var downStoppedFling = false
+
+    private val scroller = OverScroller(context)
+    private var flingLastY = 0
+    private var flingRemainder = 0f
+    private var flingX = 0f
+    private var flingY = 0f
+
+    /** True while a fling keeps scrolling after the finger lifted. */
+    internal val isFlinging get() = !scroller.isFinished
+
+    private val flingStep = object : Runnable {
+        override fun run() {
+            val session = session
+            if (session == null || !scroller.computeScrollOffset()) return
+            flingRemainder += (scroller.currY - flingLastY) * scrollFactor / renderer.cellHeight
+            flingLastY = scroller.currY
+            val rows = flingRemainder.toInt()
+            if (rows != 0) {
+                flingRemainder -= rows
+                session.swipe(rows, flingX, flingY)
+            }
+            postOnAnimation(this)
+        }
+    }
+
+    /** Settings › Advanced › Scroll speed: rows per finger distance, 1 for one row per cell height. */
+    private val scrollFactor get() = AppSettings.scrollSpeed.label.removeSuffix("×").toFloat()
+
+    private fun stopFling() {
+        scroller.forceFinished(true)
+        removeCallbacks(flingStep)
+    }
+
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onDown(e: MotionEvent) = true
+        override fun onDown(e: MotionEvent): Boolean {
+            downStoppedFling = isFlinging
+            stopFling()
+            scrollingVertically = null
+            draggedRows = 0
+            return true
+        }
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
+            if (downStoppedFling) return true
             when {
                 selection.isActive -> selection.finish()
                 // Programs that track the mouse get the tap as a click; the toolbar still opens the keyboard.
@@ -66,13 +115,27 @@ class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZ
         }
 
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
-            if (abs(distanceY) < abs(distanceX)) return false
-            scrollRemainder += distanceY / renderer.cellHeight
-            val rows = scrollRemainder.toInt()
-            if (rows != 0) {
-                scrollRemainder -= rows
-                session?.swipe(rows, e2.x, e2.y)
+            val down = e1 ?: return false
+            val vertical = scrollingVertically ?: (abs(e2.y - down.y) >= abs(e2.x - down.x)).also { scrollingVertically = it }
+            if (!vertical) return false
+            // Measured from the touch-down, so the distance the touch slop held back scrolls too.
+            val rows = ((down.y - e2.y) * scrollFactor / renderer.cellHeight).toInt()
+            if (rows != draggedRows) {
+                session?.swipe(rows - draggedRows, e2.x, e2.y)
+                draggedRows = rows
             }
+            return true
+        }
+
+        override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+            val down = e1 ?: return false
+            if (scrollingVertically != true || session == null) return false
+            flingRemainder = (down.y - e2.y) * scrollFactor / renderer.cellHeight - draggedRows
+            flingLastY = 0
+            flingX = e2.x
+            flingY = e2.y
+            scroller.fling(0, 0, 0, -velocityY.toInt(), 0, 0, Int.MIN_VALUE, Int.MAX_VALUE)
+            postOnAnimation(flingStep)
             return true
         }
     })
@@ -103,6 +166,7 @@ class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZ
     }
 
     fun detach() {
+        stopFling()
         selection.finish()
         // A view that replaced this one (e.g. for a new text size) may already own the session.
         session?.let { attached ->

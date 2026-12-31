@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Vibration
@@ -349,6 +350,11 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
                 PageRow.Toggle("Keep alive in background", hint = "Always on today, through the session notification", shown = true),
                 PageRow.Toggle("Mosh wake probe", shown = true),
             ),
+        ),
+        PageSection(
+            "Scrolling",
+            listOf(PageRow.Choice("Scroll speed", AppSettings.scrollSpeed, icon = Icons.Filled.SwapVert)),
+            footer = "At 1× the text follows the finger line by line. tmux and herdr scroll in steps of a few lines.",
         ),
         PageSection(
             "Environment",

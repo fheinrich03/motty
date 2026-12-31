@@ -308,6 +308,9 @@ class SessionController(context: Context) {
         // Focus once: a re-attach must not undo what the user focused in herdr since.
         val attached = chosen.takeIf { command != null }.let { if (it is SessionTarget.Herdr) it.withoutFocus() else it }
         target = attached
+        // tmux scrolls its copy mode 5 rows per wheel click; herdr and programs like vim scroll 3.
+        terminal.rowsPerWheelStep =
+            if (attached is SessionTarget.Tmux) TerminalSession.TMUX_ROWS_PER_WHEEL_STEP else TerminalSession.ROWS_PER_WHEEL_STEP
         state = LinkState.CONNECTED
         resumable = false
         val host = host ?: return
