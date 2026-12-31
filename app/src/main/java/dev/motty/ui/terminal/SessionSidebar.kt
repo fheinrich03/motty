@@ -63,6 +63,7 @@ import dev.motty.features.agents.Agent
 import dev.motty.features.agents.AgentState
 import dev.motty.features.agents.Workspace
 import dev.motty.features.agents.ago
+import dev.motty.session.SessionTarget
 import dev.motty.ui.agents.AgentAvatar
 import dev.motty.ui.agents.AgentPopover
 import dev.motty.ui.agents.AgentStateIndicator
@@ -86,7 +87,7 @@ import dev.motty.ui.design.Text
 import dev.motty.ui.design.previewToast
 
 /** What the live session is, for the top of the sidebar. */
-data class LiveTarget(val host: String, val tmuxSession: String?, val connected: Boolean)
+data class LiveTarget(val host: String, val session: SessionTarget?, val connected: Boolean)
 
 /**
  * The session sidebar over the terminal: a rail of hosts, search, and Workspaces (a tree of
@@ -173,9 +174,9 @@ fun SessionSidebar(live: LiveTarget, onClose: () -> Unit) {
                             }
                         }
                         if (host == live.host) {
-                            val name = live.tmuxSession ?: "shell"
+                            val name = live.session?.name ?: "shell"
                             item(key = "live-node") {
-                                WorkspaceNode(name, meta = if (live.tmuxSession != null) "tmux" else null, open = name !in collapsed, onToggle = {
+                                WorkspaceNode(name, meta = live.session?.multiplexer, open = name !in collapsed, onToggle = {
                                     collapsed = if (name in collapsed) collapsed - name else collapsed + name
                                 }, menu = { open, dismiss -> WorkspaceMenu(name, open, dismiss) })
                             }

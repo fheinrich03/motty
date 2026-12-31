@@ -157,7 +157,7 @@ private fun AgentHome(model: MottyViewModel) {
         .filterKeys { name -> savedHosts.none { it.name == name } }
         .map { (name, list) -> SpacesHost(name, list.map { it.multiplexer }.distinct(), real = false) }
     val hosts = savedHosts + sampleHosts
-    val live = model.sessionHost?.let { LiveSpace(it.label, model.tmuxSession ?: "shell", it.transport(), model.connected) }
+    val live = model.sessionHost?.let { LiveSpace(it.label, model.sessionTarget?.name ?: "shell", it.transport(), model.connected) }
     val actions = SpacesActions(
         openAgent = { openAgent(model, it) },
         reply = { replyTo = it },
@@ -363,7 +363,7 @@ private fun LiveSessionCard(model: MottyViewModel) {
                 Spacer(Modifier.width(6.dp))
                 StatusDot(if (model.linkState == LinkState.CONNECTED) MottyColors.ok else MottyColors.attention)
             }
-            MetaText(model.tmuxSession?.let { "tmux · $it" } ?: "shell")
+            MetaText(model.sessionTarget?.label ?: "shell")
         }
         PopoverMenu(expanded = menu, onDismissRequest = { menu = false }) {
             PopoverItem("Open", { menu = false; model.nav.bringToFront(Route.Terminal) }, Icons.Outlined.Terminal)

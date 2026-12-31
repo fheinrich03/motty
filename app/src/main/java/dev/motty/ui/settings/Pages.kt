@@ -375,6 +375,7 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
                 PageRow.Info("Usage, cost and servers", "Sample"),
                 PageRow.Info("Devices and web servers", "Sample"),
                 PageRow.Info("Terminal history and dictation", "Sample"),
+                PageRow.Info("Session picker: Recent folders", "Sample"),
             ),
         ),
         PageSection(

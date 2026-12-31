@@ -59,7 +59,7 @@ class SessionService : Service() {
         }
         if (updates == null) {
             updates = scope.launch {
-                snapshotFlow { Triple(controller.host, controller.tmuxSession, controller.state) }
+                snapshotFlow { Triple(controller.host, controller.target, controller.state) }
                     .collect { update(notification(controller)) }
             }
         }
@@ -77,7 +77,7 @@ class SessionService : Service() {
 
     private fun notification(controller: SessionController): Notification {
         val host = controller.host
-        val target = host?.let { "${it.username}@${it.hostname}" + (controller.tmuxSession?.let { tmux -> " · tmux $tmux" } ?: "") }
+        val target = host?.let { "${it.username}@${it.hostname}" + (controller.target?.let { " · ${it.multiplexer} ${it.name}" } ?: "") }
         val title = when (controller.state) {
             LinkState.CONNECTED -> "Connected"
             LinkState.CONNECTING -> "Connecting"

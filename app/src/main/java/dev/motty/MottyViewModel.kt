@@ -21,10 +21,11 @@ import dev.motty.nav.Navigator
 import dev.motty.nav.Route
 import dev.motty.session.LinkState
 import dev.motty.session.SessionController
+import dev.motty.session.SessionPickerRequest
+import dev.motty.session.SessionTarget
 import dev.motty.ssh.HostKeyPrompt
 import dev.motty.ssh.SshKeys
 import dev.motty.terminal.TerminalSession
-import dev.motty.tmux.TmuxPickerRequest
 import dev.motty.ui.settings.HostActions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -61,11 +62,14 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
     val session: TerminalSession? get() = sessions.session
     val sessionHost: Host? get() = sessions.host
     val tmuxSession: String? get() = sessions.tmuxSession
+
+    /** The attached tmux or herdr session, or null for a plain shell. */
+    val sessionTarget: SessionTarget? get() = sessions.target
     val linkState: LinkState get() = sessions.state
     val connected: Boolean get() = sessions.state == LinkState.CONNECTED
     val passwordPrompt: Host? get() = sessions.passwordPrompt
     val hostKeyPrompt: HostKeyPrompt? get() = sessions.hostKeyPrompt
-    val tmuxPicker: TmuxPickerRequest? get() = sessions.tmuxPicker
+    val sessionPicker: SessionPickerRequest? get() = sessions.picker
 
     val hostActions = HostActions(
         connect = ::connect,
@@ -143,16 +147,29 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Opens `motty://connect?host=<Host.id>[&tmux=<session>]`, the deep link that notifications
-     * use. With `tmux` it attaches that tmux session directly, without the picker. The back
-     * stack becomes Home plus the terminal.
+     * Opens `motty://connect?host=<Host.id>[&tmux=<session>]` or
+     * `motty://connect?host=<Host.id>&herdr=<session>[&workspace=<id>][&tab=<id>][&pane=<id>]`,
+     * the deep link that notifications use. With a session it attaches that session directly,
+     * without the picker; herdr focuses the workspace, tab or agent pane first. The back stack
+     * becomes Home plus the terminal.
      */
     fun openLink(uri: Uri) {
         if (uri.scheme != "motty" || uri.host != "connect") return
         val host = hosts.firstOrNull { it.id == uri.getQueryParameter("host") } ?: return
         nav.home()
-        sessions.connect(host, uri.getQueryParameter("tmux"))
+        sessions.connect(host, linkTarget(uri))
         if (session != null) nav.bringToFront(Route.Terminal)
+    }
+
+    private fun linkTarget(uri: Uri): SessionTarget? {
+        uri.getQueryParameter("tmux")?.let { return SessionTarget.Tmux(it) }
+        val herdr = uri.getQueryParameter("herdr") ?: return null
+        return SessionTarget.Herdr(
+            herdr,
+            workspace = uri.getQueryParameter("workspace"),
+            tab = uri.getQueryParameter("tab"),
+            pane = uri.getQueryParameter("pane"),
+        )
     }
 
     /**
@@ -183,9 +200,9 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
 
     fun answerHostKey(trust: Boolean) = sessions.answerHostKey(trust)
 
-    fun answerTmux(name: String?) = sessions.answerTmux(name)
+    fun answerPicker(choice: SessionTarget?) = sessions.answerPicker(choice)
 
-    /** After the app was killed, attaches the tmux session that was live, if any. */
+    /** After the app was killed, attaches the tmux or herdr session that was live, if any. */
     fun restoreLastSession() = sessions.restore()
 
     /** The app is visible again: retry a lost connection right away. */

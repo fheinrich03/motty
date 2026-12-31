@@ -22,7 +22,7 @@ import dev.motty.nav.Route
 import dev.motty.nav.Sheet
 import dev.motty.push.PushActivity
 import dev.motty.session.RequestNotificationPermission
-import dev.motty.tmux.TmuxPickerDialog
+import dev.motty.session.SessionPickerDialog
 import dev.motty.ui.AboutActivity
 import dev.motty.ui.HostEditScreen
 import dev.motty.ui.HostKeyDialog
@@ -114,7 +114,7 @@ fun MottyApp(model: MottyViewModel) {
     SheetHost(model)
     model.passwordPrompt?.let { host -> PasswordDialog(host, model::answerPassword) }
     model.hostKeyPrompt?.let { prompt -> HostKeyDialog(prompt, model::answerHostKey) }
-    model.tmuxPicker?.let { request -> TmuxPickerDialog(request, model::answerTmux) }
+    model.sessionPicker?.let { request -> SessionPickerDialog(request, model::answerPicker) }
     model.switchPrompt?.let { host ->
         MottyDialog(
             title = "Connect to ${host.label}?",
@@ -153,7 +153,7 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
                     connected = model.connected,
                     onDisconnect = model::disconnect,
                     onMinimize = model::minimize,
-                    subtitle = model.tmuxSession?.let { "tmux · $it" },
+                    subtitle = model.sessionTarget?.label,
                     transport = model.sessionHost?.transport() ?: "SSH",
                     onOpenCode = { nav.push(Route.Code()) },
                     onOpenPreview = { nav.sheet = Sheet.Preview },
@@ -165,7 +165,7 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
                     onOpenHistory = { nav.sheet = Sheet.History },
                     sidebar = { close ->
                         SessionSidebar(
-                            live = LiveTarget(model.sessionHost?.label.orEmpty(), model.tmuxSession, model.connected),
+                            live = LiveTarget(model.sessionHost?.label.orEmpty(), model.sessionTarget, model.connected),
                             onClose = close,
                         )
                     },

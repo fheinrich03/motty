@@ -13,6 +13,7 @@ import dev.motty.data.Host
 import dev.motty.data.HostRepository
 import dev.motty.data.KnownHostRepository
 import dev.motty.data.SshKeyRepository
+import dev.motty.herdr.HerdrCommands
 import dev.motty.mosh.MoshTransport
 import dev.motty.ssh.HostKeyPrompt
 import dev.motty.ssh.SshAuth
@@ -23,8 +24,6 @@ import dev.motty.ssh.disconnectQuietly
 import dev.motty.terminal.TerminalSession
 import dev.motty.terminal.TerminalTransport
 import dev.motty.tmux.TmuxCommands
-import dev.motty.tmux.TmuxPickerRequest
-import dev.motty.tmux.TmuxPreflight
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -44,9 +43,9 @@ enum class LinkState { CONNECTING, CONNECTED, RECONNECTING, OFFLINE }
 
 /**
  * Owns the live terminal session for the whole process, so it outlives the activity while
- * [SessionService] keeps the process in the foreground. Runs the tmux preflight and picker,
- * re-attaches the same tmux session after a dropped connection, and remembers it in
- * [LiveSessionStore] so [restore] can attach it again after the app was killed.
+ * [SessionService] keeps the process in the foreground. Runs the multiplexer preflight and the
+ * session picker, re-attaches the same tmux or herdr session after a dropped connection, and
+ * remembers it in [LiveSessionStore] so [restore] can attach it again after the app was killed.
  *
  * State is Compose state and changes only on the main thread.
  */
@@ -63,9 +62,12 @@ class SessionController(context: Context) {
     var host by mutableStateOf<Host?>(null)
         private set
 
-    /** The attached tmux session, or null for a plain shell. */
-    var tmuxSession by mutableStateOf<String?>(null)
+    /** The attached tmux or herdr session, or null for a plain shell. */
+    var target by mutableStateOf<SessionTarget?>(null)
         private set
+
+    /** The attached tmux session, or null for herdr or a plain shell. */
+    val tmuxSession: String? get() = (target as? SessionTarget.Tmux)?.name
     var state by mutableStateOf(LinkState.OFFLINE)
         private set
 
@@ -77,14 +79,15 @@ class SessionController(context: Context) {
     var hostKeyPrompt by mutableStateOf<HostKeyPrompt?>(null)
         private set
 
-    /** tmux sessions waiting for the user's pick. */
-    var tmuxPicker by mutableStateOf<TmuxPickerRequest?>(null)
+    /** tmux and herdr sessions waiting for the user's pick. */
+    var picker by mutableStateOf<SessionPickerRequest?>(null)
         private set
 
     private var hostKeyAnswer: CompletableDeferred<Boolean>? = null
-    private var pendingTmux: String? = null
+    private var pendingTarget: SessionTarget? = null
     private var password: String? = null
     private var tmuxPath: String? = null
+    private var herdrPath: String? = null
     private var job: Job? = null
 
     /** The SSH client under the live transport, if it is SSH. */
@@ -109,27 +112,36 @@ class SessionController(context: Context) {
         connectivity.registerDefaultNetworkCallback(networkCallback)
     }
 
-    /** Connects to [host], attaching tmux session [tmux] directly or asking which one to use. */
-    fun connect(host: Host, tmux: String? = null) {
-        val target = tmux?.takeIf { TmuxCommands.isValidName(it) }
-        if (target != null && session != null && this.host?.id == host.id && tmuxSession == target) return
+    /**
+     * Connects to [host], attaching [requested] directly or asking which session to use. A target
+     * that could not be typed into a shell safely is dropped.
+     */
+    fun connect(host: Host, requested: SessionTarget? = null) {
+        val valid = requested?.takeIf { it.isValid }
+        if (valid != null && session != null && this.host?.id == host.id && isAttached(valid)) return
         if (host.auth == AuthMethod.PASSWORD) {
-            pendingTmux = target
+            pendingTarget = valid
             passwordPrompt = host
         } else {
-            start(host, null, target)
+            start(host, null, valid)
         }
+    }
+
+    /** The same session is open already; herdr focus targets are not applied to it then. */
+    private fun isAttached(requested: SessionTarget): Boolean = when (requested) {
+        is SessionTarget.Tmux -> target == requested
+        is SessionTarget.Herdr -> target == requested.withoutFocus()
     }
 
     fun answerPassword(password: String?) {
         val host = passwordPrompt ?: return
         passwordPrompt = null
-        val tmux = pendingTmux
-        pendingTmux = null
-        if (password != null) start(host, password, tmux) else store.clear()
+        val requested = pendingTarget
+        pendingTarget = null
+        if (password != null) start(host, password, requested) else store.clear()
     }
 
-    /** Attaches the tmux session that was live when the app was killed, if there is one. */
+    /** Attaches the session that was live when the app was killed, if there is one. */
     fun restore() {
         if (session != null || passwordPrompt != null) return
         val record = store.load() ?: return
@@ -138,7 +150,7 @@ class SessionController(context: Context) {
             store.clear()
             return
         }
-        connect(host, record.tmuxSession)
+        connect(host, record.target)
     }
 
     /** The app came to the foreground: retry a lost connection now instead of after the backoff. */
@@ -153,10 +165,10 @@ class SessionController(context: Context) {
         }
     }
 
-    fun answerTmux(name: String?) {
-        val request = tmuxPicker ?: return
-        tmuxPicker = null
-        request.answer.complete(name)
+    fun answerPicker(choice: SessionTarget?) {
+        val request = picker ?: return
+        picker = null
+        request.answer.complete(choice)
     }
 
     fun answerHostKey(trust: Boolean) {
@@ -165,14 +177,14 @@ class SessionController(context: Context) {
         hostKeyAnswer = null
     }
 
-    /** Closes the session on the user's request; the tmux session keeps running on the host. */
+    /** Closes the session on the user's request; the tmux or herdr session keeps running on the host. */
     fun disconnect() {
         closeSession()
         store.clear()
         SessionService.stop(app)
     }
 
-    private fun start(host: Host, password: String?, tmux: String?) {
+    private fun start(host: Host, password: String?, requested: SessionTarget?) {
         closeSession()
         val terminal = TerminalSession()
         session = terminal
@@ -188,8 +200,8 @@ class SessionController(context: Context) {
                 // Assigned inside the block, so a client that connects after a cancel is still closed below.
                 withContext(Dispatchers.IO) { client = connectClient(host, password, verifier) }
                 val connected = checkNotNull(client)
-                val name = chooseTmux(terminal, host, connected, tmux)
-                open(terminal, host, connected, name)
+                val chosen = chooseTarget(terminal, host, connected, requested)
+                open(terminal, host, connected, chosen)
                 client = null
             } catch (e: CancellationException) {
                 throw e
@@ -203,30 +215,43 @@ class SessionController(context: Context) {
     }
 
     /**
-     * Runs the preflight and returns the tmux session to attach: [requested] if given, else the
-     * user's pick when sessions exist. Null means a plain shell.
+     * Runs the preflight and returns the session to attach: [requested] if its multiplexer is
+     * installed, else the user's pick when tmux or herdr sessions exist. Null means a plain shell.
      */
-    private suspend fun chooseTmux(terminal: TerminalSession, host: Host, client: SSHClient, requested: String?): String? {
+    private suspend fun chooseTarget(terminal: TerminalSession, host: Host, client: SSHClient, requested: SessionTarget?): SessionTarget? {
         val info = try {
-            withContext(Dispatchers.IO) { TmuxPreflight.run(client) }
+            withContext(Dispatchers.IO) { MultiplexerPreflight.run(client) }
         } catch (e: IOException) {
-            terminal.printLocal("tmux check failed (${e.message}), starting a plain shell\n")
+            terminal.printLocal("Session check failed (${e.message}), starting a plain shell\n")
             return null
         }
-        val path = info.tmuxPath
-        if (path == null) {
-            if (requested != null) terminal.printLocal("tmux is not installed on this host, starting a plain shell\n")
+        tmuxPath = info.tmux.tmuxPath
+        herdrPath = info.herdr.herdrPath
+        if (requested != null) {
+            val installed = when (requested) {
+                is SessionTarget.Tmux -> tmuxPath != null
+                is SessionTarget.Herdr -> herdrPath != null
+            }
+            if (installed) return requested
+            terminal.printLocal("${requested.multiplexer} is not installed on this host, starting a plain shell\n")
             return null
         }
-        tmuxPath = path
-        if (requested != null) return requested
-        if (info.sessions.isEmpty()) return null
-        val request = TmuxPickerRequest(host.label, info.sessions)
-        tmuxPicker = request
+        if (info.tmux.sessions.isEmpty() && info.herdr.sessions.isEmpty()) return null
+        val withWorkspaces = try {
+            withContext(Dispatchers.IO) { MultiplexerPreflight.withHerdrWorkspaces(client, info) }
+        } catch (_: IOException) {
+            info
+        }
+        val request = SessionPickerRequest(
+            host.label,
+            tmux = withWorkspaces.tmux.sessions.takeIf { tmuxPath != null },
+            herdr = withWorkspaces.herdr.sessions.takeIf { herdrPath != null },
+        )
+        picker = request
         try {
             return request.answer.await()
         } finally {
-            if (tmuxPicker === request) tmuxPicker = null
+            if (picker === request) picker = null
         }
     }
 
@@ -234,7 +259,7 @@ class SessionController(context: Context) {
      * Opens the shell over SSH or Mosh on [client], which the transport owns from then on, and
      * attaches it, or closes it if the session is gone meanwhile.
      */
-    private suspend fun open(terminal: TerminalSession, host: Host, client: SSHClient, tmux: String?) {
+    private suspend fun open(terminal: TerminalSession, host: Host, client: SSHClient, chosen: SessionTarget?) {
         if (host.useMosh) terminal.printLocal("Starting mosh-server ...\n")
         var opened: TerminalTransport? = null
         try {
@@ -256,19 +281,24 @@ class SessionController(context: Context) {
         }
         // Mosh has closed the SSH connection already.
         liveClient = client.takeIf { !host.useMosh }
-        attach(terminal, transport, tmux)
+        attach(terminal, transport, chosen)
     }
 
-    private fun attach(terminal: TerminalSession, transport: TerminalTransport, tmux: String?) {
+    private fun attach(terminal: TerminalSession, transport: TerminalTransport, chosen: SessionTarget?) {
         terminal.attach(transport) { error -> scope.launch { onTransportClosed(terminal, error) } }
-        val path = tmuxPath
-        val name = tmux.takeIf { path != null }
-        if (name != null && path != null) terminal.send(TmuxCommands.attach(path, name).toByteArray())
-        tmuxSession = name
+        val command = when (chosen) {
+            is SessionTarget.Tmux -> tmuxPath?.let { TmuxCommands.attach(it, chosen.name) }
+            is SessionTarget.Herdr -> herdrPath?.let { HerdrCommands.attach(it, chosen) }
+            null -> null
+        }
+        if (command != null) terminal.send(command.toByteArray())
+        // Focus once: a re-attach must not undo what the user focused in herdr since.
+        val attached = chosen.takeIf { command != null }.let { if (it is SessionTarget.Herdr) it.withoutFocus() else it }
+        target = attached
         state = LinkState.CONNECTED
         resumable = false
         val host = host ?: return
-        if (name != null) store.save(LiveSessionRecord(host.id, name)) else store.clear()
+        if (attached != null) store.save(LiveSessionRecord(host.id, attached)) else store.clear()
         SessionService.start(app)
     }
 
@@ -277,18 +307,18 @@ class SessionController(context: Context) {
         liveClient = null
         val dropped = error != null || dropRequested
         dropRequested = false
-        if (dropped && tmuxSession != null) {
+        if (dropped && target != null) {
             reconnect(terminal, error?.message ?: "network changed")
             return
         }
         terminal.printLocal(if (error != null) "\n[connection lost: ${error.message}]\n" else "\n[connection closed]\n")
         state = LinkState.OFFLINE
-        // The shell or the tmux client ended (exit or detach): nothing left to re-attach.
+        // The shell or the multiplexer client ended (exit or detach): nothing left to re-attach.
         store.clear()
         SessionService.stop(app)
     }
 
-    /** Reconnects with backoff and re-attaches [tmuxSession] in the same terminal. */
+    /** Reconnects with backoff and re-attaches [target] in the same terminal. */
     private fun reconnect(terminal: TerminalSession, reason: String) {
         val host = host ?: return
         state = LinkState.RECONNECTING
@@ -307,7 +337,7 @@ class SessionController(context: Context) {
                 var client: SSHClient? = null
                 try {
                     withContext(Dispatchers.IO) { client = connectClient(host, password, verifier) }
-                    open(terminal, host, checkNotNull(client), tmuxSession)
+                    open(terminal, host, checkNotNull(client), target)
                     client = null
                     return@launch
                 } catch (e: CancellationException) {
@@ -338,9 +368,9 @@ class SessionController(context: Context) {
         this.network = network
         when (state) {
             LinkState.RECONNECTING -> wake.trySend(Unit)
-            // A new default network usually means the old socket is dead or soon will be; with tmux
-            // it is cheaper to re-attach now than to wait for the keepalive to notice. Mosh roams.
-            LinkState.CONNECTED -> if (previous != null && previous != network && tmuxSession != null && host?.useMosh != true) {
+            // A new default network usually means the old socket is dead or soon will be; with a
+            // multiplexer it is cheaper to re-attach now than to wait for the keepalive. Mosh roams.
+            LinkState.CONNECTED -> if (previous != null && previous != network && target != null && host?.useMosh != true) {
                 dropRequested = true
                 session?.disconnect()
             }
@@ -373,12 +403,13 @@ class SessionController(context: Context) {
         job?.cancel()
         job = null
         answerHostKey(false)
-        answerTmux(null)
+        answerPicker(null)
         val old = session ?: return
         session = null
         host = null
-        tmuxSession = null
+        target = null
         tmuxPath = null
+        herdrPath = null
         password = null
         liveClient = null
         dropRequested = false

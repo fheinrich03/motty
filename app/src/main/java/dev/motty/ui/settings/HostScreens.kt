@@ -195,7 +195,7 @@ fun HostPageScreen(
                 Spacer(Modifier.width(8.dp))
                 TextAction("Rescan", { previewToast(context, "scan the host for tmux and herdr") })
             }
-            CardGroup(footer = "motty finds tmux on connect today; herdr support comes with the herdr integration.") {
+            CardGroup(footer = "motty looks for tmux and herdr sessions each time it connects; these switches are sample data.") {
                 var tmux by remember { mutableStateOf(true) }
                 var herdr by remember { mutableStateOf(false) }
                 ListRow("tmux", subtitle = "Running", trailing = { AccentSwitch(tmux, { tmux = it }) })
