@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.motty.MainActivity
+import dev.motty.session.SessionTarget
 import dev.motty.terminal.TerminalSession
 import dev.motty.terminal.render.TerminalSurfaceView
 import dev.motty.ui.terminal.LiveTarget
@@ -35,7 +36,7 @@ class SessionSidebarTest {
                             connected = true,
                             onDisconnect = {},
                             sidebar = { close ->
-                                SessionSidebar(LiveTarget("test", "motty", connected = true), onClose = close)
+                                SessionSidebar(LiveTarget("test", SessionTarget.Tmux("motty"), connected = true), onClose = close)
                             },
                         )
                     }

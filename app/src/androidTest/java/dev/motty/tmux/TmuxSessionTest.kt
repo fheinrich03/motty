@@ -9,7 +9,9 @@ import dev.motty.data.KnownHostRepository
 import dev.motty.session.LinkState
 import dev.motty.session.LiveSessionRecord
 import dev.motty.session.LiveSessionStore
+import dev.motty.session.MultiplexerPreflight
 import dev.motty.session.SessionController
+import dev.motty.session.SessionTarget
 import dev.motty.ssh.SshAuth
 import dev.motty.ssh.SshConnector
 import dev.motty.ssh.TofuHostKeyVerifier
@@ -93,14 +95,14 @@ class TmuxSessionTest {
         onMain { controller.connect(host) }
         await(controller) { controller.passwordPrompt != null }
         onMain { controller.answerPassword(password) }
-        await(controller) { controller.tmuxPicker != null }
-        assertEquals(listOf("motty-ci"), controller.tmuxPicker!!.sessions.map { it.name })
-        onMain { controller.answerTmux("motty-ci") }
+        await(controller) { controller.picker != null }
+        assertEquals(listOf("motty-ci"), controller.picker!!.tmux!!.map { it.name })
+        onMain { controller.answerPicker(SessionTarget.Tmux("motty-ci")) }
         val terminal = checkNotNull(controller.session)
         awaitScreen(controller, terminal, "[motty-ci]")
         terminal.typeText("echo mark-\$((6*7))\n")
         awaitScreen(controller, terminal, "mark-42")
-        assertEquals(LiveSessionRecord(host.id, "motty-ci"), store.load())
+        assertEquals(LiveSessionRecord(host.id, SessionTarget.Tmux("motty-ci")), store.load())
         val firstClient = shell.clientPids("motty-ci").single()
 
         // The network drops: the same terminal re-attaches the same tmux session.
@@ -117,13 +119,13 @@ class TmuxSessionTest {
 
         // The app is killed and opened again: it attaches the same session without the picker.
         onMain { controller.shutdownForTest() }
-        assertEquals(LiveSessionRecord(host.id, "motty-ci"), store.load())
+        assertEquals(LiveSessionRecord(host.id, SessionTarget.Tmux("motty-ci")), store.load())
         val restored = onMain { SessionController(context) }
         onMain { restored.restore() }
         await(restored) { restored.passwordPrompt != null }
         onMain { restored.answerPassword(password) }
         await(restored) { restored.state == LinkState.CONNECTED }
-        assertNull(restored.tmuxPicker)
+        assertNull(restored.picker)
         assertEquals("motty-ci", restored.tmuxSession)
         val restoredTerminal = checkNotNull(restored.session)
         awaitScreen(restored, restoredTerminal, "[motty-ci]")
@@ -133,7 +135,7 @@ class TmuxSessionTest {
 
         // A hostile name from a deep link reaches tmux as one literal word.
         val hostile = "it's \$(echo pwned)"
-        onMain { restored.connect(host, hostile) }
+        onMain { restored.connect(host, SessionTarget.Tmux(hostile)) }
         await(restored) { restored.passwordPrompt != null }
         onMain { restored.answerPassword(password) }
         await(restored) { shell.sessionNames().contains(hostile) }
@@ -163,7 +165,7 @@ class TmuxSessionTest {
             }
         }
 
-        fun preflight(): TmuxInfo = withClient { TmuxPreflight.run(it) }
+        fun preflight(): TmuxInfo = withClient { MultiplexerPreflight.run(it).tmux }
 
         fun sessionNames(): List<String> = run("tmux ls -F '#{session_name}' 2>/dev/null; true").lines().filter { it.isNotEmpty() }
 
