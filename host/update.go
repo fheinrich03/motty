@@ -277,7 +277,7 @@ func (a *app) update(args []string) error {
 		fmt.Fprintf(a.stdout, "motty-host %s is already installed\n", version)
 		return nil
 	}
-	return a.install(ctx, client, *target, binary)
+	return a.installRelease(ctx, client, *target, binary)
 }
 
 func (a *app) updateCheck(ctx context.Context, client *releaseClient, binary string) error {
@@ -325,9 +325,9 @@ func installedMark(tag string) string {
 	return ""
 }
 
-// install downloads the release's binary for this platform next to the running one, checks it
+// installRelease downloads the release's binary for this platform next to the running one, checks it
 // against the release's SHA256SUMS and swaps it in.
-func (a *app) install(ctx context.Context, client *releaseClient, target release, binary string) error {
+func (a *app) installRelease(ctx context.Context, client *releaseClient, target release, binary string) error {
 	asset, ok := target.asset(binary)
 	if !ok {
 		return fmt.Errorf("%s has no %s", target.Tag, binary)
