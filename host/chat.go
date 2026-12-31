@@ -379,6 +379,15 @@ func (a *app) approve(args []string) error {
 	if err != nil {
 		return err
 	}
+	// A PermissionRequest hook waiting for the phone takes the decision as from `answer`.
+	if status, _, err := a.findClaude(*paneID, ""); err == nil && status != nil && status.Approval != nil &&
+		a.store().liveWaiter(status.Approval.ID) != nil {
+		decision := decisionAllow
+		if answer == "no" {
+			decision = decisionDeny
+		}
+		return a.deliver(status.Approval.ID, decision)
+	}
 	screen, err := t.run("capture-pane", "-p", "-t", *paneID)
 	if err != nil {
 		return fmt.Errorf("tmux capture-pane: %w", err)

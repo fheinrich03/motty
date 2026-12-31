@@ -316,7 +316,7 @@ func TestSendAndKeysInTmux(t *testing.T) {
 	if err != nil {
 		t.Skip("tmux not installed")
 	}
-	testHome(t)
+	home := testHome(t)
 	noTmuxServer(t)
 	out := filepath.Join(t.TempDir(), "typed.txt")
 	if b, err := exec.Command(tmux, "new-session", "-d", "-s", "chat", "-x", "80", "-y", "24", "cat > "+out).CombinedOutput(); err != nil {
@@ -353,6 +353,39 @@ func TestSendAndKeysInTmux(t *testing.T) {
 	}
 	if o, code := runCLI(t, "", "approve", "--pane", id, "yes"); code == 0 || !strings.Contains(o, "no permission prompt") {
 		t.Errorf("approve without a prompt: %d %s", code, o)
+	}
+	// A PermissionRequest hook waiting for the phone gets the decision instead of the screen.
+	writeClaudeStatus(t, home, "claude-9", id, statusWaitingApproval, "")
+	store := filepath.Join(home, ".local", "state", "motty-host")
+	statusFile := filepath.Join(store, "agents", "claude-claude-9.json")
+	data, _ := os.ReadFile(statusFile)
+	var st AgentStatus
+	json.Unmarshal(data, &st)
+	st.Approval = &Approval{ID: "req-1", Tool: "Bash", Detail: "git push"}
+	data, _ = json.Marshal(st)
+	os.WriteFile(statusFile, data, 0o600)
+	os.MkdirAll(filepath.Join(store, "approvals"), 0o700)
+	waiterPath := filepath.Join(store, "approvals", "req-1.json")
+	data, _ = json.Marshal(waiter{Pid: os.Getpid(), Agent: "claude", Pane: id})
+	os.WriteFile(waiterPath, data, 0o600)
+	taken := make(chan string, 1)
+	go func() {
+		decisionPath := filepath.Join(store, "approvals", "req-1.decision")
+		for i := 0; i < 100; i++ {
+			if decision, err := os.ReadFile(decisionPath); err == nil {
+				os.Remove(waiterPath)
+				taken <- string(decision)
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		taken <- ""
+	}()
+	if o, code := runCLI(t, "", "approve", "--pane", id, "no"); code != 0 {
+		t.Errorf("approve with a waiting hook: %s", o)
+	}
+	if decision := <-taken; decision != decisionDeny {
+		t.Errorf("hook got %q, want deny", decision)
 	}
 	if o, code := runCLI(t, "\x1b[2~\n", "send", "--pane", id); code == 0 {
 		t.Errorf("escape sequence sent: %s", o)

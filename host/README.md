@@ -207,7 +207,7 @@ They type into an agent's tmux pane on the default tmux server, so they work whi
 
 - `send` reads the prompt from stdin (no quoting through the login shell, up to 256 KiB, no control characters). One line goes in with `send-keys -l`, several lines as one bracketed paste (`paste-buffer -p`); then, after 200 ms, Enter (Claude Code takes an Enter right after a paste as part of it).
 - `keys` sends tmux key names, only these: `Escape`, `Enter`, `Tab`, `BTab` (Shift+Tab), `Space`, `BSpace`, the arrows, `C-c` and the digits 1 to 9.
-- `approve` reads the pane's screen and only acts if it shows Claude Code's permission prompt (numbered options with a `Yes` and a `No`): `yes` presses the number of the first `Yes` option, `no` presses Esc, which declines and lets you tell Claude what to do instead. Without such a prompt it fails with `no permission prompt on the pane's screen`. Checked against Claude Code 2.1.352.
+- `approve` hands the decision to the agent's waiting `PermissionRequest` hook if there is one (like `answer`, see [Approvals](#approvals-from-the-phone)). Otherwise it reads the pane's screen and only acts if it shows Claude Code's permission prompt (numbered options with a `Yes` and a `No`): `yes` presses the number of the first `Yes` option, `no` presses Esc, which declines and lets you tell Claude what to do instead. Without such a prompt it fails with `no permission prompt on the pane's screen`. Checked against Claude Code 2.1.352.
 
 ### `motty-host pair --json [--name NAME] ENDPOINT`
 
