@@ -42,12 +42,14 @@ Usage:
   motty-host pair [--name NAME] [--json] ENDPOINT
   motty-host unpair (ENDPOINT | --all)
   motty-host test
+  motty-host update [--check] [--unstable | --select | TAG]
   motty-host hook (claude | codex | opencode) [ARGS...]
   motty-host version
 
 Add this machine to motty: run motty-host pair and scan the code in the app (Add host ›
 Pair with a QR code). Push pairing is done by the app: open Push and enable a host.
-See host/README.md.
+motty-host update installs the latest stable release in place (--unstable: the newest
+snapshot, --select: pick one). See host/README.md.
 `
 
 func main() {
@@ -87,6 +89,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		"pair-accept": a.pairAccept,
 		"unpair":      a.unpair,
 		"test":        a.test,
+		"update":      a.update,
 		"version":     func([]string) error { fmt.Fprintln(stdout, "motty-host", version); return nil },
 	}
 	fn, ok := commands[command]

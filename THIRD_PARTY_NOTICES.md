@@ -61,6 +61,23 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+For the release picker of `motty-host update --select` it also includes these Go modules; each module's license text is in its source at the version listed (the Go module proxy serves it):
+
+| Module | Version | License |
+| --- | --- | --- |
+| [github.com/ktr0731/go-fuzzyfinder](https://github.com/ktr0731/go-fuzzyfinder) | 0.9.0 | MIT |
+| [github.com/ktr0731/go-ansisgr](https://github.com/ktr0731/go-ansisgr) | 0.1.0 | MIT |
+| [github.com/gdamore/tcell/v2](https://github.com/gdamore/tcell) | 2.6.0 | Apache-2.0 |
+| [github.com/gdamore/encoding](https://github.com/gdamore/encoding) | 1.0.1 | Apache-2.0 |
+| [github.com/nsf/termbox-go](https://github.com/nsf/termbox-go) | 1.1.1 | MIT |
+| [github.com/mattn/go-runewidth](https://github.com/mattn/go-runewidth) | 0.0.16 | MIT |
+| [github.com/rivo/uniseg](https://github.com/rivo/uniseg) | 0.4.7 | MIT |
+| [github.com/lucasb-eyer/go-colorful](https://github.com/lucasb-eyer/go-colorful) | 1.2.0 | MIT |
+| [github.com/pkg/errors](https://github.com/pkg/errors) | 0.9.1 | BSD-2-Clause |
+| [golang.org/x/sys](https://go.googlesource.com/sys) | 0.32.0 | BSD-3-Clause |
+| [golang.org/x/term](https://go.googlesource.com/term) | 0.31.0 | BSD-3-Clause |
+| [golang.org/x/text](https://go.googlesource.com/text) | 0.24.0 | BSD-3-Clause |
+
 ## mosh-client
 
 motty runs `mosh-client` from mosh 1.4.0 (https://mosh.org, GPL-3.0-or-later) as a separate program. The APK contains the prebuilt executable (as `lib/<abi>/libmosh-client.so`) and the `xterm-256color` terminfo entry from the CI releases of [connectbot/mosh4android](https://github.com/connectbot/mosh4android), release `android-2026.11.12`, commit `362e1b20080535c5b9ead23a209d4989734d1a9d`. `native/mosh/fetch-mosh-client.sh` downloads them and checks their SHA-256.
