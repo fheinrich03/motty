@@ -19,6 +19,7 @@ Working now:
 - Mosh per host ("Use Mosh"): SSH starts `mosh-server`, then `mosh-client` takes over over UDP, so the session survives network switches and sleep. The host needs `mosh-server` and open UDP ports 60000-61000
 - Session picker after login with a tab each for tmux and [herdr](https://herdr.dev) (tested with herdr 0.9.5): tmux sessions, or running herdr sessions with their workspaces. motty attaches the pick (herdr focuses the picked workspace first), re-attaches it after a dropped connection or an app kill, and opens it from `motty://connect?host=<id>&tmux=<session>` or `motty://connect?host=<id>&herdr=<session>[&workspace=<id>][&tab=<id>][&pane=<id>]`
 
+- Add a host with a QR code: `motty-host pair` on the computer shows a code with a one-time SSH key; motty scans it, pins the host key and hands over its own key, which the host adds after you confirm there. The phone must reach the host over SSH (same Wi-Fi, Tailscale on both devices, or an open SSH port)
 - Agent push: when Claude Code, Codex or OpenCode in tmux finishes or needs approval, the host helper [`motty-host`](host/README.md) sends a content-free wake signal through ntfy/UnifiedPush (no motty server, no FCM); motty fetches the details over SSH and the notification opens that tmux session. Set up per host on the Push screen; needs the ntfy app and, for details, a key login
 
 Planned:
@@ -79,8 +80,9 @@ Project layout:
 | `app/src/main/java/dev/motty/terminal/` | Terminal session, transport interface, OpenGL renderer (`render/`) |
 | `app/src/main/java/dev/motty/ssh/` | SSH connection, transport, keys, host key check |
 | `app/src/main/java/dev/motty/mosh/` | mosh-server bootstrap over SSH, mosh-client in a PTY as a transport |
+| `app/src/main/java/dev/motty/pair/` | Adding a host from the `motty-host pair` QR code |
 | `app/src/main/java/dev/motty/push/` | Push screen, UnifiedPush receiver, background fetch of agent events over SSH, notifications |
-| `host/` | `motty-host`, the host-side helper (Go): agent hooks, events, wake signal |
+| `host/` | `motty-host`, the host-side helper (Go): QR pairing, agent hooks, events, wake signal |
 | `app/src/main/java/dev/motty/data/` | Hosts, keys and known hosts, stored in the app's private files |
 | `app/src/androidTest/` | Instrumented tests: libghostty-vt bridge, rendered frames, key storage, SSH login, Mosh session |
 | `native/build-libghostty-vt.sh` | Builds the static libghostty-vt for Android |

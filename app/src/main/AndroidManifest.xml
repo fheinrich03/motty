@@ -8,9 +8,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Pair with a QR code: the scanner asks for the camera when it opens; pasting the code works without.
-         The scanner library also declares the camera features as not required. -->
+    <!-- Pair with a QR code: the scanner asks for the camera when it opens; pasting the code works without -->
     <uses-permission android:name="android.permission.CAMERA" />
+
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
 
     <application
         android:name=".MottyApplication"
