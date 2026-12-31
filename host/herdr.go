@@ -1,15 +1,19 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // herdrClient runs the herdr CLI (checked against herdr 0.9.5). Every call names its session with
@@ -46,16 +50,78 @@ func findHerdr(e *env) *herdrClient {
 }
 
 // call runs a herdr command in session. herdr prints its answer as JSON on stdout, also for
-// errors (`{"error":{"code","message"}}`, exit 1).
+// errors (`{"error":{"code","message"}}`, exit 1); commands without an answer print errors on
+// stderr.
 func (h *herdrClient) call(session string, args ...string) ([]byte, error) {
 	out, err := exec.Command(h.bin, append([]string{"--session", session}, args...)...).Output()
 	if err != nil {
 		if message := herdrError(out); message != "" {
 			return nil, errors.New(message)
 		}
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			if message := herdrError(bytes.TrimSpace(exit.Stderr)); message != "" {
+				return nil, errors.New(message)
+			}
+		}
 		return nil, fmt.Errorf("herdr %s: %v", strings.Join(args, " "), err)
 	}
 	return out, nil
+}
+
+const herdrSocketTimeout = 5 * time.Second
+
+// request sends one request to session's API socket, the one herdr's own CLI talks to: a JSON
+// line with id, method and params, answered by one JSON line. motty-host writes to panes this
+// way rather than through the CLI, which scans every argument for its own options (a prompt
+// "--session x" or "--help" would never reach the pane) and takes text as one argv string.
+func (h *herdrClient) request(session, method string, params any) error {
+	socket, err := h.socketPath(session)
+	if err != nil {
+		return err
+	}
+	var line bytes.Buffer
+	encoder := json.NewEncoder(&line)
+	// Prompts are full of < > &; escaped they would grow sixfold.
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(map[string]any{"id": "motty-host:" + method, "method": method, "params": params}); err != nil {
+		return err
+	}
+	conn, err := net.DialTimeout("unix", socket, herdrSocketTimeout)
+	if err != nil {
+		return fmt.Errorf("herdr session %s: %v", session, err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(herdrSocketTimeout))
+	if _, err := conn.Write(line.Bytes()); err != nil {
+		return fmt.Errorf("herdr %s: %v", method, err)
+	}
+	answer, err := bufio.NewReader(conn).ReadBytes('\n')
+	if err != nil && len(answer) == 0 {
+		return fmt.Errorf("herdr %s: %v", method, err)
+	}
+	if message := herdrError(answer); message != "" {
+		return errors.New(message)
+	}
+	return nil
+}
+
+// socketPath is the API socket of a running session, from `session list`.
+func (h *herdrClient) socketPath(session string) (string, error) {
+	sessions, err := h.sessions()
+	if err != nil {
+		return "", err
+	}
+	for _, s := range sessions {
+		if s.Name != session {
+			continue
+		}
+		if !s.Running || s.SocketPath == "" {
+			return "", fmt.Errorf("herdr session %s is not running", session)
+		}
+		return s.SocketPath, nil
+	}
+	return "", fmt.Errorf("herdr session %s not found", session)
 }
 
 func herdrError(out []byte) string {
@@ -302,6 +368,21 @@ func (h *herdrClient) paneInfo(session, pane string) (herdrPaneInfo, error) {
 		return herdrPaneInfo{}, err
 	}
 	return result.Pane, nil
+}
+
+// panes lists every pane of a session with where it is now.
+func (h *herdrClient) panes(session string) ([]herdrPaneInfo, error) {
+	out, err := h.call(session, "pane", "list")
+	if err != nil {
+		return nil, err
+	}
+	var result struct {
+		Panes []herdrPaneInfo `json:"panes"`
+	}
+	if err := herdrResult(out, &result); err != nil {
+		return nil, fmt.Errorf("herdr pane list: %v", err)
+	}
+	return result.Panes, nil
 }
 
 // readPane returns the visible screen of a pane as plain text.

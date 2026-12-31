@@ -97,13 +97,13 @@ const fakeHerdrScript = `#!/bin/sh
 echo "$*" >> "$HERDR_FAKE_LOG"
 d="$HERDR_FAKE_DIR"
 case "$*" in
-  "session list --json") cat "$d/session-list.json" ;;
+  "session list --json") cat "${HERDR_FAKE_SESSIONS:-$d/session-list.json}" ;;
   "--session work workspace list") cat "$d/workspace-list.json" ;;
   "--session work tab list") cat "$d/tab-list.json" ;;
   "--session work pane list") cat "$d/pane-list.json" ;;
   "--session work pane get w2:p2") cat "$d/pane-get.json" ;;
   "--session work pane get w1:p2") sed 's/w2:p2/w1:p2/; s/w2:t2/w1:t2/; s/"w2"/"w1"/' "$d/pane-get.json" ;;
-  "--session work pane read "*) printf 'claude is working\n' ;;
+  "--session work pane read "*) if [ -n "$HERDR_FAKE_SCREEN" ]; then cat "$HERDR_FAKE_SCREEN"; else printf 'claude is working\n'; fi ;;
   "--session work workspace focus w1"|"--session work workspace focus w2"|"--session work tab focus "*) echo '{"id":"cli","result":{"type":"ok"}}' ;;
   "--session work agent focus "*) cat "$d/agent-not-found.json"; exit 1 ;;
   *) echo '{"error":{"code":"workspace_not_found","message":"workspace w9 not found"},"id":"cli"}'; exit 1 ;;
@@ -125,6 +125,8 @@ func fakeHerdr(t *testing.T) string {
 	t.Setenv("HERDR_BIN_PATH", bin)
 	t.Setenv("HERDR_FAKE_DIR", fixtures)
 	t.Setenv("HERDR_FAKE_LOG", log)
+	t.Setenv("HERDR_FAKE_SESSIONS", "")
+	t.Setenv("HERDR_FAKE_SCREEN", "")
 	return log
 }
 

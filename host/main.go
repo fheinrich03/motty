@@ -32,10 +32,10 @@ Usage:
   motty-host status [--json]
   motty-host sessions [--json]
   motty-host events [--after ID] [--limit N]
-  motty-host chat (--pane ID | --tmux-session NAME) [--after CURSOR | --before CURSOR] [--limit N] [--thinking]
-  motty-host send --pane ID [--no-enter]   (text on stdin)
-  motty-host keys --pane ID KEY...
-  motty-host approve --pane ID (yes | no)
+  motty-host chat (--pane ID | --tmux-session NAME | --herdr SESSION [--pane ID]) [--after CURSOR | --before CURSOR] [--limit N] [--thinking]
+  motty-host send --pane ID [--herdr SESSION] [--no-enter]   (text on stdin)
+  motty-host keys --pane ID [--herdr SESSION] KEY...
+  motty-host approve --pane ID [--herdr SESSION] (yes | no)
   motty-host answer [--json] REQUEST_ID (allow | deny)
   motty-host focus --pane PANE [--json]
   motty-host focus --herdr SESSION (--workspace ID | --tab ID | --pane ID) [--json]

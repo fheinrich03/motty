@@ -6,7 +6,7 @@ The host side of motty's agent notifications. It runs on your dev machine (macOS
 - `motty-host install` adds hooks to the agents' configs; `motty-host update` replaces the binary with a newer release (see [Update](#update)).
 - When an agent inside tmux or herdr finishes or needs you, the hook stores a short event on the host and sends a **content-free wake signal** to your phone's UnifiedPush endpoint (ntfy).
 - The motty app wakes up, connects to the host over SSH and asks `motty-host events --json` what happened. The notification opens the right host and tmux or herdr session.
-- Chat View: the app reads a Claude Code session as messages and tool cards (`motty-host chat`) and types prompts, keys and approvals into its tmux pane (`send`, `keys`, `approve`), all over SSH.
+- Chat View: the app reads a Claude Code session as messages and tool cards (`motty-host chat`) and types prompts, keys and approvals into its tmux or herdr pane (`send`, `keys`, `approve`), all over SSH.
 - The app's inbox, Spaces and terminal sidebar list every tmux session, every herdr session with its workspaces, tabs and panes, and the agents in them with `motty-host sessions --json`; the inbox answers Claude Code's permission prompts with `motty-host answer` (see [Approvals from the phone](#approvals-from-the-phone)).
 
 Agent output, prompts and paths never leave the host except over your own SSH connection. ntfy only sees that *something* happened, and when.
@@ -258,9 +258,9 @@ The tmux sessions a fresh `tmux attach` would see, then every running herdr sess
 
   `detail` is what the dialog shows: the command, file, URL or pattern, else the tool input as compact JSON. `answerable` is true while a hook waits for `motty-host answer`; otherwise the prompt can only be answered in the terminal (Codex has no approval hook, OpenCode's is not wired to an answer, and Claude Code installs from before 0.2 have no `PermissionRequest` hook).
 
-### `motty-host chat (--pane ID | --tmux-session NAME) [--after CURSOR | --before CURSOR] [--limit N] [--thinking]`
+### `motty-host chat (--pane ID | --tmux-session NAME | --herdr SESSION [--pane ID]) [--after CURSOR | --before CURSOR] [--limit N] [--thinking]`
 
-Chat View for Claude Code: the session's transcript as normalized items. The agent is the newest Claude Code status recorded for the pane (or for any pane of the tmux session) whose pane still exists. The transcript is the `transcript_path` the hooks report, or `<session id>.jsonl` under `$CLAUDE_CONFIG_DIR` or `~/.claude/projects/`. Claude Code's transcript format is not documented as stable; motty-host reads only top-level `user`, `assistant` and `system` lines (checked against Claude Code 2.1.352) and the `ai-title` and `permission-mode` lines.
+Chat View for Claude Code: the session's transcript as normalized items. The agent is the newest Claude Code status recorded for the pane (or for any pane of the tmux session) whose pane still exists. With `--herdr` the pane is a pane of that herdr session (`w1:p3`); without `--pane` it is the Claude Code in the pane that has herdr's focus (what an attached client shows), else the newest one in the session. The transcript is the `transcript_path` the hooks report, or `<session id>.jsonl` under `$CLAUDE_CONFIG_DIR` or `~/.claude/projects/`. Claude Code's transcript format is not documented as stable; motty-host reads only top-level `user`, `assistant` and `system` lines (checked against Claude Code 2.1.352) and the `ai-title` and `permission-mode` lines.
 
 Without a cursor it returns the last `--limit` items (default 200, cut at a line boundary, read from the last 8 MiB). `--after <cursor>` returns what was appended since; `--before <before>` the page before an earlier first page.
 
@@ -296,6 +296,7 @@ Without a cursor it returns the last `--limit` items (default 200, cut at a line
 ```
 
 - `found`: false with a `reason` when no Claude Code session or transcript is known there; nothing else is set then.
+- `tmux_session` and `pane`: where the agent runs now. For an agent in herdr (newer helpers) `tmux_session` is missing, `pane` is herdr's pane id and `herdr` says where it is: `{ "session": "work", "workspace": "w1", "tab": "w1:t2", "pane": "w1:p3" }`. `send`, `keys` and `approve` take that pane with `--herdr <session>`.
 - `kind`: `user` (with `images`, the number of attached images), `assistant` (Markdown), `thinking` (only with `--thinking`), `tool_use`, `tool_result` or `marker` (`Conversation compacted`, `Interrupted`). Subagent lines, injected context, compact summaries and slash-command output are left out; a slash command shows as a `user` item like `/model opus`.
 - `tool_use`: `name` is Claude Code's tool name; `target` is what it works on (command, path relative to `cwd`, pattern, URL, query, or the first string input of other tools), `detail` a description; `Edit`, `MultiEdit` and `Write` carry a `diff` built from the input, `TodoWrite` carries `todos` (`text`, `status`: `pending`, `in_progress`, `completed`).
 - `tool_result`: follows its `tool_use`, often in a later page, with the same `tool_use_id`. `output` is the tool's text (first 80 lines, 4000 characters), `summary` a short result (`+3 −1`, `Read 64 lines`, `Wrote 12 lines`, `Found 3 files`, `Denied`, `Error`), `diff` the edit's real patch, `is_error` a failed call.
@@ -303,12 +304,13 @@ Without a cursor it returns the last `--limit` items (default 200, cut at a line
 - `pending`: the tool call waiting for permission: set while `status` is `waiting_approval` and the newest tool call has no result yet, else null.
 - `cursor` and `before`: opaque. `reset` true means the cursor belonged to another session (for example after `/clear`) or the file was replaced: drop what you have and use this reply as a fresh first page.
 
-### `motty-host send --pane ID [--no-enter]`, `keys --pane ID KEY...`, `approve --pane ID (yes | no)`
+### `motty-host send --pane ID [--herdr SESSION] [--no-enter]`, `keys --pane ID [--herdr SESSION] KEY...`, `approve --pane ID [--herdr SESSION] (yes | no)`
 
-They type into an agent's tmux pane on the default tmux server, so they work while the terminal shows another pane or runs over Mosh.
+They type into an agent's tmux pane on the default tmux server, or with `--herdr` into a pane of that herdr session (herdr 0.9 or newer, checked against 0.9.5), so they work while the terminal shows another pane or runs over Mosh.
 
 - `send` reads the prompt from stdin (no quoting through the login shell, up to 256 KiB, no control characters). One line goes in with `send-keys -l`, several lines as one bracketed paste (`paste-buffer -p`); then, after 200 ms, Enter (Claude Code takes an Enter right after a paste as part of it).
 - `keys` sends tmux key names, only these: `Escape`, `Enter`, `Tab`, `BTab` (Shift+Tab), `Space`, `BSpace`, the arrows, `C-c` and the digits 1 to 9.
+- In herdr they talk to the session's API socket (the `socket_path` of `herdr session list --json`, one JSON line per request, like herdr's own CLI): one line with `pane.send_text`, several with `pane.send_input`, which herdr sends as a bracketed paste if the pane turned that on, keys with `pane.send_keys` under herdr's names (`esc`, `shift+tab`, `backspace`, `ctrl+c`, …). Not through the `herdr` command, which reads options like `--session` or `--help` anywhere in its arguments, prompts included. The screen for `approve` comes from `herdr pane read --source visible`.
 - `approve` hands the decision to the agent's waiting `PermissionRequest` hook if there is one (like `answer`, see [Approvals](#approvals-from-the-phone)). Otherwise it reads the pane's screen and only acts if it shows Claude Code's permission prompt (numbered options with a `Yes` and a `No`): `yes` presses the number of the first `Yes` option, `no` presses Esc, which declines and lets you tell Claude what to do instead. Without such a prompt it fails with `no permission prompt on the pane's screen`. Checked against Claude Code 2.1.352.
 
 ### `motty-host pair --json [--name NAME] ENDPOINT`
@@ -346,7 +348,6 @@ With `--json` a refusal is `ok: false` with a reason and exit status 0; only a w
 
 - `answer` hands the decision to the hook waiting on the request (`approval.id` from `sessions`) and returns once the hook took it. It refuses a request that is no longer waiting.
 - `focus` selects the pane's window and the pane, so attaching the session shows the agent. With `--herdr` it focuses a workspace, a tab (and its workspace) or a pane's tab, then the pane itself through `herdr agent focus` if herdr sees an agent in it (herdr's CLI focuses other panes only by direction). herdr moves every client attached to the session, the desktop's too, so the app uses it both before attaching and to switch inside an attached session.
-- `send`, `keys`, `approve` and `chat` work on tmux panes only; they refuse a herdr pane id.
 
 ### Approvals from the phone
 
@@ -380,4 +381,4 @@ cd host
 gofmt -l . && go vet ./... && go test ./...
 ```
 
-The tests use a temporary `HOME` and never touch your real agent configs. The herdr tests run against a fake `herdr` script that answers with herdr 0.9.5's real output (`testdata/herdr`). Three tests drive a real tmux server (skipped without tmux): two the default server (one of them answers a fake permission dialog with a waiting hook), one a private one under a temporary `TMUX_TMPDIR`. CI runs them on Linux and macOS and builds `motty-host-{linux,darwin}-{amd64,arm64}`, with the release tag as `main.version`, for the snapshot or stable release; the emulator tests install the Linux binary next to an sshd and fetch its events from the app.
+The tests use a temporary `HOME` and never touch your real agent configs. The herdr tests run against a fake `herdr` script that answers with herdr 0.9.5's real output (`testdata/herdr`) and a fake API socket. `TestHerdrPaneForReal` starts its own herdr server in a temporary `HOME` (hook in a pane, `chat`, `send` into `cat`, every key, `approve`); it runs only with `MOTTY_REAL_HERDR=1`, which CI sets on Linux with herdr 0.9.5 installed. Three tests drive a real tmux server (skipped without tmux): two the default server (one of them answers a fake permission dialog with a waiting hook), one a private one under a temporary `TMUX_TMPDIR`. CI runs them on Linux and macOS and builds `motty-host-{linux,darwin}-{amd64,arm64}`, with the release tag as `main.version`, for the snapshot or stable release; the emulator tests install the Linux binary next to an sshd and fetch its events from the app.
