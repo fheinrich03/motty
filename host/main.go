@@ -1,6 +1,6 @@
 // motty-host is the host side of motty: it hooks into coding agents, keeps their latest events,
 // wakes the motty app through UnifiedPush (ntfy) when an agent in tmux finishes or needs you, and
-// answers the app's questions over SSH (`events`, `sessions`).
+// answers the app's questions over SSH (`events`, `sessions`, `chat`).
 package main
 
 import (
@@ -32,6 +32,10 @@ Usage:
   motty-host status [--json]
   motty-host sessions [--json]
   motty-host events [--after ID] [--limit N]
+  motty-host chat (--pane ID | --tmux-session NAME) [--after CURSOR | --before CURSOR] [--limit N] [--thinking]
+  motty-host send --pane ID [--no-enter]   (text on stdin)
+  motty-host keys --pane ID KEY...
+  motty-host approve --pane ID (yes | no)
   motty-host pair [--name NAME] [--json] ENDPOINT
   motty-host unpair (ENDPOINT | --all)
   motty-host test
@@ -68,6 +72,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		"status":    a.status,
 		"sessions":  a.sessions,
 		"events":    a.events,
+		"chat":      a.chat,
+		"send":      a.send,
+		"keys":      a.keys,
+		"approve":   a.approve,
 		"pair":      a.pair,
 		"unpair":    a.unpair,
 		"test":      a.test,

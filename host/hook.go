@@ -10,6 +10,7 @@ import (
 // unknown events and missing fields must never make a hook fail.
 type claudeInput struct {
 	SessionID            string `json:"session_id"`
+	TranscriptPath       string `json:"transcript_path"`
 	Cwd                  string `json:"cwd"`
 	HookEventName        string `json:"hook_event_name"`
 	Message              string `json:"message"`
@@ -26,7 +27,7 @@ func parseClaude(stdin []byte) (Event, bool) {
 	if json.Unmarshal(stdin, &in) != nil {
 		return Event{}, false
 	}
-	ev := Event{Agent: "claude", AgentSession: in.SessionID, Cwd: in.Cwd}
+	ev := Event{Agent: "claude", AgentSession: in.SessionID, Cwd: in.Cwd, TranscriptPath: in.TranscriptPath}
 	switch in.HookEventName {
 	case "Stop":
 		ev.Category = categoryTaskComplete

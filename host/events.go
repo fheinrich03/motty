@@ -56,6 +56,8 @@ type Event struct {
 	Project      string `json:"project,omitempty"`
 	Message      string `json:"message,omitempty"`
 	Tmux         Tmux   `json:"tmux"`
+	// TranscriptPath only goes into the agent's status, for `motty-host chat`.
+	TranscriptPath string `json:"-"`
 }
 
 // AgentStatus is the latest state of one agent session, kept in agents/<key>.json.
@@ -68,6 +70,8 @@ type AgentStatus struct {
 	Message      string `json:"message,omitempty"`
 	Updated      string `json:"updated"`
 	Tmux         Tmux   `json:"tmux"`
+	// TranscriptPath is the agent's session transcript (Claude Code only).
+	TranscriptPath string `json:"transcript_path,omitempty"`
 }
 
 func notifies(category string) bool {
@@ -237,14 +241,15 @@ func (s *store) readStatus(agent, session string) (*AgentStatus, error) {
 
 func (s *store) writeStatus(ev Event) error {
 	status := AgentStatus{
-		Agent:        ev.Agent,
-		AgentSession: ev.AgentSession,
-		Status:       statusFor(ev.Category),
-		Category:     ev.Category,
-		Cwd:          ev.Cwd,
-		Message:      ev.Message,
-		Updated:      ev.Time,
-		Tmux:         ev.Tmux,
+		Agent:          ev.Agent,
+		AgentSession:   ev.AgentSession,
+		Status:         statusFor(ev.Category),
+		Category:       ev.Category,
+		Cwd:            ev.Cwd,
+		Message:        ev.Message,
+		Updated:        ev.Time,
+		Tmux:           ev.Tmux,
+		TranscriptPath: ev.TranscriptPath,
 	}
 	data, err := marshalCompact(status)
 	if err != nil {

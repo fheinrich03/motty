@@ -5,6 +5,7 @@ The host side of motty's agent notifications. It runs on your dev machine (macOS
 - `motty-host install` adds hooks to the agents' configs.
 - When an agent inside tmux finishes or needs you, the hook stores a short event on the host and sends a **content-free wake signal** to your phone's UnifiedPush endpoint (ntfy).
 - The motty app wakes up, connects to the host over SSH and asks `motty-host events --json` what happened. The notification opens the right host and tmux session.
+- Chat View: the app reads a Claude Code session as messages and tool cards (`motty-host chat`) and types prompts, keys and approvals into its tmux pane (`send`, `keys`, `approve`), all over SSH.
 
 Agent output, prompts and paths never leave the host except over your own SSH connection. ntfy only sees that *something* happened, and when.
 
@@ -144,6 +145,59 @@ The tmux sessions a fresh `tmux attach` would see, each with the agents last see
 - `tmux`: false if tmux is not installed; `sessions` is then empty. It is also empty if no tmux server runs.
 - `status`: `working`, `waiting_approval`, `waiting_input` or `done`. One agent per pane (the latest); agents not heard from for 7 days are dropped.
 
+### `motty-host chat (--pane ID | --tmux-session NAME) [--after CURSOR | --before CURSOR] [--limit N] [--thinking]`
+
+Chat View for Claude Code: the session's transcript as normalized items. The agent is the newest Claude Code status recorded for the pane (or for any pane of the tmux session) whose pane still exists. The transcript is the `transcript_path` the hooks report, or `<session id>.jsonl` under `$CLAUDE_CONFIG_DIR` or `~/.claude/projects/`. Claude Code's transcript format is not documented as stable; motty-host reads only top-level `user`, `assistant` and `system` lines (checked against Claude Code 2.1.352) and the `ai-title` and `permission-mode` lines.
+
+Without a cursor it returns the last `--limit` items (default 200, cut at a line boundary, read from the last 8 MiB). `--after <cursor>` returns what was appended since; `--before <before>` the page before an earlier first page.
+
+```json
+{
+  "version": 1,
+  "host": "lagoon",
+  "found": true,
+  "agent": "claude",
+  "agent_session": "0b7e2c1a-…",
+  "tmux_session": "motty",
+  "pane": "%3",
+  "cwd": "/Users/me/src/motty",
+  "project": "motty",
+  "title": "Sign-in timeout",
+  "model": "claude-opus-5-5",
+  "branch": "main",
+  "permission_mode": "default",
+  "status": "waiting_approval",
+  "status_message": "Claude needs your permission to use Bash",
+  "updated": "2026-12-31T10:00:28Z",
+  "pending": { "tool_use_id": "toolu_…", "name": "Bash", "target": "bun test auth", "detail": "Run tests" },
+  "reset": false,
+  "cursor": "0b7e2c1a-…:52311",
+  "before": "0b7e2c1a-…:1022",
+  "items": [
+    { "id": "c821…#0", "kind": "user", "time": "2026-12-31T10:00:03Z", "text": "Add a timeout to the sign-in request." },
+    { "id": "d081…#0", "kind": "tool_use", "tool_use_id": "toolu_…", "name": "Edit", "target": "src/sign-in.ts", "diff": ["-  return fetch(url)", "+  return fetch(url, …)"] },
+    { "id": "2861…#0", "kind": "tool_result", "tool_use_id": "toolu_…", "summary": "+1 −1", "diff": [" export …", "-  return fetch(url)", "+  return fetch(url, …)", " }"] },
+    { "id": "e45a…#0", "kind": "assistant", "text": "Done. The request now aborts after **10 s**." }
+  ]
+}
+```
+
+- `found`: false with a `reason` when no Claude Code session or transcript is known there; nothing else is set then.
+- `kind`: `user` (with `images`, the number of attached images), `assistant` (Markdown), `thinking` (only with `--thinking`), `tool_use`, `tool_result` or `marker` (`Conversation compacted`, `Interrupted`). Subagent lines, injected context, compact summaries and slash-command output are left out; a slash command shows as a `user` item like `/model opus`.
+- `tool_use`: `name` is Claude Code's tool name; `target` is what it works on (command, path relative to `cwd`, pattern, URL, query, or the first string input of other tools), `detail` a description; `Edit`, `MultiEdit` and `Write` carry a `diff` built from the input, `TodoWrite` carries `todos` (`text`, `status`: `pending`, `in_progress`, `completed`).
+- `tool_result`: follows its `tool_use`, often in a later page, with the same `tool_use_id`. `output` is the tool's text (first 80 lines, 4000 characters), `summary` a short result (`+3 −1`, `Read 64 lines`, `Wrote 12 lines`, `Found 3 files`, `Denied`, `Error`), `diff` the edit's real patch, `is_error` a failed call.
+- `truncated`: the item's text, output or diff was cut.
+- `pending`: the tool call waiting for permission: set while `status` is `waiting_approval` and the newest tool call has no result yet, else null.
+- `cursor` and `before`: opaque. `reset` true means the cursor belonged to another session (for example after `/clear`) or the file was replaced: drop what you have and use this reply as a fresh first page.
+
+### `motty-host send --pane ID [--no-enter]`, `keys --pane ID KEY...`, `approve --pane ID (yes | no)`
+
+They type into an agent's tmux pane on the default tmux server, so they work while the terminal shows another pane or runs over Mosh.
+
+- `send` reads the prompt from stdin (no quoting through the login shell, up to 256 KiB, no control characters). One line goes in with `send-keys -l`, several lines as one bracketed paste (`paste-buffer -p`); then, after 200 ms, Enter (Claude Code takes an Enter right after a paste as part of it).
+- `keys` sends tmux key names, only these: `Escape`, `Enter`, `Tab`, `BTab` (Shift+Tab), `Space`, `BSpace`, the arrows, `C-c` and the digits 1 to 9.
+- `approve` reads the pane's screen and only acts if it shows Claude Code's permission prompt (numbered options with a `Yes` and a `No`): `yes` presses the number of the first `Yes` option, `no` presses Esc, which declines and lets you tell Claude what to do instead. Without such a prompt it fails with `no permission prompt on the pane's screen`. Checked against Claude Code 2.1.352.
+
 ### `motty-host pair --json [--name NAME] ENDPOINT`
 
 ```json
@@ -176,7 +230,7 @@ The tmux sessions a fresh `tmux attach` would see, each with the agents last see
 | --- | --- |
 | `~/.config/motty-host/config.json` (`$XDG_CONFIG_HOME`) | `{"endpoints": [{"url", "name", "added"}]}`, mode 0600 |
 | `~/.local/state/motty-host/events.jsonl` (`$XDG_STATE_HOME`) | One event per line, the last 200 |
-| `~/.local/state/motty-host/agents/<agent>-<session>.json` | Latest status per agent session |
+| `~/.local/state/motty-host/agents/<agent>-<session>.json` | Latest status per agent session (with Claude Code's `transcript_path`) |
 | `~/.local/state/motty-host/hook.log` | What hooks did, kept under 256 KB |
 
 ## Development
@@ -186,4 +240,4 @@ cd host
 gofmt -l . && go vet ./... && go test ./...
 ```
 
-The tests use a temporary `HOME` and never touch your real agent configs. One test drives a real tmux server (skipped without tmux). CI runs them on Linux and macOS and builds `motty-host-{linux,darwin}-{amd64,arm64}`; the emulator tests install the Linux binary next to an sshd and fetch its events from the app.
+The tests use a temporary `HOME` and never touch your real agent configs. Two tests drive a real tmux server (skipped without tmux): one the default server, one a private one under a temporary `TMUX_TMPDIR`. CI runs them on Linux and macOS and builds `motty-host-{linux,darwin}-{amd64,arm64}`; the emulator tests install the Linux binary next to an sshd and fetch its events from the app.
