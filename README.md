@@ -6,7 +6,7 @@ Connect to your dev machine over SSH or Mosh, attach to your tmux or herdr sessi
 
 motty is free and open source - no paid tiers.
 
-> Status: early development. The first slice is implemented: a GPU-rendered terminal (libghostty-vt) over SSH or Mosh, with password or Ed25519 key login. CI tests it on an Android emulator; it has not been tried on a phone yet. Debug APKs come from CI (workflow artifact `motty-debug-apk`).
+> Status: early development. The first slice is implemented: a GPU-rendered terminal (libghostty-vt) over SSH or Mosh, with password or Ed25519 key login. CI tests it on an Android emulator; it has not been tried on a phone yet. Every push to `main` publishes a snapshot pre-release with the debug APK (`motty-debug.apk`) and the `motty-host` binaries: [releases](https://github.com/fheinrich03/motty/releases).
 
 ## Features
 
@@ -88,7 +88,7 @@ Project layout:
 | `native/build-libghostty-vt.sh` | Builds the static libghostty-vt for Android |
 | `native/mosh/fetch-mosh-client.sh` | Fetches the prebuilt mosh-client and its terminfo |
 | `gradle/libs.versions.toml` | Version catalog for all plugins and libraries |
-| `.github/workflows/ci.yml` | CI: builds libghostty-vt (cached), runs `./gradlew lint assembleDebug`, uploads the debug APK, then runs the instrumented tests on an x86_64 emulator against a local sshd with mosh-server |
+| `.github/workflows/ci.yml` | CI: builds libghostty-vt (cached), runs `./gradlew lint assembleDebug`, builds `motty-host`, publishes both as a new snapshot pre-release on every push to `main`, then runs the instrumented tests on an x86_64 emulator against a local sshd with mosh-server |
 
 The app targets Android 8.0 (API 26) and up, and builds against API 37.
 

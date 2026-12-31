@@ -85,18 +85,15 @@ jobs:
           name: motty-debug-apk
           path: app/build/outputs/apk/debug/*.apk
 
-  # One pre-release per branch under a fixed tag, replaced on every push. Never marked latest.
+  # A new pre-release with its own tag on every push; earlier snapshots stay. Never marked latest.
   snapshot:
-    name: Publish snapshot APK
+    name: Publish snapshot release
     if: github.event_name == 'push'
-    needs: build
+    needs: [build, host]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
-    concurrency:
-      group: snapshot-${{ github.ref_name }}
-      cancel-in-progress: true
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -106,18 +103,25 @@ jobs:
           name: motty-debug-apk
           path: apk
 
-      - name: Replace snapshot release
+      - uses: actions/download-artifact@v8
+        with:
+          name: motty-host
+          path: release
+
+      - name: Create snapshot release
         run: |
-          tag="snapshot-${GITHUB_REF_NAME//\//-}"
-          asset="motty-$tag.apk"
-          cp apk/*.apk "$asset"
-          gh release delete "$tag" --cleanup-tag --yes || true
-          gh release create "$tag" "$asset" \
+          now=$(date -u +%s)
+          tag="snapshot-${GITHUB_REF_NAME//\//-}-$(date -u -d "@$now" +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}"
+          cp apk/*.apk release/motty-debug.apk
+          cd release
+          sha256sum motty-debug.apk motty-host-* > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$tag" motty-debug.apk motty-host-* SHA256SUMS \
             --target "$GITHUB_SHA" \
             --prerelease \
             --latest=false \
-            --title "Snapshot $GITHUB_REF_NAME (${GITHUB_SHA::7})" \
-            --notes "Not a release: debug build of $GITHUB_REF_NAME at $GITHUB_SHA, replaced on every push. Download: https://github.com/$GH_REPO/releases/download/$tag/$asset"
+            --title "Snapshot $GITHUB_REF_NAME $(date -u -d "@$now" '+%Y-%m-%d %H:%M') (${GITHUB_SHA::7})" \
+            --notes "Not a release: debug build of $GITHUB_REF_NAME at $GITHUB_SHA. motty-debug.apk is the app, motty-host-<os>-<arch> the host helper, SHA256SUMS their checksums. All snapshots: https://github.com/$GH_REPO/releases"
 
   host:
     name: Host helper (${{ matrix.os }})

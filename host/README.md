@@ -24,13 +24,16 @@ One static binary per OS and CPU (`CGO_ENABLED=0`), no runtime to install, cross
 
 ## Install
 
-Build it (Go 1.26 or later) or take `motty-host-<os>-<arch>` from the `motty-host` artifact of a CI run:
+Download `motty-host-<os>-<arch>` (`linux` or `darwin`, `amd64` or `arm64`) from the newest snapshot on the [releases page](https://github.com/fheinrich03/motty/releases); every push to `main` publishes one, with `SHA256SUMS` next to the binaries:
 
 ```sh
-cd host
-CGO_ENABLED=0 go build -trimpath -o ~/.local/bin/motty-host .
+mkdir -p ~/.local/bin
+mv ~/Downloads/motty-host-darwin-arm64 ~/.local/bin/motty-host
+chmod +x ~/.local/bin/motty-host
 motty-host install
 ```
+
+Or build it yourself (Go 1.26 or later): `cd host && CGO_ENABLED=0 go build -trimpath -o ~/.local/bin/motty-host .`
 
 `install` sets up every agent whose config directory exists (`~/.claude`, `$CODEX_HOME` or `~/.codex`, `~/.config/opencode`); pick some with `--agents claude,codex`. It prints what it changed. The hooks call the binary by its absolute path, so run `install` again after moving it.
 
@@ -326,4 +329,4 @@ cd host
 gofmt -l . && go vet ./... && go test ./...
 ```
 
-The tests use a temporary `HOME` and never touch your real agent configs. Three tests drive a real tmux server (skipped without tmux): two the default server (one of them answers a fake permission dialog with a waiting hook), one a private one under a temporary `TMUX_TMPDIR`. CI runs them on Linux and macOS and builds `motty-host-{linux,darwin}-{amd64,arm64}`; the emulator tests install the Linux binary next to an sshd and fetch its events from the app.
+The tests use a temporary `HOME` and never touch your real agent configs. Three tests drive a real tmux server (skipped without tmux): two the default server (one of them answers a fake permission dialog with a waiting hook), one a private one under a temporary `TMUX_TMPDIR`. CI runs them on Linux and macOS and builds `motty-host-{linux,darwin}-{amd64,arm64}` for the snapshot release; the emulator tests install the Linux binary next to an sshd and fetch its events from the app.
