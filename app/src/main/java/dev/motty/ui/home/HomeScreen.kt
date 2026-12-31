@@ -217,7 +217,7 @@ private fun AgentHome(model: MottyViewModel) {
             }
             Refreshable(
                 refreshing = (inbox as? LiveAgentSource)?.refreshing == true,
-                onRefresh = { (inbox as? LiveAgentSource)?.refresh() },
+                onRefresh = { (inbox as? LiveAgentSource)?.pullToRefresh() },
                 modifier = Modifier.fillMaxSize(),
             ) {
                 LazyColumn(Modifier.fillMaxSize().testTag("home-list"), contentPadding = PaddingValues(bottom = 128.dp)) {

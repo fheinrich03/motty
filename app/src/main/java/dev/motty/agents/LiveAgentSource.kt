@@ -29,6 +29,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -63,7 +64,7 @@ class LiveAgentSource(
     var inboxes by mutableStateOf<List<HostInbox>>(emptyList())
         private set
 
-    /** A pull-to-refresh or first fetch is running. */
+    /** A pull-to-refresh is running. */
     var refreshing by mutableStateOf(false)
         private set
 
@@ -82,20 +83,32 @@ class LiveAgentSource(
         scope.launch { startFetches(hostIds) }
     }
 
+    /** Pull-to-refresh: asks every host and shows the indicator until all answered; main thread. */
+    fun pullToRefresh() {
+        if (refreshing) return
+        refreshing = true
+        scope.launch {
+            val started = System.currentTimeMillis()
+            startFetches(null)
+            fetches.values.toList().joinAll()
+            // Long enough for the indicator to settle when nothing had to be fetched.
+            delay((MIN_PULL_MS - (System.currentTimeMillis() - started)).coerceAtLeast(0))
+            refreshing = false
+        }
+    }
+
     private fun startFetches(hostIds: Collection<String>?) {
         for (host in hostsFor(hostIds)) {
             if (fetches[host.id]?.isActive == true) continue
             fetches[host.id] = scope.launch {
-                refreshing = true
                 apply(fetch(host))
                 fetches.remove(host.id)
-                refreshing = fetches.values.any { it.isActive }
             }
         }
         dropRemovedHosts()
     }
 
-    /** Fetches now and returns when every host answered; for tests and the pull-to-refresh path. */
+    /** Fetches now and returns when every host answered; for tests. */
     suspend fun refreshNow(hostIds: Collection<String>? = null) = coroutineScope {
         hostsFor(hostIds).map { host -> async { fetch(host) } }.awaitAll().forEach { withContext(Dispatchers.Main) { apply(it) } }
         withContext(Dispatchers.Main) { dropRemovedHosts() }
@@ -205,9 +218,11 @@ class LiveAgentSource(
     fun focusThenOpen(agent: Agent, open: () -> Unit) {
         val ref = agent.live ?: return open()
         scope.launch {
-            withTimeoutOrNull(FOCUS_TIMEOUT_MS) {
-                withContext(Dispatchers.IO) { runCatching { withHost(ref) { client, helper -> AgentCommands.focus(client, helper, ref.pane) } } }
+            // Not withContext: it would wait out a hanging SSH connect despite the timeout.
+            val focus = scope.async(Dispatchers.IO) {
+                runCatching { withHost(ref) { client, helper -> AgentCommands.focus(client, helper, ref.pane) } }
             }
+            withTimeoutOrNull(FOCUS_TIMEOUT_MS) { focus.await() }
             open()
         }
     }
@@ -243,6 +258,7 @@ class LiveAgentSource(
 
     companion object {
         private const val FOCUS_TIMEOUT_MS = 4_000L
+        private const val MIN_PULL_MS = 400L
         private const val REFRESH_AFTER_ACTION_MS = 1_500L
 
         @Volatile

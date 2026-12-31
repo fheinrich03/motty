@@ -250,7 +250,7 @@ Claude Code runs the `PermissionRequest` hook when it shows its permission dialo
 - Answered at the terminal: Claude Code goes on and ignores the hook's later output. The hook notices the dialog is gone (it reads the pane with `tmux capture-pane`, but only to stop waiting, and only after it saw the dialog once) or a newer hook event, and lets go. Esc at the terminal stops the hook; the agent then shows as `waiting_input`.
 - No answer within the hour: the hook ends without a decision and the dialog stays for the terminal.
 
-Checked by hand with Claude Code 2.1.352 (allow and deny from `answer`, Yes and Esc at the terminal, `/exit`). CI runs the same path against a fake dialog in a real tmux pane, not against Claude Code. The dialog's keys are not documented; `approve` (above) is the fallback that types into it when no hook waits.
+Checked by hand with Claude Code 2.1.352 (allow and deny from `answer`, Yes and Esc at the terminal, `/exit`). CI runs the same path against a fake dialog in a real tmux pane, not against Claude Code. The dialog's keys are not documented; `approve` (above) is the fallback that types into it when no hook waits. That fallback answers whatever prompt is on the screen at that moment, which may be a newer one than the phone showed; the hook path is tied to one request id.
 
 ### The wake signal
 

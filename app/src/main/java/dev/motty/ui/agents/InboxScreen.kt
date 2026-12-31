@@ -63,7 +63,7 @@ fun InboxScreen(onOpen: (Agent) -> Unit, onUsage: () -> Unit, onBack: () -> Unit
     PageScaffold(Route.Inbox.title, onBack = onBack) { padding ->
         Refreshable(
             refreshing = live?.refreshing == true,
-            onRefresh = { live?.refresh() },
+            onRefresh = { live?.pullToRefresh() },
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             LazyColumn(Modifier.fillMaxSize().testTag("inbox-list"), contentPadding = PaddingValues(bottom = 96.dp)) {
