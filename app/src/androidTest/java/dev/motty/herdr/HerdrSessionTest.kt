@@ -15,6 +15,8 @@ import dev.motty.session.SessionTarget
 import dev.motty.ssh.SshAuth
 import dev.motty.ssh.SshConnector
 import dev.motty.ssh.TofuHostKeyVerifier
+import dev.motty.terminal.TerminalSession
+import dev.motty.terminal.TerminalSnapshot
 import net.schmizz.sshj.common.IOUtils
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -199,6 +201,111 @@ class HerdrSessionTest {
         }
     }
 
+    /**
+     * herdr narrower than 64 columns shows a switch button top right instead of its sidebar.
+     * Tapping it opens the switcher, tapping a workspace there focuses that workspace.
+     */
+    @Test
+    fun tapsHerdrSwitchButtonAndWorkspace() {
+        val args = InstrumentationRegistry.getArguments()
+        val hostname = args.getString("sshHost")
+        assumeTrue("no sshd configured", hostname != null)
+        val host = Host(
+            name = "herdr-ci",
+            hostname = hostname!!,
+            port = args.getString("sshPort")!!.toInt(),
+            username = args.getString("sshUser")!!,
+            auth = AuthMethod.PASSWORD,
+        )
+        val password = args.getString("sshPassword")!!
+        val shell = HostShell(host, password)
+        assumeTrue("herdr is not installed on the test host", shell.run("command -v herdr").isNotBlank())
+        HostRepository(context.filesDir).save(host)
+        LiveSessionStore(context.filesDir).clear()
+        shell.stopSessions()
+
+        try {
+            shell.run("setsid -f herdr --session $TAP_SESSION server >/dev/null 2>&1 </dev/null")
+            awaitHost("herdr server") {
+                shell.run("herdr --session $TAP_SESSION workspace list 2>/dev/null").contains("workspace_list")
+            }
+            shell.run("herdr --session $TAP_SESSION workspace create --label ci-one --no-focus")
+            shell.run("herdr --session $TAP_SESSION workspace create --label ci-two --no-focus")
+            val workspaces = shell.preflight().herdr.sessions.single { it.name == TAP_SESSION }.workspaces
+            val first = workspaces.single { it.label == "ci-one" }
+            val second = workspaces.single { it.label == "ci-two" }
+
+            val controller = onMain { SessionController(context) }
+            onMain { controller.connect(host, SessionTarget.Herdr(TAP_SESSION, workspace = first.id)) }
+            await(controller) { controller.passwordPrompt != null }
+            onMain { controller.answerPassword(password) }
+            await(controller) { shell.clientPids(TAP_SESSION).size == 1 }
+            assertEquals(first.id, shell.focusedWorkspace(TAP_SESSION))
+
+            // A phone in portrait: 44 columns, herdr's mobile layout.
+            val terminal = checkNotNull(controller.session)
+            terminal.resize(44, 20, CELL_WIDTH, CELL_HEIGHT)
+            awaitScreen(controller, terminal, "the switch button") { rows ->
+                terminal.terminal.mouseTracking() && rows.any { it.contains("switch") }
+            }
+            val header = screenRows(terminal)
+            val switchRow = header.indexOfFirst { it.contains("switch") }
+            tapCell(terminal, header[switchRow].indexOf("switch"), switchRow)
+
+            awaitScreen(controller, terminal, "the switcher") { rows ->
+                val spaces = rows.indexOfFirst { it.contains("spaces") }
+                spaces >= 0 && rows.drop(spaces).any { it.contains("ci-two") }
+            }
+            val switcher = screenRows(terminal)
+            val spaces = switcher.indexOfFirst { it.contains("spaces") }
+            val workspaceRow = (spaces until switcher.size).first { switcher[it].contains("ci-two") }
+            tapCell(terminal, switcher[workspaceRow].indexOf("ci-two"), workspaceRow)
+
+            awaitScreen(controller, terminal, "ci-two to be focused") { shell.focusedWorkspace(TAP_SESSION) == second.id }
+            onMain { controller.disconnect() }
+            onMain { controller.shutdownForTest() }
+        } finally {
+            shell.stopSessions()
+        }
+    }
+
+    private fun tapCell(terminal: TerminalSession, col: Int, row: Int) {
+        assertTrue("tap at $col,$row sent no click", terminal.tap((col + 0.5f) * CELL_WIDTH, (row + 0.5f) * CELL_HEIGHT))
+    }
+
+    /** The visible grid, one character per cell. */
+    private fun screenRows(terminal: TerminalSession): List<String> {
+        val snapshot = TerminalSnapshot()
+        terminal.terminal.snapshot(snapshot)
+        return (0 until snapshot.rows).map { row ->
+            String(
+                CharArray(snapshot.cols) { col ->
+                    val codepoint = snapshot.codepoint(row * snapshot.cols + col)
+                    when {
+                        codepoint == 0 -> ' '
+                        Character.isBmpCodePoint(codepoint) -> codepoint.toChar()
+                        else -> '?'
+                    }
+                },
+            )
+        }
+    }
+
+    private fun awaitScreen(
+        controller: SessionController,
+        terminal: TerminalSession,
+        what: String,
+        condition: (List<String>) -> Boolean,
+    ) {
+        val deadline = System.currentTimeMillis() + 30_000
+        while (System.currentTimeMillis() < deadline) {
+            if (condition(screenRows(terminal))) return
+            Thread.sleep(250)
+        }
+        val screen = screenRows(terminal).joinToString("\n")
+        throw AssertionError("timed out waiting for $what; state ${controller.state}, screen:\n$screen")
+    }
+
     /** Runs commands on the test host over separate SSH connections. */
     private inner class HostShell(private val host: Host, private val password: String) {
         private val knownHosts = KnownHostRepository(File(context.cacheDir, "herdr-test").apply { mkdirs() })
@@ -222,15 +329,15 @@ class HerdrSessionTest {
         fun clientPids(session: String): List<String> =
             run("pgrep -f '[h]erdr session attach $session\$'; true").lines().filter { it.isNotBlank() }
 
-        fun focusedWorkspace(): String? {
-            val json = JSONObject(run("herdr --session $SESSION workspace list"))
+        fun focusedWorkspace(session: String = SESSION): String? {
+            val json = JSONObject(run("herdr --session $session workspace list"))
             val workspaces = json.getJSONObject("result").getJSONArray("workspaces")
             return (0 until workspaces.length()).map { workspaces.getJSONObject(it) }
                 .firstOrNull { it.optBoolean("focused") }?.optString("workspace_id")
         }
 
         fun stopSessions() {
-            for (session in listOf(SESSION, NEW_SESSION)) {
+            for (session in listOf(SESSION, NEW_SESSION, TAP_SESSION)) {
                 run("herdr session stop $session >/dev/null 2>&1; herdr session delete $session >/dev/null 2>&1; true")
             }
         }
@@ -266,5 +373,8 @@ class HerdrSessionTest {
     private companion object {
         const val SESSION = "motty-herdr-ci"
         const val NEW_SESSION = "motty-herdr-new"
+        const val TAP_SESSION = "motty-herdr-tap"
+        const val CELL_WIDTH = 10
+        const val CELL_HEIGHT = 20
     }
 }
