@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // tmuxClient runs tmux. SSH exec channels and agent hooks often have a bare PATH, so the binary is
@@ -58,17 +59,45 @@ type pane struct {
 	pid     int
 	command string
 	path    string
+	title   string
 }
 
-const paneFormat = "#{session_name}\t#{window_index}\t#{pane_id}\t#{pane_pid}\t#{pane_current_command}\t#{pane_current_path}"
+// The title comes last: it is set by programs (Claude Code puts its task there) and may hold tabs.
+const paneFormat = "#{session_name}\t#{window_index}\t#{pane_id}\t#{pane_pid}\t#{pane_current_command}\t#{pane_current_path}\t#{pane_title}"
 
 func parsePane(line string) (pane, bool) {
-	fields := strings.Split(line, "\t")
-	if len(fields) != 6 {
+	fields := strings.SplitN(line, "\t", 7)
+	if len(fields) != 7 {
 		return pane{}, false
 	}
 	pid, _ := strconv.Atoi(fields[3])
-	return pane{Tmux: Tmux{Session: fields[0], Window: fields[1], Pane: fields[2]}, pid: pid, command: fields[4], path: fields[5]}, true
+	return pane{Tmux: Tmux{Session: fields[0], Window: fields[1], Pane: fields[2]}, pid: pid, command: fields[4], path: fields[5], title: fields[6]}, true
+}
+
+// capture returns the visible screen of a pane as plain text.
+func (t *tmuxClient) capture(id string) (string, error) {
+	return t.run("capture-pane", "-p", "-t", id)
+}
+
+// focus makes a pane the active one of its window and the window the current one of its
+// session, so attaching the session shows it.
+func (t *tmuxClient) focus(id string) error {
+	if _, err := t.run("select-window", "-t", id); err != nil {
+		return err
+	}
+	_, err := t.run("select-pane", "-t", id)
+	return err
+}
+
+// cleanTitle is a pane title without the status glyphs agents put in front (Claude Code's ✳ and
+// spinner). tmux's default title, the host name, counts as none.
+func cleanTitle(title string) string {
+	title = strings.TrimLeftFunc(title, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	title = strings.TrimSpace(title)
+	if name, err := os.Hostname(); err == nil && (title == name || title == strings.SplitN(name, ".", 2)[0]) {
+		return ""
+	}
+	return title
 }
 
 // paneByID describes one pane. -t matters: without it tmux answers for the attached client's pane.

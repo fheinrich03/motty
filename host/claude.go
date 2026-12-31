@@ -8,8 +8,18 @@ import (
 	"strings"
 )
 
-// Claude Code events motty-host hooks into. UserPromptSubmit only marks the agent as working.
-var claudeEvents = []string{"Stop", "Notification", "UserPromptSubmit"}
+// Claude Code events motty-host hooks into. UserPromptSubmit only marks the agent as working,
+// SessionStart and SessionEnd add and drop it, PermissionRequest holds the approval for the phone.
+var claudeEvents = []string{"Stop", "Notification", "UserPromptSubmit", "PermissionRequest", "SessionStart", "SessionEnd"}
+
+// claudeTimeout is the hook timeout per event, in seconds. The PermissionRequest hook waits for
+// the phone (approvalWait) and ends a minute before Claude Code would stop it.
+func claudeTimeout(event string) int {
+	if event == "PermissionRequest" {
+		return int(approvalWait.Seconds()) + 60
+	}
+	return 10
+}
 
 // member is one key of a JSON object; objects are kept as ordered members so a rewrite of
 // settings.json keeps the user's key order and formatting choices of values.
@@ -157,8 +167,7 @@ func mergeClaudeSettings(data []byte, bin string) ([]byte, error) {
 			}
 		}
 		if bin != "" {
-			timeout := 10
-			ours, err := marshalCompact(hookGroup{Hooks: []hookHandler{{Type: "command", Command: claudeCommand(bin), Timeout: timeout}}})
+			ours, err := marshalCompact(hookGroup{Hooks: []hookHandler{{Type: "command", Command: claudeCommand(bin), Timeout: claudeTimeout(event)}}})
 			if err != nil {
 				return nil, err
 			}

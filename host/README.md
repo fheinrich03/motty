@@ -6,6 +6,7 @@ The host side of motty's agent notifications. It runs on your dev machine (macOS
 - When an agent inside tmux finishes or needs you, the hook stores a short event on the host and sends a **content-free wake signal** to your phone's UnifiedPush endpoint (ntfy).
 - The motty app wakes up, connects to the host over SSH and asks `motty-host events --json` what happened. The notification opens the right host and tmux session.
 - Chat View: the app reads a Claude Code session as messages and tool cards (`motty-host chat`) and types prompts, keys and approvals into its tmux pane (`send`, `keys`, `approve`), all over SSH.
+- The app's inbox lists every agent with `motty-host sessions --json` and answers Claude Code's permission prompts with `motty-host answer` (see [Approvals from the phone](#approvals-from-the-phone)).
 
 Agent output, prompts and paths never leave the host except over your own SSH connection. ntfy only sees that *something* happened, and when.
 
@@ -46,7 +47,7 @@ Anyone who knows an endpoint URL can wake your phone (not read anything), so it 
 
 | Agent | File | Change |
 | --- | --- | --- |
-| Claude Code | `~/.claude/settings.json` | Adds one hook group each to `hooks.Stop`, `hooks.Notification` and `hooks.UserPromptSubmit`, command `<bin> hook claude`, timeout 10 s. Other keys, events and hooks stay, in their order. An invalid file is left alone. |
+| Claude Code | `~/.claude/settings.json` | Adds one hook group each to `hooks.Stop`, `hooks.Notification`, `hooks.UserPromptSubmit`, `hooks.PermissionRequest`, `hooks.SessionStart` and `hooks.SessionEnd`, command `<bin> hook claude`, timeout 10 s (`PermissionRequest`: 3660 s, see [Approvals](#approvals-from-the-phone)). Other keys, events and hooks stay, in their order. An invalid file is left alone. Run `install` again after updating motty-host to add hooks a newer version uses. |
 | Codex | `$CODEX_HOME/config.toml` (default `~/.codex`) | Adds the top-level key `notify = ["<bin>", "hook", "codex"]` with a marker comment, before the first `[table]`. |
 | OpenCode | `~/.config/opencode/plugins/motty-host.js` | A small server plugin (V2 API) that runs `<bin> hook opencode ...` on `session.status` idle (and the older `session.idle`) and on `permission.asked`. Restart OpenCode to load it. |
 
@@ -69,6 +70,9 @@ Only when the agent runs inside tmux, because the notification has to open a ses
 | Claude `Notification`, `elicitation_dialog`, `elicitation_url_dialog`, `agent_needs_input` | `input_required` | `waiting_input` | yes |
 | Claude `Notification`, `idle_prompt` and other types | – | – | no (the idle reminder repeats `Stop`) |
 | Claude `UserPromptSubmit` | `task_started` | `working` | no |
+| Claude `PermissionRequest` | `approval_pending` | `waiting_approval` | no (the `permission_prompt` Notification a few seconds later pushes, so a prompt answered at the desk stays quiet) |
+| Claude `SessionStart` (not after a compaction) | `session_start` | `idle` | no |
+| Claude `SessionEnd` | – | agent removed | no |
 | Codex `agent-turn-complete` | `task_complete` | `done` | yes |
 | OpenCode session idle | `task_complete` | `done` | yes |
 | OpenCode `permission.asked` | `approval_required` | `waiting_approval` | yes |
@@ -143,7 +147,14 @@ The tmux sessions a fresh `tmux attach` would see, each with the agents last see
 ```
 
 - `tmux`: false if tmux is not installed; `sessions` is then empty. It is also empty if no tmux server runs.
-- `status`: `working`, `waiting_approval`, `waiting_input` or `done`. One agent per pane (the latest); agents not heard from for 7 days are dropped.
+- `status`: `working`, `waiting_approval`, `waiting_input`, `done` or `idle` (started, no task yet). One agent per pane (the latest); agents not heard from for 7 days are dropped.
+- Optional, since helper 0.2: `title` (the pane title without the status glyph Claude Code puts in front; empty while it is tmux's default, the host name), `model` (as the agent reports it, e.g. `claude-opus-5-5`), `prompt` (the user's last prompt, 200 characters), `last_reply` (the agent's last answer, up to 4000 characters with line breaks kept) and `approval` while `status` is `waiting_approval`:
+
+```json
+"approval": { "id": "dnyhw8k14z08", "tool": "Bash", "detail": "make build", "answerable": true }
+```
+
+  `detail` is what the dialog shows: the command, file, URL or pattern, else the tool input as compact JSON. `answerable` is true while a hook waits for `motty-host answer`; otherwise the prompt can only be answered in the terminal (Codex has no approval hook, OpenCode's is not wired to an answer, and Claude Code installs from before 0.2 have no `PermissionRequest` hook).
 
 ### `motty-host chat (--pane ID | --tmux-session NAME) [--after CURSOR | --before CURSOR] [--limit N] [--thinking]`
 
@@ -220,6 +231,27 @@ They type into an agent's tmux pane on the default tmux server, so they work whi
 }
 ```
 
+### `motty-host answer [--json] REQUEST_ID (allow | deny)`, `focus --pane ID [--json]`
+
+```json
+{ "version": 1, "ok": false, "error": "this request is no longer waiting: it was answered or it timed out; open the terminal" }
+```
+
+With `--json` a refusal is `ok: false` with a reason and exit status 0; only a wrong call exits non-zero.
+
+- `answer` hands the decision to the hook waiting on the request (`approval.id` from `sessions`) and returns once the hook took it. It refuses a request that is no longer waiting.
+- `focus` selects the pane's window and the pane, so attaching the session shows the agent.
+
+### Approvals from the phone
+
+Claude Code runs the `PermissionRequest` hook when it shows its permission dialog and keeps the dialog usable at the terminal while the hook runs. motty-host's hook stores the request and then waits, up to an hour (the hook's timeout is a minute longer, so Claude Code never has to stop it):
+
+- `motty-host answer` drops a decision in the state dir; the hook prints it as `{"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}` (or `deny` with a message) and Claude Code closes the dialog. Only *allow once* and *deny* are offered; *always allow* stays a terminal choice.
+- Answered at the terminal: Claude Code goes on and ignores the hook's later output. The hook notices the dialog is gone (it reads the pane with `tmux capture-pane`, but only to stop waiting, and only after it saw the dialog once) or a newer hook event, and lets go. Esc at the terminal stops the hook; the agent then shows as `waiting_input`.
+- No answer within the hour: the hook ends without a decision and the dialog stays for the terminal.
+
+Checked by hand with Claude Code 2.1.352 (allow and deny from `answer`, Yes and Esc at the terminal, `/exit`). CI runs the same path against a fake dialog in a real tmux pane, not against Claude Code. The dialog's keys are not documented; `approve` (above) is the fallback that types into it when no hook waits.
+
 ### The wake signal
 
 `POST <endpoint>` with body `1` (`Content-Type: text/plain`). The body is a constant on purpose: UnifiedPush drops empty messages, and anything else would tell ntfy more than "something happened". The app does not read it; the instance the endpoint belongs to tells it which host to ask.
@@ -231,6 +263,7 @@ They type into an agent's tmux pane on the default tmux server, so they work whi
 | `~/.config/motty-host/config.json` (`$XDG_CONFIG_HOME`) | `{"endpoints": [{"url", "name", "added"}]}`, mode 0600 |
 | `~/.local/state/motty-host/events.jsonl` (`$XDG_STATE_HOME`) | One event per line, the last 200 |
 | `~/.local/state/motty-host/agents/<agent>-<session>.json` | Latest status per agent session (with Claude Code's `transcript_path`) |
+| `~/.local/state/motty-host/approvals/<id>.json`, `<id>.decision` | A waiting `PermissionRequest` hook and the decision handed to it |
 | `~/.local/state/motty-host/hook.log` | What hooks did, kept under 256 KB |
 
 ## Development
@@ -240,4 +273,4 @@ cd host
 gofmt -l . && go vet ./... && go test ./...
 ```
 
-The tests use a temporary `HOME` and never touch your real agent configs. Two tests drive a real tmux server (skipped without tmux): one the default server, one a private one under a temporary `TMUX_TMPDIR`. CI runs them on Linux and macOS and builds `motty-host-{linux,darwin}-{amd64,arm64}`; the emulator tests install the Linux binary next to an sshd and fetch its events from the app.
+The tests use a temporary `HOME` and never touch your real agent configs. Three tests drive a real tmux server (skipped without tmux): two the default server (one of them answers a fake permission dialog with a waiting hook), one a private one under a temporary `TMUX_TMPDIR`. CI runs them on Linux and macOS and builds `motty-host-{linux,darwin}-{amd64,arm64}`; the emulator tests install the Linux binary next to an sshd and fetch its events from the app.

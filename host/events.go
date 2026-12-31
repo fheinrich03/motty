@@ -21,6 +21,11 @@ const (
 	categoryInputRequired    = "input_required"
 	categoryTaskStarted      = "task_started"
 	categoryTest             = "test"
+	// Claude Code's PermissionRequest: the dialog is up. Its Notification follows after a few
+	// seconds and is what wakes the phone, so a prompt answered at the desk stays quiet.
+	categoryApprovalPending = "approval_pending"
+	// A new agent session that has not been given a task yet.
+	categorySessionStart = "session_start"
 )
 
 // Agent status as shown by `motty-host sessions`.
@@ -29,10 +34,13 @@ const (
 	statusWaitingApproval = "waiting_approval"
 	statusWaitingInput    = "waiting_input"
 	statusDone            = "done"
+	statusIdle            = "idle"
 )
 
 const (
 	maxMessageRunes = 200
+	maxReplyRunes   = 4000
+	maxDetailRunes  = 2000
 	keepEvents      = 200
 	dedupeWindow    = 3 * time.Second
 	statusMaxAge    = 7 * 24 * time.Hour
@@ -58,6 +66,29 @@ type Event struct {
 	Tmux         Tmux   `json:"tmux"`
 	// TranscriptPath only goes into the agent's status, for `motty-host chat`.
 	TranscriptPath string `json:"-"`
+
+	// Kept in the agent's status only, not in events.jsonl.
+	Model     string    `json:"-"`
+	Prompt    string    `json:"-"`
+	LastReply string    `json:"-"`
+	Approval  *Approval `json:"-"`
+	// SessionEnd: the agent exited, forget it.
+	End bool `json:"-"`
+}
+
+// Approval is a tool call waiting for the user's decision (Claude Code's PermissionRequest).
+type Approval struct {
+	ID     string `json:"id"`
+	Tool   string `json:"tool"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// summary is the approval in one line, for notifications.
+func (a *Approval) summary() string {
+	if a.Detail == "" {
+		return a.Tool
+	}
+	return a.Tool + ": " + a.Detail
 }
 
 // AgentStatus is the latest state of one agent session, kept in agents/<key>.json.
@@ -72,6 +103,12 @@ type AgentStatus struct {
 	Tmux         Tmux   `json:"tmux"`
 	// TranscriptPath is the agent's session transcript (Claude Code only).
 	TranscriptPath string `json:"transcript_path,omitempty"`
+	Model          string `json:"model,omitempty"`
+	// The user's last prompt, cut like a message.
+	Prompt string `json:"prompt,omitempty"`
+	// The agent's last answer, up to maxReplyRunes with line breaks kept.
+	LastReply string    `json:"last_reply,omitempty"`
+	Approval  *Approval `json:"approval,omitempty"`
 }
 
 func notifies(category string) bool {
@@ -84,8 +121,10 @@ func notifies(category string) bool {
 
 func statusFor(category string) string {
 	switch category {
-	case categoryApprovalRequired:
+	case categoryApprovalRequired, categoryApprovalPending:
 		return statusWaitingApproval
+	case categorySessionStart:
+		return statusIdle
 	case categoryInputRequired:
 		return statusWaitingInput
 	case categoryTaskStarted:
@@ -102,6 +141,16 @@ func truncate(s string) string {
 	}
 	runes := []rune(s)
 	return string(runes[:maxMessageRunes-1]) + "…"
+}
+
+// truncateKeepLines cuts s to max runes but keeps its line breaks, for answers and commands.
+func truncateKeepLines(s string, max int) string {
+	s = strings.TrimSpace(s)
+	if utf8.RuneCountInString(s) <= max {
+		return s
+	}
+	runes := []rune(s)
+	return string(runes[:max-1]) + "…"
 }
 
 type store struct {
@@ -123,7 +172,20 @@ func (s *store) record(ev Event) (bool, error) {
 			ev.Project = filepath.Base(ev.Cwd)
 		}
 		previous, _ := s.readStatus(ev.Agent, ev.AgentSession)
-		if err := s.writeStatus(ev); err != nil {
+		if ev.End {
+			err := os.Remove(s.statusFile(ev.Agent, ev.AgentSession))
+			if os.IsNotExist(err) {
+				return nil
+			}
+			return err
+		}
+		status := mergeStatus(previous, ev)
+		if ev.Category == categoryApprovalRequired && status.Approval != nil {
+			// The Notification only says "Claude needs your permission"; the phone shows the command.
+			ev.Message = truncate(status.Approval.summary())
+			status.Message = ev.Message
+		}
+		if err := s.writeStatus(status); err != nil {
 			return err
 		}
 		if !notifies(ev.Category) || isDuplicate(previous, ev, now) {
@@ -239,7 +301,10 @@ func (s *store) readStatus(agent, session string) (*AgentStatus, error) {
 	return &status, nil
 }
 
-func (s *store) writeStatus(ev Event) error {
+// mergeStatus is the agent's new status after ev. Model, prompt and last answer carry over from
+// the previous status until an event brings new ones; a pending approval carries over only to the
+// Notification that announces the same dialog.
+func mergeStatus(previous *AgentStatus, ev Event) AgentStatus {
 	status := AgentStatus{
 		Agent:          ev.Agent,
 		AgentSession:   ev.AgentSession,
@@ -249,13 +314,58 @@ func (s *store) writeStatus(ev Event) error {
 		Message:        ev.Message,
 		Updated:        ev.Time,
 		Tmux:           ev.Tmux,
+		Model:          ev.Model,
+		Prompt:         truncate(ev.Prompt),
+		LastReply:      truncateKeepLines(ev.LastReply, maxReplyRunes),
+		Approval:       ev.Approval,
 		TranscriptPath: ev.TranscriptPath,
 	}
+	if previous == nil {
+		return status
+	}
+	if status.Model == "" {
+		status.Model = previous.Model
+	}
+	if status.Prompt == "" {
+		status.Prompt = previous.Prompt
+	}
+	if status.LastReply == "" {
+		status.LastReply = previous.LastReply
+	}
+	if status.Cwd == "" {
+		status.Cwd = previous.Cwd
+	}
+	if status.TranscriptPath == "" {
+		status.TranscriptPath = previous.TranscriptPath
+	}
+	if status.Approval == nil && ev.Category == categoryApprovalRequired && previous.Status == statusWaitingApproval {
+		status.Approval = previous.Approval
+	}
+	return status
+}
+
+func (s *store) writeStatus(status AgentStatus) error {
 	data, err := marshalCompact(status)
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(s.statusFile(ev.Agent, ev.AgentSession), data, 0o600)
+	return writeFileAtomic(s.statusFile(status.Agent, status.AgentSession), data, 0o600)
+}
+
+// updateStatus changes an agent's stored status under the store lock; change returns false to
+// leave it as it is. A missing status is not created.
+func (s *store) updateStatus(agent, session string, change func(*AgentStatus) bool) error {
+	return withLock(s.dir, "lock", func() error {
+		status, err := s.readStatus(agent, session)
+		if err != nil || status == nil {
+			return err
+		}
+		if !change(status) {
+			return nil
+		}
+		status.Updated = s.now().UTC().Format(time.RFC3339Nano)
+		return s.writeStatus(*status)
+	})
 }
 
 // statuses returns the latest status of every agent session, dropping week-old ones.

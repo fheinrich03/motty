@@ -36,6 +36,8 @@ Usage:
   motty-host send --pane ID [--no-enter]   (text on stdin)
   motty-host keys --pane ID KEY...
   motty-host approve --pane ID (yes | no)
+  motty-host answer [--json] REQUEST_ID (allow | deny)
+  motty-host focus --pane PANE [--json]
   motty-host pair [--name NAME] [--json] ENDPOINT
   motty-host unpair (ENDPOINT | --all)
   motty-host test
@@ -76,6 +78,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		"send":      a.send,
 		"keys":      a.keys,
 		"approve":   a.approve,
+		"answer":    a.answer,
+		"focus":     a.focus,
 		"pair":      a.pair,
 		"unpair":    a.unpair,
 		"test":      a.test,
@@ -153,7 +157,8 @@ func (a *app) hook(args []string) {
 	if !ok {
 		return
 	}
-	where, inTmux := locateAgent(a.env, findTmux(a.env), agent, ev.Cwd)
+	tmux := findTmux(a.env)
+	where, inTmux := locateAgent(a.env, tmux, agent, ev.Cwd)
 	if !inTmux {
 		// The app could not open the session, so there is nothing to push.
 		a.log("%s %s: not in tmux, ignored", agent, ev.Category)
@@ -167,6 +172,9 @@ func (a *app) hook(args []string) {
 	}
 	if added {
 		a.signal(fmt.Sprintf("%s %s in %s", agent, ev.Category, where.Session))
+	}
+	if ev.Approval != nil {
+		a.awaitDecision(ev, tmux)
 	}
 }
 
@@ -287,7 +295,7 @@ func (a *app) installAgent(agent, bin string) (string, error) {
 	switch agent {
 	case "claude":
 		path := a.env.claudeSettings()
-		return a.rewrite(path, 0o644, func(data []byte) ([]byte, error) { return mergeClaudeSettings(data, bin) }, "Stop, Notification and UserPromptSubmit hooks")
+		return a.rewrite(path, 0o644, func(data []byte) ([]byte, error) { return mergeClaudeSettings(data, bin) }, strings.Join(claudeEvents, ", ")+" hooks")
 	case "codex":
 		path := a.env.codexConfig()
 		msg, err := a.rewrite(path, 0o644, func(data []byte) ([]byte, error) {
@@ -446,15 +454,26 @@ func (a *app) status(args []string) error {
 // --- sessions ---
 
 type sessionAgent struct {
-	Agent        string `json:"agent"`
-	Status       string `json:"status"`
-	Category     string `json:"category"`
-	AgentSession string `json:"agent_session,omitempty"`
-	Window       string `json:"window"`
-	Pane         string `json:"pane"`
-	Cwd          string `json:"cwd,omitempty"`
-	Message      string `json:"message,omitempty"`
-	Updated      string `json:"updated"`
+	Agent        string           `json:"agent"`
+	Status       string           `json:"status"`
+	Category     string           `json:"category"`
+	AgentSession string           `json:"agent_session,omitempty"`
+	Window       string           `json:"window"`
+	Pane         string           `json:"pane"`
+	Cwd          string           `json:"cwd,omitempty"`
+	Message      string           `json:"message,omitempty"`
+	Updated      string           `json:"updated"`
+	Title        string           `json:"title,omitempty"`
+	Model        string           `json:"model,omitempty"`
+	Prompt       string           `json:"prompt,omitempty"`
+	LastReply    string           `json:"last_reply,omitempty"`
+	Approval     *sessionApproval `json:"approval,omitempty"`
+}
+
+// sessionApproval is a pending approval; answerable means a hook waits for `motty-host answer`.
+type sessionApproval struct {
+	Approval
+	Answerable bool `json:"answerable"`
 }
 
 type sessionEntry struct {
@@ -533,10 +552,20 @@ func (a *app) collectSessions() (*sessionsReport, error) {
 			continue
 		}
 		seenPane[st.Tmux.Pane] = true
-		bySession[p.Session] = append(bySession[p.Session], sessionAgent{
+		entry := sessionAgent{
 			Agent: st.Agent, Status: st.Status, Category: st.Category, AgentSession: st.AgentSession,
 			Window: p.Window, Pane: p.Pane, Cwd: st.Cwd, Message: st.Message, Updated: st.Updated,
-		})
+			Title: cleanTitle(p.title), Model: st.Model, Prompt: st.Prompt, LastReply: st.LastReply,
+		}
+		if st.Approval != nil && st.Status == statusWaitingApproval {
+			if a.store().waiterDied(st.Approval.ID) {
+				// Killed without a word: the turn was interrupted at the terminal.
+				entry.Status, entry.Category, entry.Message = statusWaitingInput, categoryInputRequired, interruptedMessage
+			} else {
+				entry.Approval = &sessionApproval{Approval: *st.Approval, Answerable: a.store().liveWaiter(st.Approval.ID) != nil}
+			}
+		}
+		bySession[p.Session] = append(bySession[p.Session], entry)
 	}
 	for _, s := range sessions {
 		entry := sessionEntry{Name: s.name, Attached: s.attached, Windows: s.windows, Agents: bySession[s.name]}

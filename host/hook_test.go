@@ -30,7 +30,29 @@ func TestParseClaude(t *testing.T) {
 			t.Errorf("%s: agent %q", c.name, ev.Agent)
 		}
 	}
-	ev, _ := parseClaude([]byte(`{"session_id":"abc","cwd":"/src/motty","hook_event_name":"Stop"}`))
+	ev, ok := parseClaude([]byte(`{"session_id":"s1","hook_event_name":"PermissionRequest","model":"claude-opus-5-5","tool_name":"Bash","tool_input":{"command":"make build","description":"Build"}}`))
+	if !ok || ev.Category != categoryApprovalPending || ev.Approval == nil || ev.Approval.Tool != "Bash" || ev.Approval.Detail != "make build" || ev.Approval.ID == "" || ev.Model != "claude-opus-5-5" {
+		t.Errorf("permission request: %+v %+v %v", ev, ev.Approval, ok)
+	}
+	ev, _ = parseClaude([]byte(`{"hook_event_name":"PermissionRequest","tool_name":"mcp__db__query","tool_input":{"sql":"select 1"}}`))
+	if ev.Approval == nil || ev.Approval.Detail != `{"sql":"select 1"}` {
+		t.Errorf("other tool detail: %+v", ev.Approval)
+	}
+	ev, ok = parseClaude([]byte(`{"session_id":"s1","hook_event_name":"SessionStart","source":"startup","model":"claude-haiku-5-5"}`))
+	if !ok || ev.Category != categorySessionStart || ev.End || ev.Model != "claude-haiku-5-5" {
+		t.Errorf("session start: %+v %v", ev, ok)
+	}
+	if _, ok := parseClaude([]byte(`{"hook_event_name":"SessionStart","source":"compact"}`)); ok {
+		t.Error("compaction reported")
+	}
+	if ev, ok := parseClaude([]byte(`{"session_id":"s1","hook_event_name":"SessionEnd","reason":"prompt_input_exit"}`)); !ok || !ev.End {
+		t.Errorf("session end: %+v %v", ev, ok)
+	}
+	ev, _ = parseClaude([]byte(`{"hook_event_name":"Stop","last_assistant_message":"Line one.\n\nLine two."}`))
+	if ev.LastReply != "Line one.\n\nLine two." {
+		t.Errorf("last reply: %q", ev.LastReply)
+	}
+	ev, _ = parseClaude([]byte(`{"session_id":"abc","cwd":"/src/motty","hook_event_name":"Stop"}`))
 	if ev.AgentSession != "abc" || ev.Cwd != "/src/motty" {
 		t.Errorf("session fields: %+v", ev)
 	}

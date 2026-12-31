@@ -113,3 +113,58 @@ func TestTruncate(t *testing.T) {
 		t.Fatal("whitespace not collapsed")
 	}
 }
+
+// TestStatusKeepsDetailsAcrossEvents: the last answer, model and prompt survive later events,
+// and a pending approval survives only into its Notification, which then names the command.
+func TestStatusKeepsDetailsAcrossEvents(t *testing.T) {
+	s, clock := newTestStore(t)
+	pane := Tmux{Session: "work", Window: "1", Pane: "%3"}
+	step := func(ev Event) {
+		t.Helper()
+		ev.Agent, ev.AgentSession, ev.Tmux = "claude", "a", pane
+		clock.t = clock.t.Add(10 * time.Second)
+		if _, err := s.record(ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status := func() AgentStatus {
+		t.Helper()
+		st, err := s.readStatus("claude", "a")
+		if err != nil || st == nil {
+			t.Fatalf("status: %v %v", st, err)
+		}
+		return *st
+	}
+
+	step(Event{Category: categorySessionStart, Model: "claude-opus-5-5"})
+	if st := status(); st.Status != statusIdle || st.Model != "claude-opus-5-5" {
+		t.Fatalf("after start: %+v", st)
+	}
+	step(Event{Category: categoryTaskStarted, Message: "fix the build", Prompt: "fix the build"})
+	step(Event{Category: categoryTaskComplete, Message: "Fixed.", LastReply: "Fixed.\n\nThe build passes."})
+	approval := &Approval{ID: "r1", Tool: "Bash", Detail: "make build"}
+	step(Event{Category: categoryApprovalPending, Message: approval.summary(), Approval: approval})
+	if st := status(); st.Status != statusWaitingApproval || st.Approval == nil || st.Approval.ID != "r1" || st.LastReply != "Fixed.\n\nThe build passes." || st.Prompt != "fix the build" || st.Model != "claude-opus-5-5" {
+		t.Fatalf("after permission request: %+v", st)
+	}
+	if events, _ := s.eventsAfter("", 0); len(events) != 1 {
+		t.Fatalf("permission request woke the phone: %+v", events)
+	}
+	step(Event{Category: categoryApprovalRequired, Message: "Claude needs your permission"})
+	st := status()
+	if st.Approval == nil || st.Approval.ID != "r1" || st.Message != "Bash: make build" {
+		t.Fatalf("approval lost in notification: %+v", st)
+	}
+	events, _ := s.eventsAfter("", 0)
+	if len(events) != 2 || events[1].Message != "Bash: make build" {
+		t.Fatalf("notification event: %+v", events)
+	}
+	step(Event{Category: categoryTaskComplete, Message: "Done."})
+	if st := status(); st.Approval != nil || st.LastReply != "Fixed.\n\nThe build passes." {
+		t.Fatalf("after stop: %+v", st)
+	}
+	step(Event{Category: categorySessionStart, End: true})
+	if st, _ := s.readStatus("claude", "a"); st != nil {
+		t.Fatalf("status kept after SessionEnd: %+v", st)
+	}
+}
