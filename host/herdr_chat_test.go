@@ -285,8 +285,11 @@ func TestHerdrPaneForReal(t *testing.T) {
 	home := shortTempDir(t)
 	t.Setenv("HOME", home)
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	// herdr and motty-host's calls to it must agree on the config root (testHome empties it).
+	config := filepath.Join(home, ".config")
+	t.Setenv("XDG_CONFIG_HOME", config)
 	const session = "motty-go"
-	env := []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "SHELL=/bin/sh", "TERM=xterm-256color"}
+	env := []string{"HOME=" + home, "XDG_CONFIG_HOME=" + config, "PATH=" + os.Getenv("PATH"), "SHELL=/bin/sh", "TERM=xterm-256color"}
 	herdrRun := func(args ...string) []byte {
 		t.Helper()
 		cmd := exec.Command(herdr, append([]string{"--session", session}, args...)...)
@@ -405,7 +408,14 @@ func TestHerdrPaneForReal(t *testing.T) {
 	}
 	if !report.Found || report.AgentSession != "s-real" || report.Pane != chatPane || report.Status != statusWorking ||
 		report.Herdr == nil || *report.Herdr != (Herdr{Session: session, Workspace: workspace, Tab: tab, Pane: chatPane}) || len(report.Items) == 0 {
-		t.Fatalf("chat report: %s", out2)
+		hookLog, _ := os.ReadFile(filepath.Join(home, ".local", "state", "motty-host", "hook.log"))
+		var statuses []string
+		files, _ := filepath.Glob(filepath.Join(home, ".local", "state", "motty-host", "agents", "*"))
+		for _, file := range files {
+			data, _ := os.ReadFile(file)
+			statuses = append(statuses, string(data))
+		}
+		t.Fatalf("chat report: %s\nsession list: %s\nhook.log: %s\nstatuses: %v", out2, out, hookLog, statuses)
 	}
 
 	// send types into the pane: cat writes what it gets to a file.
