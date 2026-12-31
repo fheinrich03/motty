@@ -59,7 +59,7 @@ import dev.motty.terminal.render.TerminalSurfaceView
 import dev.motty.ui.design.Icon
 import dev.motty.ui.design.Keycap
 import dev.motty.ui.design.MottyColors
-import dev.motty.ui.design.PreviewMarker
+import dev.motty.ui.design.NotActiveLabel
 import dev.motty.ui.design.RoundIconButton
 import dev.motty.ui.design.TerminalSheetTop
 import dev.motty.ui.design.Text
@@ -245,7 +245,7 @@ private fun DictationBar(onStop: () -> Unit) {
         Icon(Icons.Outlined.Mic, contentDescription = null, tint = MottyColors.destructive)
         Spacer(Modifier.width(12.dp))
         Text("Dictating…", color = MottyColors.text, modifier = Modifier.weight(1f))
-        PreviewMarker()
+        NotActiveLabel()
         Spacer(Modifier.width(12.dp))
         RoundIconButton(
             Icons.Outlined.Pause,
