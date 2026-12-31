@@ -106,7 +106,9 @@ func (t *tmuxClient) paneByID(id string) (pane, bool) {
 	if err != nil {
 		return pane{}, false
 	}
-	return parsePane(out)
+	// display-message does not fail for a missing pane: it prints empty fields.
+	p, ok := parsePane(out)
+	return p, ok && p.Pane == id
 }
 
 func (t *tmuxClient) panes() []pane {

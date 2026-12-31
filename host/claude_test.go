@@ -25,7 +25,7 @@ func TestMergeClaudeSettingsIntoEmptyFile(t *testing.T) {
 			t.Fatalf("%s: want one group with one hook, got %+v", event, groups)
 		}
 		h := groups[0].Hooks[0]
-		if h.Type != "command" || h.Command != bin+" hook claude" || h.Timeout != 10 {
+		if h.Type != "command" || h.Command != bin+" hook claude" || h.Timeout != claudeTimeout(event) {
 			t.Errorf("%s: unexpected hook %+v", event, h)
 		}
 		if groups[0].Matcher != nil {
