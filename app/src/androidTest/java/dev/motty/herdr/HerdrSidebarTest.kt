@@ -1,5 +1,7 @@
 package dev.motty.herdr
 
+import android.Manifest
+import android.os.Build
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -70,6 +72,10 @@ class HerdrSidebarTest {
         val hosts = HostRepository(context.filesDir)
         hosts.save(host)
         LiveSessionStore(context.filesDir).clear()
+        // Attaching asks for it; the system dialog would cover the app.
+        if (Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        }
         Features.inboxOverride = null
         shell.stopSession()
         var scenario: ActivityScenario<MainActivity>? = null
