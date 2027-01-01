@@ -106,6 +106,7 @@ case "$*" in
   "--session work pane read "*) if [ -n "$HERDR_FAKE_SCREEN" ]; then cat "$HERDR_FAKE_SCREEN"; else printf 'claude is working\n'; fi ;;
   "--session work workspace focus w1"|"--session work workspace focus w2"|"--session work tab focus "*) echo '{"id":"cli","result":{"type":"ok"}}' ;;
   "--session work agent focus "*) cat "$d/agent-not-found.json"; exit 1 ;;
+  "session stop work --json") echo '{"stopped":true,"session":{"name":"work","running":false}}' ;;
   *) echo '{"error":{"code":"workspace_not_found","message":"workspace w9 not found"},"id":"cli"}'; exit 1 ;;
 esac
 `

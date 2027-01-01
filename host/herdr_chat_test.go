@@ -46,7 +46,8 @@ func shortTempDir(t *testing.T) string {
 }
 
 // fakeHerdrSocket stands in for a herdr session's API socket: it records every request and
-// answers ok, or pane_not_found for pane w9:p9. Its socket goes into the session list the fake
+// answers ok, pane_not_found for pane w9:p9, workspace_not_found for workspace w9, and new ids
+// for workspace.create and tab.create. Its socket goes into the session list the fake
 // herdr prints, for the session "work".
 func fakeHerdrSocket(t *testing.T) func() []map[string]any {
 	t.Helper()
@@ -72,9 +73,16 @@ func fakeHerdrSocket(t *testing.T) func() []map[string]any {
 			requests = append(requests, request)
 			mu.Unlock()
 			params, _ := request["params"].(map[string]any)
-			if params["pane_id"] == "w9:p9" {
+			switch {
+			case params["pane_id"] == "w9:p9":
 				conn.Write([]byte(`{"id":"x","error":{"code":"pane_not_found","message":"pane w9:p9 not found"}}` + "\n"))
-			} else {
+			case params["workspace_id"] == "w9":
+				conn.Write([]byte(`{"id":"x","error":{"code":"workspace_not_found","message":"workspace w9 not found"}}` + "\n"))
+			case request["method"] == "workspace.create":
+				conn.Write([]byte(`{"id":"x","result":{"type":"workspace_created","workspace":{"workspace_id":"w3"},"tab":{"tab_id":"w3:t1","workspace_id":"w3"},"root_pane":{"pane_id":"w3:p1"}}}` + "\n"))
+			case request["method"] == "tab.create":
+				conn.Write([]byte(`{"id":"x","result":{"type":"tab_created","tab":{"tab_id":"w1:t3","workspace_id":"w1"},"root_pane":{"pane_id":"w1:p5"}}}` + "\n"))
+			default:
 				conn.Write([]byte(`{"id":"x","result":{"type":"ok"}}` + "\n"))
 			}
 			conn.Close()

@@ -76,34 +76,52 @@ const herdrSocketTimeout = 5 * time.Second
 // way rather than through the CLI, which scans every argument for its own options (a prompt
 // "--session x" or "--help" would never reach the pane) and takes text as one argv string.
 func (h *herdrClient) request(session, method string, params any) error {
-	socket, err := h.socketPath(session)
+	answer, err := h.exchange(session, method, params)
 	if err != nil {
 		return err
+	}
+	if message := herdrError(answer); message != "" {
+		return errors.New(message)
+	}
+	return nil
+}
+
+// requestResult is request for methods that answer with a result, unpacked into result.
+func (h *herdrClient) requestResult(session, method string, params, result any) error {
+	answer, err := h.exchange(session, method, params)
+	if err != nil {
+		return err
+	}
+	return herdrResult(answer, result)
+}
+
+// exchange writes one request line to session's socket and returns the answer line.
+func (h *herdrClient) exchange(session, method string, params any) ([]byte, error) {
+	socket, err := h.socketPath(session)
+	if err != nil {
+		return nil, err
 	}
 	var line bytes.Buffer
 	encoder := json.NewEncoder(&line)
 	// Prompts are full of < > &; escaped they would grow sixfold.
 	encoder.SetEscapeHTML(false)
 	if err := encoder.Encode(map[string]any{"id": "motty-host:" + method, "method": method, "params": params}); err != nil {
-		return err
+		return nil, err
 	}
 	conn, err := net.DialTimeout("unix", socket, herdrSocketTimeout)
 	if err != nil {
-		return fmt.Errorf("herdr session %s: %v", session, err)
+		return nil, fmt.Errorf("herdr session %s: %v", session, err)
 	}
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(herdrSocketTimeout))
 	if _, err := conn.Write(line.Bytes()); err != nil {
-		return fmt.Errorf("herdr %s: %v", method, err)
+		return nil, fmt.Errorf("herdr %s: %v", method, err)
 	}
 	answer, err := bufio.NewReader(conn).ReadBytes('\n')
 	if err != nil && len(answer) == 0 {
-		return fmt.Errorf("herdr %s: %v", method, err)
+		return nil, fmt.Errorf("herdr %s: %v", method, err)
 	}
-	if message := herdrError(answer); message != "" {
-		return errors.New(message)
-	}
-	return nil
+	return answer, nil
 }
 
 // socketPath is the API socket of a running session, from `session list`.

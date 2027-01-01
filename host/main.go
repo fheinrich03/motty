@@ -39,6 +39,10 @@ Usage:
   motty-host answer [--json] REQUEST_ID (allow | deny)
   motty-host focus --pane PANE [--json]
   motty-host focus --herdr SESSION (--workspace ID | --tab ID | --pane ID) [--json]
+  motty-host close (--pane PANE | --herdr SESSION (--workspace ID | --tab ID | --pane ID)) [--json]
+  motty-host kill (--tmux-session NAME | --herdr SESSION) [--json]
+  motty-host rename --name NEW (--tmux-session NAME | --herdr SESSION (--workspace ID | --tab ID | --pane ID)) [--json]
+  motty-host new (--tmux-session NAME | --herdr SESSION [--workspace ID]) [--name LABEL] [--json]
   motty-host pair [--address ADDR] [--port N] [--user USER] [--ttl 10m] [--text]
   motty-host pair [--name NAME] [--json] ENDPOINT
   motty-host unpair (ENDPOINT | --all)
@@ -86,6 +90,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		"approve":     a.approve,
 		"answer":      a.answer,
 		"focus":       a.focus,
+		"close":       a.close,
+		"kill":        a.kill,
+		"rename":      a.rename,
+		"new":         a.newIn,
 		"pair":        a.pair,
 		"pair-accept": a.pairAccept,
 		"unpair":      a.unpair,

@@ -349,6 +349,26 @@ With `--json` a refusal is `ok: false` with a reason and exit status 0; only a w
 - `answer` hands the decision to the hook waiting on the request (`approval.id` from `sessions`) and returns once the hook took it. It refuses a request that is no longer waiting.
 - `focus` selects the pane's window and the pane, so attaching the session shows the agent. With `--herdr` it focuses a workspace, a tab (and its workspace) or a pane's tab, then the pane itself through `herdr agent focus` if herdr sees an agent in it (herdr's CLI focuses other panes only by direction). herdr moves every client attached to the session, the desktop's too, so the app uses it both before attaching and to switch inside an attached session.
 
+### `close`, `kill`, `rename`, `new`: the Spaces menu
+
+```
+motty-host close (--pane PANE | --herdr SESSION (--workspace ID | --tab ID | --pane ID)) [--json]
+motty-host kill (--tmux-session NAME | --herdr SESSION) [--json]
+motty-host rename --name NEW (--tmux-session NAME | --herdr SESSION (--workspace ID | --tab ID | --pane ID)) [--json]
+motty-host new (--tmux-session NAME | --herdr SESSION [--workspace ID]) [--name LABEL] [--json]
+```
+
+The app's three-dot menu in Spaces and the terminal sidebar runs these (helpers before them answer `unknown command`; the app then asks to run `motty-host update --unstable`). They print the same `ok`/`error` JSON as `answer`; `new` adds what it created:
+
+```json
+{ "version": 1, "ok": true, "workspace": "w3", "tab": "w3:t1", "pane": "w3:p1" }
+```
+
+- tmux (the default server, like `sessions`): `close --pane %3` is `kill-pane`, `kill` is `kill-session`, `rename` is `rename-session`, `new` is `new-window` (it becomes the session's current window; the answer has `window` as `session:index` and `pane`). Sessions are named with tmux's exact match (`-t =NAME`), never a prefix, so a stale list on the phone cannot hit another session. tmux session names cannot hold `:` or `.` (tmux would turn them into `_`).
+- herdr (0.9 or newer, checked against 0.9.5) through the session's API socket like `send`, so names are free text (`--help` in a name stays a name): `workspace.close`, `tab.close`, `pane.close`, `workspace.rename`, `tab.rename`, `pane.rename`, `workspace.create` and, with `--workspace`, `tab.create`, always with `focus: false`; the app focuses what it opens. herdr closes a tab with its last pane and a workspace with its last tab. A workspace with linked worktree workspaces is refused by herdr (`workspace_group_close_required`); motty-host never closes the group. herdr sessions have no rename.
+- `kill --herdr` runs `herdr session stop`, which ends every pane of the session; herdr keeps the session in its list as stopped. A session that is not running is refused, so a stale list cannot start one.
+- Names are refused when empty, longer than 200 bytes, starting with `-`, or holding control characters.
+
 ### Approvals from the phone
 
 Claude Code runs the `PermissionRequest` hook when it shows its permission dialog and keeps the dialog usable at the terminal while the hook runs. motty-host's hook stores the request and then waits, up to an hour (the hook's timeout is a minute longer, so Claude Code never has to stop it):
