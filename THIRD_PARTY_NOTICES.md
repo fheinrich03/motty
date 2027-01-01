@@ -10,6 +10,8 @@ motty is licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)). Builds of mot
 | uucode 0.2.0 (in libghostty-vt) | MIT AND Unicode-3.0 | https://deps.files.ghostty.org/uucode-1fb73433bba5d93366c57f23ff2e9d7939746500.tar.gz |
 | translate_c 2.0.0 (in libghostty-vt) | MIT | https://deps.files.ghostty.org/translate_c-02ff0c523fb92a38939b04d0145c4a9602a74d56.tar.gz |
 | wuffs 0.4.0-alpha.10 (in libghostty-vt) | Apache-2.0 OR MIT | https://deps.files.ghostty.org/wuffs-7411f488fe2e2c205c3d3b3d28638b7356522930.tar.gz |
+| tinyasr, commit `caecfc07cc1ebc5cc13337642ae7641c56455a6d` (speech recognition and tinylid) | Apache-2.0 | https://github.com/dkaraush/tinyasr |
+| Rust standard library (in tinyasr) | MIT OR Apache-2.0 | https://github.com/rust-lang/rust |
 | sshj 0.50.0 | Apache-2.0 | https://github.com/hierynomus/sshj |
 | Bouncy Castle 1.87 (bcprov, bcpkix, bcutil) | MIT | https://www.bouncycastle.org/ |
 | SLF4J API 2.0.17 | MIT | https://www.slf4j.org/ |
@@ -26,6 +28,15 @@ motty is licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)). Builds of mot
 | LLVM libc++ (in mosh-client) | Apache-2.0 WITH LLVM-exception | https://github.com/llvm/llvm-project |
 
 The list of libghostty-vt's bundled projects comes from `deps/libghostty-vt-third-party.json` in its source tarball; their license texts are in that tarball and its dependency tarball.
+
+Dictation downloads these files on first use; they are not in the APK. They come from the official tinyasr repository on Hugging Face, https://huggingface.co/TelegramMessenger/TinyASR, revision `e536ec4abc61625b162a37275b9bdb6b23c1cc5d`:
+
+| File | License |
+| --- | --- |
+| tinyasr speech models `en-ru-uk.tzf`, `fr-de.tzf` and the language identifier `tinylid.bin` | Apache-2.0; trained mainly on [YODAS v3](https://huggingface.co/datasets/espnet/yodas3) (ESPnet, CC BY 3.0) |
+| Silero VAD `silero_vad.onnx` | MIT, https://github.com/snakers4/silero-vad |
+
+The instrumented tests contain two short clips from LibriVox recordings, which are in the public domain: the introductions of *Alice's Adventures in Wonderland*, chapter 1 (https://archive.org/details/alice_in_wonderland_librivox) and *Alice's Abenteuer im Wunderland*, chapter 1 (https://archive.org/details/alices_abenteuer_0911).
 
 ## motty-host
 

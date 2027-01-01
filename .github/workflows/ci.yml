@@ -90,6 +90,18 @@ jobs:
       - name: Fetch mosh-client
         run: native/mosh/fetch-mosh-client.sh
 
+      # tinyasr (dictation) only changes with its build script, so its output is cached too.
+      - name: Cache tinyasr
+        id: tinyasr-cache
+        uses: actions/cache@v6
+        with:
+          path: native/out/tinyasr
+          key: tinyasr-${{ hashFiles('native/build-tinyasr.sh') }}
+
+      - name: Build tinyasr
+        if: steps.tinyasr-cache.outputs.cache-hit != 'true'
+        run: native/build-tinyasr.sh
+
       # Snapshot signing key from the repository secrets; absent in fork PRs.
       - name: Set up snapshot signing key
         env:
@@ -266,6 +278,13 @@ jobs:
         with:
           path: native/out/libghostty-vt
           key: libghostty-vt-${{ hashFiles('native/build-libghostty-vt.sh') }}
+          fail-on-cache-miss: true
+
+      - name: Restore tinyasr
+        uses: actions/cache/restore@v6
+        with:
+          path: native/out/tinyasr
+          key: tinyasr-${{ hashFiles('native/build-tinyasr.sh') }}
           fail-on-cache-miss: true
 
       - name: Fetch mosh-client

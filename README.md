@@ -37,6 +37,7 @@ Planned:
 | Renderer | OpenGL ES 3.0: cell backgrounds and instanced glyph quads from a glyph atlas |
 | SSH | [sshj](https://github.com/hierynomus/sshj) with Bouncy Castle |
 | Mosh | `mosh-client` (mosh 1.4.0) from [connectbot/mosh4android](https://github.com/connectbot/mosh4android), run as its own process in a PTY |
+| Dictation | [tinyasr](https://github.com/dkaraush/tinyasr) (Rust, C API) on the phone, built with cargo for Android and linked statically into its own JNI library; the models are downloaded on first use, not bundled |
 | Notifications | Agent hook → [`motty-host`](host/README.md) → ntfy wake-up signal → [UnifiedPush](https://unifiedpush.org) → motty; content over SSH |
 
 The host side is `motty-host`, a small Go helper for macOS and Linux (`host/`): it installs agent hooks, keeps the latest agent events and lists tmux sessions with agent status. It needs no inbound ports beyond SSH/Mosh. See [host/README.md](host/README.md) for setup and its JSON formats.
@@ -48,6 +49,7 @@ Requirements:
 - Android Studio (a version that supports Android Gradle Plugin 9.5), or JDK 17+ and the Android SDK with platform `android-37`
 - Android NDK `29.0.14206865` and CMake 3.31.5 (Android Studio's SDK Manager installs both)
 - [Zig](https://ziglang.org) 0.17.x, to build libghostty-vt
+- [rustup](https://rustup.rs), to build tinyasr (the script installs the pinned Rust toolchain and both Android targets)
 
 Build and run:
 
@@ -63,35 +65,43 @@ Build and run:
    native/mosh/fetch-mosh-client.sh
    ```
 
-3. Open the repository root in Android Studio and let Gradle sync, or create `local.properties` with `sdk.dir=/path/to/Android/sdk` when you build from the command line.
-4. Build the debug APK and run lint:
+3. Build tinyasr for dictation (pinned commit) into `native/out/tinyasr/`, again when `native/build-tinyasr.sh` changes:
+
+   ```sh
+   native/build-tinyasr.sh
+   ```
+
+4. Open the repository root in Android Studio and let Gradle sync, or create `local.properties` with `sdk.dir=/path/to/Android/sdk` when you build from the command line.
+5. Build the debug APK and run lint:
 
    ```sh
    ./gradlew assembleDebug   # APK in app/build/outputs/apk/debug/
    ./gradlew lint            # report in app/build/reports/
    ```
 
-5. Install on a connected device or emulator with `./gradlew installDebug`, or use Run in Android Studio.
+6. Install on a connected device or emulator with `./gradlew installDebug`, or use Run in Android Studio.
 
 Project layout:
 
 | Path | Content |
 | --- | --- |
 | `app/` | The Android app (Kotlin, Jetpack Compose, Material 3), package `dev.motty` |
-| `app/src/main/cpp/` | JNI bridge to libghostty-vt (`motty_jni.c`), PTY for child processes (`pty.c`) and their CMake build |
+| `app/src/main/cpp/` | JNI bridges to libghostty-vt (`motty_jni.c`) and tinyasr (`asr_jni.c`), PTY for child processes (`pty.c`) and their CMake build |
 | `app/src/main/java/dev/motty/terminal/` | Terminal session, transport interface, OpenGL renderer (`render/`) |
 | `app/src/main/java/dev/motty/ssh/` | SSH connection, transport, keys, host key check |
 | `app/src/main/java/dev/motty/mosh/` | mosh-server bootstrap over SSH, mosh-client in a PTY as a transport |
 | `app/src/main/java/dev/motty/pair/` | Adding a host from the `motty-host pair` QR code |
 | `app/src/main/java/dev/motty/push/` | Push screen, UnifiedPush receiver, background fetch of agent events over SSH, notifications |
+| `app/src/main/java/dev/motty/voice/` | Dictation: model download with checksum check, recording, tinyasr engine |
 | `app/src/main/java/dev/motty/update/` | Settings › Updates: GitHub releases, fuzzy search, APK download with checksum check, package installer |
 | `host/` | `motty-host`, the host-side helper (Go): QR pairing, agent hooks, events, wake signal, self-update |
 | `app/src/main/java/dev/motty/data/` | Hosts, keys and known hosts, stored in the app's private files |
 | `app/src/androidTest/` | Instrumented tests: libghostty-vt bridge, rendered frames, key storage, SSH login, Mosh session |
 | `native/build-libghostty-vt.sh` | Builds the static libghostty-vt for Android |
 | `native/mosh/fetch-mosh-client.sh` | Fetches the prebuilt mosh-client and its terminfo |
+| `native/build-tinyasr.sh` | Builds the static tinyasr for Android |
 | `gradle/libs.versions.toml` | Version catalog for all plugins and libraries |
-| `.github/workflows/ci.yml` | CI: builds libghostty-vt (cached), runs `./gradlew lint assembleDebug`, builds `motty-host`, publishes both as a new snapshot pre-release on every push to `main` (a stable release for a `v*` tag), then runs the instrumented tests on an x86_64 emulator against a local sshd with mosh-server |
+| `.github/workflows/ci.yml` | CI: builds libghostty-vt and tinyasr (cached), runs `./gradlew lint assembleDebug`, builds `motty-host`, publishes both as a new snapshot pre-release on every push to `main` (a stable release for a `v*` tag), then runs the instrumented tests on an x86_64 emulator against a local sshd with mosh-server |
 
 The app targets Android 8.0 (API 26) and up, and builds against API 37.
 

@@ -29,3 +29,22 @@ endif()
 add_library(motty-pty SHARED pty.c)
 target_compile_options(motty-pty PRIVATE -Wall -Wextra -Werror=implicit-function-declaration)
 target_link_options(motty-pty PRIVATE -Wl,-z,max-page-size=16384)
+
+# Dictation: tinyasr, built by native/build-tinyasr.sh, which CI runs before Gradle. Its own
+# library, so the terminal never loads the recognizer.
+set(TINYASR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../native/out/tinyasr")
+set(TINYASR_ARCHIVE "${TINYASR_DIR}/${ANDROID_ABI}/libtinyasr.a")
+if(NOT EXISTS "${TINYASR_ARCHIVE}")
+    message(FATAL_ERROR "Missing ${TINYASR_ARCHIVE}. Run native/build-tinyasr.sh first.")
+endif()
+
+add_library(tinyasr STATIC IMPORTED)
+set_target_properties(tinyasr PROPERTIES
+    IMPORTED_LOCATION "${TINYASR_ARCHIVE}"
+    INTERFACE_INCLUDE_DIRECTORIES "${TINYASR_DIR}/include")
+
+add_library(motty-asr SHARED asr_jni.c)
+target_compile_options(motty-asr PRIVATE -Wall -Wextra -Werror=implicit-function-declaration)
+# Rust's standard library in the archive needs libdl, libm and liblog.
+target_link_libraries(motty-asr PRIVATE tinyasr log dl m)
+target_link_options(motty-asr PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
