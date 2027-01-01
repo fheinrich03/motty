@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -37,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.motty.MottyViewModel
 import dev.motty.data.HomeView
@@ -221,15 +221,18 @@ private fun HomeHeader(model: MottyViewModel, needsYou: Boolean) {
             selected = views.indexOf(model.homeView),
             onSelect = { model.homeView = views[it] },
         )
-        Text(
-            model.homeView.label,
-            style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold),
-            color = MottyColors.text,
-            maxLines = 1,
-            modifier = Modifier.padding(start = 10.dp).testTag("home-view-title"),
-        )
-        if (needsYou) StatusDot(MottyColors.attention, Modifier.padding(start = 8.dp).testTag("home-needs-you"))
-        Spacer(Modifier.weight(1f))
+        // Weighted, so on a narrow phone the title gives way before the header buttons do.
+        Row(Modifier.weight(1f).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                model.homeView.label,
+                style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold),
+                color = MottyColors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).testTag("home-view-title"),
+            )
+            if (needsYou) StatusDot(MottyColors.attention, Modifier.padding(start = 8.dp).testTag("home-needs-you"))
+        }
         if (AppSettings.headerDevices.value) HeaderIconButton(Icons.Outlined.PhoneAndroid, "Devices", { model.nav.sheet = Sheet.Devices })
         if (AppSettings.headerWebServers.value) HeaderIconButton(Icons.Outlined.Language, "Web servers", { model.nav.sheet = Sheet.WebServers })
         HeaderIconButton(Icons.Outlined.Settings, "Settings", { model.nav.push(Route.Settings) })
