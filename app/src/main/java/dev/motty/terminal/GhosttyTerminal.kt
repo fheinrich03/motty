@@ -1,5 +1,8 @@
 package dev.motty.terminal
 
+import dev.motty.theme.TerminalColors
+import dev.motty.theme.Themes
+
 /**
  * A libghostty-vt terminal. Thread-safe: the SSH reader, the GL render thread and the UI thread
  * all call in, and libghostty-vt itself is not thread-safe, so every call holds one lock.
@@ -8,8 +11,28 @@ class GhosttyTerminal(cols: Int, rows: Int) : AutoCloseable {
     private val lock = Any()
     private var handle: Long = GhosttyNative.nativeCreate(cols, rows)
 
+    /** The [Themes.terminalRevision] whose colours this terminal has, or -1 for none. */
+    private var colorsRevision = -1
+
     init {
         check(handle != 0L) { "libghostty-vt failed to create a terminal" }
+        syncThemeColors()
+    }
+
+    /** Sets the default colours and palette programs see, and draw with when a cell has no colour of its own. */
+    fun setColors(colors: TerminalColors) = synchronized(lock) {
+        if (handle != 0L) {
+            GhosttyNative.nativeSetColors(handle, colors.background, colors.foreground, colors.cursor, colors.palette)
+        }
+    }
+
+    /** Takes the running theme's colours if they changed since this terminal took them. */
+    fun syncThemeColors() = synchronized(lock) {
+        val revision = Themes.terminalRevision
+        if (handle != 0L && revision != colorsRevision) {
+            colorsRevision = revision
+            setColors(Themes.terminalColors)
+        }
     }
 
     /**

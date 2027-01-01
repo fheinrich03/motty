@@ -591,6 +591,36 @@ static jbyteArray native_paste(JNIEnv* env, jclass cls, jlong handle, jbyteArray
   return out ? out : (*env)->NewByteArray(env, 0);
 }
 
+static inline GhosttyColorRgb unpack_rgb(int32_t rgb) {
+  GhosttyColorRgb c = {(uint8_t)((rgb >> 16) & 0xFF), (uint8_t)((rgb >> 8) & 0xFF), (uint8_t)(rgb & 0xFF)};
+  return c;
+}
+
+// Sets the colours programs see and the terminal draws with: default background, foreground and
+// cursor (a negative cursor leaves it to follow the foreground) and the 256-colour palette.
+static void native_set_colors(JNIEnv* env, jclass cls, jlong handle, jint background, jint foreground, jint cursor,
+                              jintArray palette) {
+  (void)cls;
+  MottyTerminal* m = (MottyTerminal*)(intptr_t)handle;
+  GhosttyColorRgb bg = unpack_rgb(background);
+  GhosttyColorRgb fg = unpack_rgb(foreground);
+  ghostty_terminal_set(m->terminal, GHOSTTY_TERMINAL_OPT_COLOR_BACKGROUND, &bg);
+  ghostty_terminal_set(m->terminal, GHOSTTY_TERMINAL_OPT_COLOR_FOREGROUND, &fg);
+  if (cursor >= 0) {
+    GhosttyColorRgb cursor_rgb = unpack_rgb(cursor);
+    ghostty_terminal_set(m->terminal, GHOSTTY_TERMINAL_OPT_COLOR_CURSOR, &cursor_rgb);
+  } else {
+    ghostty_terminal_set(m->terminal, GHOSTTY_TERMINAL_OPT_COLOR_CURSOR, NULL);
+  }
+  if (palette && (*env)->GetArrayLength(env, palette) == 256) {
+    jint values[256];
+    GhosttyColorRgb colors[256];
+    (*env)->GetIntArrayRegion(env, palette, 0, 256, values);
+    for (int i = 0; i < 256; i++) colors[i] = unpack_rgb(values[i]);
+    ghostty_terminal_set(m->terminal, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, colors);
+  }
+}
+
 static inline int32_t pack_rgb(GhosttyColorRgb c) {
   return (int32_t)(((uint32_t)c.r << 16) | ((uint32_t)c.g << 8) | (uint32_t)c.b);
 }
@@ -730,6 +760,7 @@ static const JNINativeMethod NATIVE_METHODS[] = {
     {"nativeScroll", "(JI)V", (void*)native_scroll},
     {"nativeScrollToBottom", "(J)V", (void*)native_scroll_to_bottom},
     {"nativeEncodeKey", "(JIILjava/lang/String;)[B", (void*)native_encode_key},
+    {"nativeSetColors", "(JIII[I)V", (void*)native_set_colors},
     {"nativeSnapshot", "(JLjava/nio/ByteBuffer;)I", (void*)native_snapshot},
     {"nativeTakeClipboard", "(J)[B", (void*)native_take_clipboard},
     {"nativeTakeClipboardDropped", "(J)I", (void*)native_take_clipboard_dropped},

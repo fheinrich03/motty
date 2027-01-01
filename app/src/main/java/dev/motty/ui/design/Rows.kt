@@ -207,8 +207,8 @@ fun AccentSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifi
             checkedThumbColor = MottyColors.onAccent,
             checkedTrackColor = MottyColors.accent,
             checkedBorderColor = MottyColors.accent,
-            uncheckedThumbColor = Color.White,
-            uncheckedTrackColor = Color(0xFF3A3D41),
+            uncheckedThumbColor = MottyColors.textSecondary,
+            uncheckedTrackColor = MottyColors.high,
             uncheckedBorderColor = Color.Transparent,
         ),
     )

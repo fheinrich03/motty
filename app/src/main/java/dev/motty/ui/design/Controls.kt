@@ -119,8 +119,8 @@ fun PillChip(
         colors = FilterChipDefaults.filterChipColors(
             containerColor = MottyColors.card,
             labelColor = MottyColors.text,
-            selectedContainerColor = if (outlined) MottyColors.accentContainer else Color.White,
-            selectedLabelColor = if (outlined) MottyColors.accent else Color.Black,
+            selectedContainerColor = if (outlined) MottyColors.accentContainer else MottyColors.text,
+            selectedLabelColor = if (outlined) MottyColors.accent else MottyColors.background,
         ),
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,

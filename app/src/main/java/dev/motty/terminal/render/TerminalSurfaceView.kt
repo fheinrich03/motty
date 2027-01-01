@@ -20,6 +20,7 @@ import dev.motty.terminal.HostClipboard
 import dev.motty.terminal.TerminalKey
 import dev.motty.terminal.TerminalMods
 import dev.motty.terminal.TerminalSession
+import dev.motty.theme.Themes
 import kotlin.math.abs
 
 /**
@@ -152,6 +153,19 @@ class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZ
     private val screenChanged: () -> Unit = {
         requestRender()
         if (selection.isActive) post { selection.refresh() }
+    }
+
+    private val themeChanged: () -> Unit = { requestRender() }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        Themes.addListener(themeChanged)
+        requestRender()
+    }
+
+    override fun onDetachedFromWindow() {
+        Themes.removeListener(themeChanged)
+        super.onDetachedFromWindow()
     }
 
     private val hostClipboard: (HostClipboard) -> Unit = { content -> post { selection.hostClipboard(content) } }

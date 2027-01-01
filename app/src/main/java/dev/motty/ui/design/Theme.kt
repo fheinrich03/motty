@@ -4,60 +4,72 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.motty.theme.Colors
+import dev.motty.theme.ThemeTokens
+import dev.motty.theme.Themes
 
 /**
- * motty's one colour scheme: near-black background, dark grey cards and a single neon-green
- * accent. Fixed on purpose: no dynamic colour and no light variant, so every screen looks the same
- * on every phone.
+ * The colours of the running theme ([Themes]): reading one in a composable redraws it when the
+ * theme changes. The built-in dark theme is motty's own look, near-black with dark grey cards and
+ * one neon-green accent; a downloaded theme derives all of these from its terminal colours.
+ * The colours below the surfaces (header buttons, hosts, agent kinds) mark things apart and stay
+ * the same in every theme.
  */
 object MottyColors {
-    val background = Color(0xFF010102)
+    private val ui get() = Themes.current.ui
+
+    private fun Int.opaque() = Color(this or OPAQUE)
+
+    val background: Color get() = ui.background.opaque()
 
     /** Cards and grouped rows. */
-    val card = Color(0xFF121416)
+    val card: Color get() = ui.card.opaque()
 
     /** Sheets, popover menus and dialogs, one step above the cards. */
-    val raised = Color(0xFF1C1E21)
+    val raised: Color get() = ui.raised.opaque()
 
     /** Pressed rows, text fields and the selected option of a segment pill. */
-    val high = Color(0xFF26292D)
+    val high: Color get() = ui.high.opaque()
 
-    val separator = Color(0xFF24272B)
+    val separator: Color get() = ui.separator.opaque()
 
-    val text = Color(0xFFF2F3F5)
-    val textSecondary = Color(0xFF8C9196)
-    val textTertiary = Color(0xFF5E6369)
+    val text: Color get() = ui.text.opaque()
+    val textSecondary: Color get() = ui.textSecondary.opaque()
+    val textTertiary: Color get() = ui.textTertiary.opaque()
 
-    val accent = Color(0xFF00FF00)
-    val onAccent = Color(0xFF000000)
+    val accent: Color get() = ui.accent.opaque()
+    val onAccent: Color get() = ui.onAccent.opaque()
 
     /** Accent tint behind selected rows and small "in use" badges. */
-    val accentContainer = Color(0xFF0F3A16)
+    val accentContainer: Color get() = ui.accentContainer.opaque()
 
-    val destructive = Color(0xFFFF4D4F)
-    val destructiveContainer = Color(0xFF3A1416)
+    val destructive: Color get() = ui.destructive.opaque()
+    val destructiveContainer: Color get() = ui.destructiveContainer.opaque()
 
     /** An agent that waits for you, or a host that needs attention. */
-    val attention = Color(0xFFF5A623)
+    val attention: Color get() = ui.attention.opaque()
 
     /** Finished, or a connection that is up. */
-    val ok = Color(0xFF34D058)
+    val ok: Color get() = ui.ok.opaque()
 
     /** Busy, e.g. an agent working. */
-    val busy = accent
+    val busy: Color get() = accent
 
-    val idle = Color(0xFF6B7076)
+    val idle: Color get() = ui.idle.opaque()
 
     /** Behind the terminal and its previews. */
-    val terminal = Color(0xFF1B1C1E)
+    val terminal: Color get() = ui.terminalBackdrop.opaque()
 
     /** The round buttons in the terminal header, left to right. */
     val minimize = Color(0xFFE5B567)
@@ -81,6 +93,8 @@ object MottyColors {
     val agentClaude = Color(0xFFE8825A)
     val agentCodex = Color(0xFF5CC8B4)
     val agentOpencode = Color(0xFFA78BFA)
+
+    private const val OPAQUE = 0xFF000000.toInt()
 
     fun host(index: Int): Color = hostPalette[Math.floorMod(index, hostPalette.size)]
 
@@ -107,42 +121,48 @@ object MottyType {
     val meta = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace)
 }
 
-private val ColorScheme = darkColorScheme(
-    primary = MottyColors.accent,
-    onPrimary = MottyColors.onAccent,
-    primaryContainer = MottyColors.accentContainer,
-    onPrimaryContainer = MottyColors.accent,
-    secondary = MottyColors.textSecondary,
-    onSecondary = MottyColors.background,
-    secondaryContainer = MottyColors.high,
-    onSecondaryContainer = MottyColors.text,
-    tertiary = MottyColors.attention,
-    tertiaryContainer = MottyColors.high,
-    onTertiaryContainer = MottyColors.text,
-    background = MottyColors.background,
-    onBackground = MottyColors.text,
-    surface = MottyColors.background,
-    onSurface = MottyColors.text,
-    surfaceVariant = MottyColors.card,
-    onSurfaceVariant = MottyColors.textSecondary,
-    surfaceTint = Color.Transparent,
-    surfaceDim = MottyColors.background,
-    surfaceBright = MottyColors.high,
-    surfaceContainerLowest = MottyColors.background,
-    surfaceContainerLow = MottyColors.card,
-    surfaceContainer = MottyColors.card,
-    surfaceContainerHigh = MottyColors.raised,
-    surfaceContainerHighest = MottyColors.high,
-    inverseSurface = MottyColors.text,
-    inverseOnSurface = MottyColors.background,
-    outline = MottyColors.textTertiary,
-    outlineVariant = MottyColors.separator,
-    error = MottyColors.destructive,
-    onError = Color.White,
-    errorContainer = MottyColors.destructiveContainer,
-    onErrorContainer = MottyColors.destructive,
-    scrim = Color.Black,
-)
+/** Material's scheme for [theme]: light or dark underneath, every colour the theme's own. */
+private fun colorSchemeOf(theme: ThemeTokens): ColorScheme {
+    val ui = theme.ui
+    fun Int.opaque() = Color(this or 0xFF000000.toInt())
+    val base = if (theme.isLight) lightColorScheme() else darkColorScheme()
+    return base.copy(
+        primary = ui.accent.opaque(),
+        onPrimary = ui.onAccent.opaque(),
+        primaryContainer = ui.accentContainer.opaque(),
+        onPrimaryContainer = ui.accent.opaque(),
+        secondary = ui.textSecondary.opaque(),
+        onSecondary = ui.background.opaque(),
+        secondaryContainer = ui.high.opaque(),
+        onSecondaryContainer = ui.text.opaque(),
+        tertiary = ui.attention.opaque(),
+        tertiaryContainer = ui.high.opaque(),
+        onTertiaryContainer = ui.text.opaque(),
+        background = ui.background.opaque(),
+        onBackground = ui.text.opaque(),
+        surface = ui.background.opaque(),
+        onSurface = ui.text.opaque(),
+        surfaceVariant = ui.card.opaque(),
+        onSurfaceVariant = ui.textSecondary.opaque(),
+        surfaceTint = Color.Transparent,
+        surfaceDim = ui.background.opaque(),
+        surfaceBright = ui.high.opaque(),
+        surfaceContainerLowest = ui.background.opaque(),
+        surfaceContainerLow = ui.card.opaque(),
+        surfaceContainer = ui.card.opaque(),
+        surfaceContainerHigh = ui.raised.opaque(),
+        surfaceContainerHighest = ui.high.opaque(),
+        inverseSurface = ui.text.opaque(),
+        inverseOnSurface = ui.background.opaque(),
+        outline = ui.textTertiary.opaque(),
+        outlineVariant = ui.separator.opaque(),
+        error = ui.destructive.opaque(),
+        onError = Colors.onColor(ui.destructive).opaque(),
+        errorContainer = ui.destructiveContainer.opaque(),
+        onErrorContainer = ui.destructive.opaque(),
+        scrim = Color.Black,
+    )
+}
 
 private val Base = Typography()
 
@@ -160,8 +180,11 @@ private val MottyMaterialShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
-/** The app theme: Material 3 underneath, set to motty's fixed colours, type and shapes. */
+/** The app theme: Material 3 underneath, set to the colours of the running theme, motty's type and shapes. */
 @Composable
 fun MottyTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = ColorScheme, typography = MottyTypography, shapes = MottyMaterialShapes, content = content)
+    val theme = Themes.current
+    val colorScheme = remember(theme) { colorSchemeOf(theme) }
+    MottySystemBars(theme)
+    MaterialTheme(colorScheme = colorScheme, typography = MottyTypography, shapes = MottyMaterialShapes, content = content)
 }

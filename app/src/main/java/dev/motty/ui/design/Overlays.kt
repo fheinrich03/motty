@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.sp
 /** The short grey bar at the top of every sheet. */
 @Composable
 fun GrabHandle(modifier: Modifier = Modifier) {
-    Box(modifier.size(width = 40.dp, height = 5.dp).clip(MottyShapes.pill).background(Color(0xFF5A5E63)))
+    Box(modifier.size(width = 40.dp, height = 5.dp).clip(MottyShapes.pill).background(MottyColors.textTertiary))
 }
 
 /**

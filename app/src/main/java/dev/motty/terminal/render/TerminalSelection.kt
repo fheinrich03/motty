@@ -20,6 +20,7 @@ import android.widget.Toast
 import dev.motty.terminal.GhosttyTerminal
 import dev.motty.terminal.HostClipboard
 import dev.motty.terminal.TerminalSession
+import dev.motty.theme.Themes
 import kotlin.math.roundToInt
 
 /**
@@ -250,11 +251,12 @@ internal class TerminalSelection(private val view: TerminalSurfaceView) {
 
         @SuppressLint("ViewConstructor")
         private inner class HandleView : View(context) {
-            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = HANDLE_COLOR }
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             private var tipOffsetX = 0f
             private var tipOffsetY = 0f
 
             override fun onDraw(canvas: Canvas) {
+                paint.color = Themes.current.ui.accent or OPAQUE
                 val r = width / 2f
                 canvas.drawCircle(r, r, r, paint)
                 // The square corner is the tip, pointing up at the text.
@@ -285,7 +287,7 @@ internal class TerminalSelection(private val view: TerminalSurfaceView) {
 
     companion object {
         private const val HANDLE_SIZE_DP = 22
-        private const val HANDLE_COLOR = 0xFF7FE0B4.toInt()
+        private const val OPAQUE = 0xFF000000.toInt()
 
         /** CLIPBOARD_MAX_BYTES in motty_jni.c. */
         private const val MAX_HOST_CLIPBOARD_KB = 256

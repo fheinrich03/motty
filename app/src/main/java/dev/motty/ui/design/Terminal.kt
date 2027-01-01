@@ -59,7 +59,7 @@ fun TransportPill(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** A black floating pill holding round keys, with room for a panel above the keys. */
+/** A floating pill in the background colour holding round keys, with room for a panel above the keys. */
 @Composable
 fun FloatingKeyBar(modifier: Modifier = Modifier, panel: (@Composable ColumnScope.() -> Unit)? = null, keys: @Composable RowScope.() -> Unit) {
     Column(
@@ -67,7 +67,7 @@ fun FloatingKeyBar(modifier: Modifier = Modifier, panel: (@Composable ColumnScop
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(30.dp))
-            .background(Color.Black)
+            .background(MottyColors.background)
             .padding(6.dp),
     ) {
         panel?.invoke(this)

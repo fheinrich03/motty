@@ -108,7 +108,7 @@ fun TerminalScreen(
         refocus()
     }
     BackHandler(onBack = onMinimize)
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(MottyColors.background)) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(top = 6.dp)) {
             TerminalSheetTop(
                 Modifier.draggable(
@@ -160,7 +160,7 @@ fun TerminalScreen(
             }
             DictationPrompts(dictation)
             if (dictation.active) {
-                DictationBar(dictation, container = Color.Black)
+                DictationBar(dictation, container = MottyColors.background)
             } else {
                 TerminalToolbar(
                     session = session,

@@ -5,6 +5,8 @@ import android.opengl.GLSurfaceView
 import android.util.Log
 import dev.motty.terminal.GhosttyTerminal
 import dev.motty.terminal.TerminalSnapshot
+import dev.motty.theme.TerminalColors
+import dev.motty.theme.Themes
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -29,6 +31,9 @@ internal class TerminalRenderer(
     val cellHeight get() = atlas.cellHeight
 
     private val snapshot = TerminalSnapshot()
+
+    /** The theme's terminal colours for the frame being built: selection and the glyph under the cursor. */
+    private var theme: TerminalColors = Themes.terminalColors
     private var viewportWidth = 1
     private var viewportHeight = 1
 
@@ -105,10 +110,14 @@ internal class TerminalRenderer(
     override fun onDrawFrame(gl: GL10?) {
         val terminal = terminal
         if (terminal == null) {
-            GLES30.glClearColor(0f, 0f, 0f, 1f)
+            val background = Themes.terminalColors.background
+            GLES30.glClearColor(red(background), green(background), blue(background), 1f)
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
             return
         }
+        // A theme change reaches a terminal here, on the render thread, before its next snapshot.
+        terminal.syncThemeColors()
+        theme = Themes.terminalColors
         terminal.snapshot(snapshot)
         if (!buildFrame()) {
             // The atlas ran out of room: start it over and build the frame again.
@@ -160,7 +169,7 @@ internal class TerminalRenderer(
             val wide = (flags shr TerminalSnapshot.WIDE_SHIFT) and TerminalSnapshot.WIDE_MASK
             if (wide == TerminalSnapshot.WIDE_SPACER_TAIL || wide == TerminalSnapshot.WIDE_SPACER_HEAD) continue
             var (fg, _) = colors(index, flags)
-            if (index == cursorIndex && blockCursor) fg = s.defaultBackground
+            if (index == cursorIndex && blockCursor) fg = theme.cursorText
             val alpha = if (flags and TerminalSnapshot.FLAG_FAINT != 0) 0.5f else 1f
             val x = (index % cols) * cw
             val y = (index / cols) * ch
@@ -206,13 +215,13 @@ internal class TerminalRenderer(
         return true
     }
 
-    /** The cell's foreground and background, with inverse video and selection applied. */
+    /** The cell's foreground and background: inverse video applied, or the theme's selection colours if selected. */
     private fun colors(index: Int, flags: Int): Pair<Int, Int> {
+        if (flags and TerminalSnapshot.FLAG_SELECTED != 0) return theme.selectionForeground to theme.selectionBackground
         val s = snapshot
         val fg = if (flags and TerminalSnapshot.FLAG_HAS_FG != 0) s.foreground(index) else s.defaultForeground
         val bg = if (flags and TerminalSnapshot.FLAG_HAS_BG != 0) s.background(index) else s.defaultBackground
-        val inverse = (flags and TerminalSnapshot.FLAG_INVERSE != 0) != (flags and TerminalSnapshot.FLAG_SELECTED != 0)
-        return if (inverse) bg to fg else fg to bg
+        return if (flags and TerminalSnapshot.FLAG_INVERSE != 0) bg to fg else fg to bg
     }
 
     private fun drawRects(data: InstanceData, first: Int, count: Int) {

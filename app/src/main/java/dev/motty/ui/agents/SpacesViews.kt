@@ -455,12 +455,12 @@ private fun HerdrSpaceTree(space: Workspace, agents: List<Agent>, allAgents: Lis
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TabChip(label: String, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
-    val content = if (selected) Color.Black else MottyColors.text
+    val content = if (selected) MottyColors.background else MottyColors.text
     Row(
         modifier
             .height(36.dp)
             .clip(MottyShapes.pill)
-            .background(if (selected) Color.White else MottyColors.card)
+            .background(if (selected) MottyColors.text else MottyColors.card)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

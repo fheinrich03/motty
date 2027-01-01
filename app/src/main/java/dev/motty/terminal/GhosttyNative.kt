@@ -28,6 +28,9 @@ internal object GhosttyNative {
 
     @JvmStatic external fun nativeEncodeKey(handle: Long, key: Int, mods: Int, text: String?): ByteArray?
 
+    /** Sets the default background, foreground and cursor colours (0xRRGGBB, cursor -1 for none) and the 256-colour palette. */
+    @JvmStatic external fun nativeSetColors(handle: Long, background: Int, foreground: Int, cursor: Int, palette: IntArray)
+
     @JvmStatic external fun nativeSnapshot(handle: Long, buffer: ByteBuffer): Int
 
     @JvmStatic external fun nativeTakeClipboard(handle: Long): ByteArray?

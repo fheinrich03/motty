@@ -203,7 +203,7 @@ fun DictationBar(launcher: DictationLauncher, modifier: Modifier = Modifier, con
                 Spacer(Modifier.width(12.dp))
                 RoundIconButton(Icons.Outlined.Close, "Cancel dictation", onClick = Dictation::cancel)
                 Spacer(Modifier.width(8.dp))
-                RoundIconButton(Icons.Outlined.Check, "Insert transcript", onClick = Dictation::stop, container = MottyColors.accent, tint = Color.Black)
+                RoundIconButton(Icons.Outlined.Check, "Insert transcript", onClick = Dictation::stop, container = MottyColors.accent, tint = MottyColors.onAccent)
             }
             dictation is DictationState.Transcribing && dictation.owner == launcher.owner -> {
                 Spinner(size = 18.dp)

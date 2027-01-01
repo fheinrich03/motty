@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.lerp
 
 /*
  * Parts of the code panel, the usage sheet, Chat View and the in-app browser: the panel scaffold
@@ -53,20 +54,24 @@ import androidx.compose.ui.unit.sp
 
 /** Colours of diffs and change counts. */
 object CodeColors {
-    val added = Color(0xFF3FD06B)
-    val removed = Color(0xFFFF5C5C)
+    val added: Color get() = MottyColors.ok
+    val removed: Color get() = MottyColors.destructive
 
     /** Behind added and removed lines. */
-    val addedLine = Color(0xFF10291A)
-    val removedLine = Color(0xFF2E1214)
+    val addedLine: Color get() = MottyColors.background.mix(added, LINE_TINT)
+    val removedLine: Color get() = MottyColors.background.mix(removed, LINE_TINT)
 
     /** The thin bar left of added and removed lines. */
-    val addedGutter = Color(0xFF2EA043)
-    val removedGutter = Color(0xFFE5484D)
+    val addedGutter: Color get() = added
+    val removedGutter: Color get() = removed
 
     /** Lines of syntax-free code. */
-    val code = Color(0xFFD7DADF)
-    val lineNumber = Color(0xFF6B7076)
+    val code: Color get() = MottyColors.text
+    val lineNumber: Color get() = MottyColors.textTertiary
+
+    private const val LINE_TINT = 0.16f
+
+    private fun Color.mix(other: Color, amount: Float) = lerp(this, other, amount)
 }
 
 /** Series colours for stacked bars and legends. */
@@ -74,7 +79,7 @@ object ChartColors {
     val series = listOf(Color(0xFFE5B567), Color(0xFF7DA2F0), Color(0xFF3CCB8A), Color(0xFFEF7DA8))
 
     /** The empty part of a bar. */
-    val track = Color(0xFF26292D)
+    val track: Color get() = MottyColors.high
 }
 
 /** A light sample web page, as the in-app browser shows it. */
