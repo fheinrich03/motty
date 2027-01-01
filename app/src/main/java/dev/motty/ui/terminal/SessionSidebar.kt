@@ -175,7 +175,7 @@ fun SessionSidebar(
                         onSelect = { inboxView = it == 1 },
                     )
                 }
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.fillMaxSize().testTag("sidebar-list")) {
                     if (inboxView) {
                         for (state in listOf(AgentState.NEEDS_YOU, AgentState.DONE, AgentState.WORKING, AgentState.IDLE)) {
                             val list = source.agents.filter { !it.archived && it.state == state && it.host == host && matches(it) }

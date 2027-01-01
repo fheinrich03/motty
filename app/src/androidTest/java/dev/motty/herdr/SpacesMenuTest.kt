@@ -8,7 +8,10 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
@@ -123,6 +126,11 @@ class SpacesMenuTest {
             // The second workspace's three dots › Close workspace › Close.
             compose.onNodeWithTag("home-list").performScrollToNode(hasTestTag(workspaceTwo))
             compose.onNodeWithTag("space-herdr-workspace-menu-$SESSION-$two").performClick()
+            try {
+                compose.waitUntil(10_000) { compose.onAllNodesWithText("Close workspace").fetchSemanticsNodes().isNotEmpty() }
+            } catch (timeout: Throwable) {
+                throw AssertionError("menu did not open: ${compose.onRoot().printToString(maxDepth = 6)}", timeout)
+            }
             compose.onNodeWithText("Close workspace").performClick()
             compose.onNodeWithTag("space-confirm").assertIsDisplayed()
             compose.onNodeWithText("Close workspace \u201cmenu-close\u201d?").assertIsDisplayed()

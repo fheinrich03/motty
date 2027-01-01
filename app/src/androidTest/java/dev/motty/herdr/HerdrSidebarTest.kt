@@ -3,10 +3,12 @@ package dev.motty.herdr
 import android.Manifest
 import android.os.Build
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -118,7 +120,12 @@ class HerdrSidebarTest {
             val tabs = listOf(shell.firstTab(one), build, shell.firstTab(two), logs)
             openSidebar()
             for (id in listOf(one, two)) compose.onNodeWithTag("herdr-workspace-$SESSION-$id").assertIsDisplayed()
-            for (id in tabs) compose.onNodeWithTag("herdr-tab-$SESSION-$id").assertIsDisplayed()
+            // The rows carry a three-dot button, so the last tabs may start below the fold.
+            for (id in tabs) {
+                compose.onNodeWithTag("sidebar-list").performScrollToNode(hasTestTag("herdr-tab-$SESSION-$id"))
+                compose.onNodeWithTag("herdr-tab-$SESSION-$id").assertIsDisplayed()
+            }
+            compose.onNodeWithTag("sidebar-list").performScrollToNode(hasTestTag("herdr-workspace-$SESSION-$two"))
 
             // A tap on the other workspace switches the attached session there, without re-attaching.
             compose.onNodeWithTag("herdr-workspace-$SESSION-$two").performClick()
@@ -131,6 +138,7 @@ class HerdrSidebarTest {
                 inbox.workspaces.single { it.host == host.label && it.name == SESSION }.herdr.single { it.id == two }.focused
             }
             openSidebar()
+            compose.onNodeWithTag("sidebar-list").performScrollToNode(hasTestTag("herdr-tab-$SESSION-$build"))
             compose.onNodeWithTag("herdr-tab-$SESSION-$build").performClick()
             awaitHost("$build focused") { shell.focusedWorkspace() == one && shell.activeTab(one) == build }
             assertEquals(listOf(client), shell.clientPids())
