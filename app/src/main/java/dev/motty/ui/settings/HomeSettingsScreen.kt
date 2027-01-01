@@ -35,7 +35,7 @@ import dev.motty.ui.home.TapOpens
 fun HomeSettingsScreen(onBack: () -> Unit) {
     PageScaffold(Route.HomeSettings.title, onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            Footnote("Switch between Inbox, Spaces and Terminals at the top left of Home.", Modifier.padding(16.dp).testTag("home-view-hint"))
+            Footnote("Switch between Inbox, Spaces and Terminals in the bottom bar of Home.", Modifier.padding(16.dp).testTag("home-view-hint"))
             SectionLabel("Tapping an agent")
             CardGroup(footer = "Applies to the inbox and Spaces. A tap on a notification always opens its session.") {
                 ChoiceRow(

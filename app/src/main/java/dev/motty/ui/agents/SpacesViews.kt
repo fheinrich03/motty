@@ -29,9 +29,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.KeyboardAlt
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Timelapse
@@ -80,6 +78,7 @@ import dev.motty.ui.design.RoundIconButton
 import dev.motty.ui.design.RowDivider
 import dev.motty.ui.design.StatusDot
 import dev.motty.ui.design.TextAction
+import dev.motty.ui.design.fadingRightEdge
 import dev.motty.ui.design.previewToast
 
 /** A host in the Spaces list: a saved host ([real]) or one only a test's sample inbox knows. */
@@ -114,7 +113,6 @@ data class SpacesFilter(
     val host: String? = null,
     val kind: AgentKind? = null,
     val showInactive: Boolean = true,
-    val query: String = "",
 )
 
 /** What a tap or menu item in the Spaces list does. */
@@ -134,48 +132,19 @@ class SpacesActions(
 )
 
 /**
- * The row above the spaces: motty-host status (opens Hosts), a chip per host, search and filter.
+ * The filter for the spaces, the left part of Home's top row: the filter button, then a chip per
+ * host in a row that scrolls sideways and fades out at its right edge, where the fixed header
+ * buttons follow. Tapping the chosen host's chip again shows all hosts.
  */
 @Composable
 fun SpacesFilterBar(
     hosts: List<SpacesHost>,
-    hookedHosts: Int,
     filter: SpacesFilter,
     onFilter: (SpacesFilter) -> Unit,
-    onHook: () -> Unit,
-    onSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var menu by remember { mutableStateOf(FilterMenu.CLOSED) }
-    Row(
-        modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        InlineRow(
-            Modifier.clip(MottyShapes.pill).clickable(onClick = onHook).padding(horizontal = 4.dp, vertical = 8.dp).testTag("spaces-hook"),
-            gap = 5.dp,
-        ) {
-            Icon(Icons.Outlined.Hub, contentDescription = "motty-host", tint = MottyColors.textSecondary, modifier = Modifier.size(18.dp))
-            StatusDot(if (hookedHosts > 0) MottyColors.textSecondary else MottyColors.idle, size = 7.dp)
-            Text(hookedHosts.toString(), style = MottyType.rowSubtitle, color = MottyColors.textSecondary)
-        }
-        Spacer(Modifier.width(8.dp))
-        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-            PillChip("All", selected = filter.host == null, onClick = { onFilter(filter.copy(host = null)) })
-            for (host in hosts) {
-                Spacer(Modifier.width(8.dp))
-                PillChip(
-                    host.name,
-                    selected = filter.host == host.name,
-                    onClick = { onFilter(filter.copy(host = if (filter.host == host.name) null else host.name)) },
-                    icon = Icons.Outlined.Dns,
-                    iconTint = MottyColors.host(host.name),
-                )
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        RoundIconButton(Icons.Outlined.Search, "Search", onSearch)
-        Spacer(Modifier.width(8.dp))
+    Row(modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
             RoundIconButton(Icons.AutoMirrored.Outlined.Sort, "Filter", { menu = FilterMenu.ROOT })
             PopoverMenu(expanded = menu != FilterMenu.CLOSED, onDismissRequest = { menu = FilterMenu.CLOSED }) {
@@ -207,6 +176,18 @@ fun SpacesFilterBar(
                 }
             }
         }
+        Row(Modifier.weight(1f).fadingRightEdge().horizontalScroll(rememberScrollState()).padding(start = 8.dp, end = 24.dp)) {
+            for ((index, host) in hosts.withIndex()) {
+                if (index > 0) Spacer(Modifier.width(8.dp))
+                PillChip(
+                    host.name,
+                    selected = filter.host == host.name,
+                    onClick = { onFilter(filter.copy(host = if (filter.host == host.name) null else host.name)) },
+                    icon = Icons.Outlined.Dns,
+                    iconTint = MottyColors.host(host.name),
+                )
+            }
+        }
     }
 }
 
@@ -223,8 +204,7 @@ private enum class FilterMenu { CLOSED, ROOT, HOST, AGENT }
  *
  * Machines, sessions and workspaces fold like an accordion: a tap on their row opens or closes it,
  * a long-press opens the menu (not for machines). [toggled] holds the keys whose state differs from
- * the default (machines and sessions open, worker workspaces closed, see [isOpen]); while a search
- * is active everything is open so no hit stays folded away.
+ * the default (machines and sessions open, worker workspaces closed, see [isOpen]).
  */
 fun LazyListScope.spacesItems(
     hosts: List<SpacesHost>,
@@ -239,17 +219,14 @@ fun LazyListScope.spacesItems(
     actions: SpacesActions,
     showAgents: Boolean = true,
 ) {
-    val searching = filter.query.isNotBlank()
-    fun open(key: String, default: Boolean = true) = isOpen(key, default, toggled, searching)
+    fun open(key: String, default: Boolean = true) = isOpen(key, default, toggled)
     fun visibleAgents(space: Workspace) = if (!showAgents) emptyList() else agentsIn(space).filter { agent ->
-        (filter.kind == null || agent.kind == filter.kind) &&
-            (filter.query.isBlank() || listOf(agent.title, space.name, space.host).any { it.contains(filter.query, ignoreCase = true) })
+        filter.kind == null || agent.kind == filter.kind
     }
     var firstHost = true
     for (host in hosts) {
         if (filter.host != null && filter.host != host.name) continue
         val spaces = workspaces.filter { it.host == host.name }
-            .filter { space -> filter.query.isBlank() || space.name.contains(filter.query, ignoreCase = true) || visibleAgents(space).isNotEmpty() }
         // A herdr session always shows its tree; the Terminals view shows every session.
         val (active, inactive) = spaces.partition { space ->
             !showAgents || space.herdr.isNotEmpty() || agentsIn(space).any { it.state != AgentState.IDLE } || live?.shows(space) == true
@@ -316,9 +293,9 @@ internal fun sessionKey(space: Workspace) = "session:${space.key}"
 
 internal fun workspaceKey(space: Workspace, workspace: HerdrSpace) = "workspace:${space.key}/${workspace.id}"
 
-/** Whether a row is open: its [default] turned around when its key is in [toggled]; always open while [searching]. */
-internal fun isOpen(key: String, default: Boolean, toggled: Set<String>, searching: Boolean): Boolean =
-    searching || (default != (key in toggled))
+/** Whether a row is open: its [default] turned around when its key is in [toggled]. */
+internal fun isOpen(key: String, default: Boolean, toggled: Set<String>): Boolean =
+    default != (key in toggled)
 
 /** The arrow of a foldable row: down when open, right when closed. [name] says which row it folds. */
 @Composable

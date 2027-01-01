@@ -46,8 +46,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** One option of a [SegmentPill]: a label, an icon, or both, and an optional test tag. */
-data class Segment(val label: String, val icon: ImageVector? = null, val tag: String? = null)
+/** One option of a [SegmentPill]: a label, an icon, or both, an optional test tag, and a [badge] dot for "needs you". */
+data class Segment(val label: String, val icon: ImageVector? = null, val tag: String? = null, val badge: Boolean = false)
 
 /**
  * A rounded track with options side by side; the selected one sits on a lighter pill. Used instead
@@ -88,6 +88,9 @@ fun SegmentPill(
                         fontSize = 15.sp,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                     )
+                }
+                if (option.badge) {
+                    StatusDot(MottyColors.attention, Modifier.align(Alignment.TopEnd).testTag("${option.tag ?: option.label}-badge"))
                 }
             }
         }

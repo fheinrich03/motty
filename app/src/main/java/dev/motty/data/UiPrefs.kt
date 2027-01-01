@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 
 /**
- * What Home shows, picked with the switch at its top left: only agents (Inbox), hosts with their
+ * What Home shows, picked with the switch in its bottom bar: only agents (Inbox), hosts with their
  * sessions, terminals and agents (Spaces), or only the terminals (Terminals).
  */
 enum class HomeView(val label: String) {

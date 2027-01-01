@@ -57,7 +57,7 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
 
     private var homeViewState by mutableStateOf(prefs.homeView)
 
-    /** What Home shows; the switch at its top left sets it, and it survives a restart. */
+    /** What Home shows; the switch in the bottom bar sets it, and it survives a restart. */
     var homeView: HomeView
         get() = homeViewState
         set(value) {

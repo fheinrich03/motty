@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,10 +40,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.motty.MottyViewModel
 import dev.motty.data.HomeView
@@ -71,25 +75,25 @@ import dev.motty.ui.agents.inboxItems
 import dev.motty.ui.agents.inboxNotes
 import dev.motty.push.AgentNotifier
 import dev.motty.ui.design.Refreshable
+import dev.motty.ui.agents.SpacesHost
 import dev.motty.ui.agents.spacesHosts
 import dev.motty.ui.agents.spacesItems
 import dev.motty.ui.design.AccentFab
 import dev.motty.ui.design.CardGroup
-import dev.motty.ui.design.FilledField
 import dev.motty.ui.design.Footnote
 import dev.motty.ui.design.HeaderIconButton
 import dev.motty.ui.design.MottyColors
-import dev.motty.ui.design.MottyShapes
 import dev.motty.ui.design.MottyType
 import dev.motty.ui.design.PrimaryButton
+import dev.motty.ui.design.RoundIconButton
+import dev.motty.ui.design.RowDivider
 import dev.motty.ui.design.Segment
 import dev.motty.ui.design.SegmentPill
-import dev.motty.ui.design.StatusDot
 import dev.motty.ui.design.previewToast
 import dev.motty.data.AppSettings
 import dev.motty.ui.settings.transport
 
-/** Home: Inbox, Spaces or Terminals, as the switch at its top left says. */
+/** Home: Inbox, Spaces or Terminals, as the switch in its bottom bar says. */
 @Composable
 fun HomeScreen(model: MottyViewModel) {
     val view = LocalView.current
@@ -218,37 +222,61 @@ fun MottyViewModel.liveSpace(): LiveSpace? = sessionHost?.let { host ->
 fun Workspace.target(): SessionTarget = if (multiplexer == "herdr") SessionTarget.Herdr(name) else SessionTarget.Tmux(name)
 
 /**
- * The header: the view switch (Inbox · Spaces · Terminals) with the chosen view's name on the
- * left, devices, web servers and settings on the right.
+ * The top row: on Spaces and Terminals the host filter on the left (filter button, then the host
+ * chips, which scroll behind the fixed buttons), devices, web servers and settings fixed on the
+ * right. There is no title: the switch in the bottom bar shows the view.
  */
 @Composable
-private fun HomeHeader(model: MottyViewModel, needsYou: Boolean) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val views = HomeView.entries
-        SegmentPill(
-            views.map { Segment(it.label, it.icon(), tag = "home-${it.label}") },
-            selected = views.indexOf(model.homeView),
-            onSelect = { model.homeView = views[it] },
-        )
-        // Weighted, so on a narrow phone the title gives way before the header buttons do.
-        Row(Modifier.weight(1f).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                model.homeView.label,
-                style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold),
-                color = MottyColors.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false).testTag("home-view-title"),
-            )
-            if (needsYou) StatusDot(MottyColors.attention, Modifier.padding(start = 8.dp).testTag("home-needs-you"))
+private fun HomeHeader(
+    model: MottyViewModel,
+    hosts: List<SpacesHost>,
+    filter: SpacesFilter,
+    onFilter: (SpacesFilter) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (model.homeView == HomeView.INBOX) {
+            Spacer(Modifier.weight(1f))
+        } else {
+            SpacesFilterBar(hosts, filter, onFilter, Modifier.weight(1f).testTag("home-filter-bar"))
         }
-        HeaderIconButton(Icons.Outlined.Search, "Jump to…", { model.nav.jumpOpen = true }, Modifier.testTag("home-jump"))
         if (AppSettings.headerDevices.value) HeaderIconButton(Icons.Outlined.PhoneAndroid, "Devices", { model.nav.sheet = Sheet.Devices })
         if (AppSettings.headerWebServers.value) HeaderIconButton(Icons.Outlined.Language, "Web servers", { model.nav.sheet = Sheet.WebServers })
         HeaderIconButton(Icons.Outlined.Settings, "Settings", { model.nav.push(Route.Settings) })
+    }
+}
+
+/**
+ * The bottom bar: jump search on the left, the Inbox · Spaces · Terminals switch in the middle, the
+ * chat button (Chief) on the right. It sits above the system navigation bar and is not shown while
+ * the keyboard is.
+ */
+@Composable
+private fun HomeBottomBar(model: MottyViewModel, needsYou: Boolean) {
+    if (WindowInsets.ime.getBottom(LocalDensity.current) > 0) return
+    Column(Modifier.fillMaxWidth().background(MottyColors.background).navigationBarsPadding().testTag("home-bottom-bar")) {
+        RowDivider(inset = 0.dp)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                RoundIconButton(Icons.Outlined.Search, "Jump to…", { model.nav.jumpOpen = true }, Modifier.testTag("home-jump"), size = 52.dp, iconSize = 24.dp)
+            }
+            val views = HomeView.entries
+            SegmentPill(
+                views.map { Segment(it.label, it.icon(), tag = "home-${it.label}", badge = needsYou && it == HomeView.INBOX) },
+                selected = views.indexOf(model.homeView),
+                onSelect = { model.homeView = views[it] },
+                modifier = Modifier.testTag("home-switcher"),
+            )
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                if (AppSettings.chiefButton.value) {
+                    AccentFab(
+                        Icons.AutoMirrored.Outlined.Chat,
+                        "Chief",
+                        onClick = { if (Features.agents.chief != null) model.nav.push(Route.Chief) else model.nav.sheet = Sheet.ChiefSetup },
+                        modifier = Modifier.size(52.dp).testTag("home-chief"),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -269,7 +297,6 @@ private fun Home(model: MottyViewModel) {
     val inbox = Features.inbox(context)
     val view = model.homeView
     var idleExpanded by rememberSaveable { mutableStateOf(false) }
-    var searching by rememberSaveable { mutableStateOf(false) }
     var filter by remember { mutableStateOf(SpacesFilter()) }
     var inactiveOpen by remember { mutableStateOf(setOf<String>()) }
     // Folding state of machines, sessions and workspaces: the keys that differ from their default.
@@ -297,15 +324,16 @@ private fun Home(model: MottyViewModel) {
         toolbarSettings = { model.nav.push(Route.Toolbar) },
         menu = spaceMenuActions(model, context),
     )
-    Box(Modifier.fillMaxSize().background(MottyColors.background).statusBarsPadding()) {
-        Column(Modifier.fillMaxSize()) {
-            HomeHeader(model, needsYou = inbox.needsYouCount > 0)
+    Column(Modifier.fillMaxSize().background(MottyColors.background).statusBarsPadding()) {
+        HomeHeader(model, hosts, filter, onFilter = { filter = it })
+        Box(Modifier.weight(1f).fillMaxWidth()) {
             Refreshable(
                 refreshing = (inbox as? LiveAgentSource)?.refreshing == true,
                 onRefresh = { (inbox as? LiveAgentSource)?.pullToRefresh() },
                 modifier = Modifier.fillMaxSize(),
             ) {
-                LazyColumn(Modifier.fillMaxSize().testTag("home-list"), contentPadding = PaddingValues(bottom = 128.dp)) {
+                // The Terminals view leaves room for the add-host button over the list.
+                LazyColumn(Modifier.fillMaxSize().testTag("home-list"), contentPadding = PaddingValues(bottom = if (view == HomeView.TERMINALS) 96.dp else 16.dp)) {
                     if (view == HomeView.INBOX) {
                         if (inbox.agents.isNotEmpty()) {
                             item(key = "inbox-filter") {
@@ -329,31 +357,6 @@ private fun Home(model: MottyViewModel) {
                         )
                         inboxNotes(inbox)
                     } else {
-                        if (searching) {
-                            item(key = "spaces-search") {
-                                FilledField(
-                                    value = filter.query,
-                                    onValueChange = { filter = filter.copy(query = it) },
-                                    placeholder = if (view == HomeView.SPACES) "Agents, hosts, sessions" else "Hosts, sessions",
-                                    leading = Icons.Outlined.Search,
-                                    shape = MottyShapes.pill,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
-                        item(key = "spaces-filter") {
-                            SpacesFilterBar(
-                                hosts = hosts,
-                                hookedHosts = model.hosts.size,
-                                filter = filter,
-                                onFilter = { filter = it },
-                                onHook = { model.nav.push(Route.Hosts) },
-                                onSearch = {
-                                    searching = !searching
-                                    if (!searching) filter = filter.copy(query = "")
-                                },
-                            )
-                        }
                         if (model.hosts.isEmpty()) {
                             item(key = "spaces-first-host") { FirstHostCard(onAdd = { model.nav.sheet = Sheet.NewHost }) }
                         }
@@ -373,18 +376,11 @@ private fun Home(model: MottyViewModel) {
                     }
                 }
             }
+            if (view == HomeView.TERMINALS) {
+                AccentFab(Icons.Outlined.Add, "Add host", onClick = { model.nav.sheet = Sheet.NewHost }, modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp).testTag("home-add-host"))
+            }
         }
-        val fabModifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp)
-        if (view == HomeView.TERMINALS) {
-            AccentFab(Icons.Outlined.Add, "Add host", onClick = { model.nav.sheet = Sheet.NewHost }, modifier = fabModifier.testTag("home-add-host"))
-        } else if (AppSettings.chiefButton.value) {
-            AccentFab(
-                Icons.AutoMirrored.Outlined.Chat,
-                "Chief",
-                onClick = { if (Features.agents.chief != null) model.nav.push(Route.Chief) else model.nav.sheet = Sheet.ChiefSetup },
-                modifier = fabModifier.testTag("home-chief"),
-            )
-        }
+        HomeBottomBar(model, needsYou = inbox.needsYouCount > 0)
     }
     replyTo?.let { agent -> ReplyDialog(agent, onDismiss = { replyTo = null }) }
 }
