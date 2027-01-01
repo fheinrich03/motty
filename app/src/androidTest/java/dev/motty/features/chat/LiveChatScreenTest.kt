@@ -1,6 +1,7 @@
 package dev.motty.features.chat
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasSetTextAction
@@ -81,12 +82,26 @@ class LiveChatScreenTest {
         val host = Host(name = "chat-ui-test", hostname = sshHost, port = port, username = user, auth = AuthMethod.KEY, keyId = key.id)
         hosts.save(host)
         try {
+            var backs = 0
+            var toTerminal = 0
             rule.setContent {
                 MottyTheme {
-                    LiveChatScreen(ChatTarget(host.id, tmuxSession = SESSION), ChatActions(back = {}, open = {}, webServers = {}, terminal = null))
+                    LiveChatScreen(
+                        ChatTarget(host.id, tmuxSession = SESSION),
+                        ChatActions(back = { backs++ }, open = {}, webServers = {}, terminal = { toTerminal++ }),
+                    )
                 }
             }
             rule.waitUntilAtLeastOneExists(hasTestTag("chat-title") and hasText("UI test chat"), 30_000)
+            // The same top bar as Terminal View: back, the view toggle on Chat, Diff, Web preview, overflow.
+            for (tag in listOf("session-top-bar", "session-back", "session-view-chat", "session-view-terminal", "session-diff", "session-web-preview")) {
+                rule.onNodeWithTag(tag).assertExists()
+            }
+            rule.onNodeWithTag("session-view-chat").assertIsSelected()
+            rule.onNodeWithTag("session-view-terminal").performClick()
+            assertEquals(1, toTerminal)
+            rule.onNodeWithTag("session-back").performClick()
+            assertEquals(1, backs)
             rule.waitUntilAtLeastOneExists(hasText("Bash · bun test auth"), 10_000)
             rule.waitUntilAtLeastOneExists(hasText("Ship the timeout"), 5_000)
             rule.waitUntilAtLeastOneExists(hasText("val timeout = 10.seconds"), 5_000)

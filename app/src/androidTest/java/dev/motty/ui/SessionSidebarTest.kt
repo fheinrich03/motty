@@ -51,7 +51,8 @@ class SessionSidebarTest {
                     }
                 }
             }
-            rule.onNodeWithTag("terminal-Sidebar").performClick()
+            rule.onNodeWithTag("session-overflow").performClick()
+            rule.onNodeWithText("Sessions").performClick()
             rule.onNodeWithTag("sidebar").assertExists()
             rule.onNodeWithTag("sidebar-live").assertExists()
             rule.onNodeWithContentDescription("Inbox").performClick()

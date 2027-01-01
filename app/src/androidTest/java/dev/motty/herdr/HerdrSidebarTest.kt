@@ -7,6 +7,8 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.ViewModelProvider
@@ -158,8 +160,10 @@ class HerdrSidebarTest {
 
     /** Opens the sidebar over the terminal; it lists the live host first. */
     private fun openSidebar() {
-        compose.waitUntil(15_000) { compose.onAllNodesWithTag("terminal-Sidebar").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("terminal-Sidebar").performClick()
+                compose.waitUntil(15_000) { compose.onAllNodesWithTag("session-overflow").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("session-overflow").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Sessions").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Sessions").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("sidebar").fetchSemanticsNodes().isNotEmpty() }
     }
 
