@@ -30,6 +30,7 @@ import dev.motty.ui.home.TapOpens
 import dev.motty.data.AppSettings
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -102,8 +103,8 @@ class NavigationTest {
     }
 
     /**
-     * MT-31: the switch at Home's top left picks Inbox, Spaces or Terminals; the choice is saved
-     * and Settings › Home shows it. Terminals lists no agents and offers a new host instead of Chief.
+     * MT-31: the switch in Home's bottom bar picks Inbox, Spaces or Terminals; the choice is saved
+     * and Settings › Home shows it. Terminals lists no agents and offers a new host above the bar.
      */
     @Test
     fun homeViewSwitchIsSavedAndFiltersAgents() {
@@ -112,9 +113,8 @@ class NavigationTest {
         rule.waitForIdle()
         assertEquals(HomeView.TERMINALS, model.homeView)
         assertEquals(HomeView.TERMINALS, UiPrefs(rule.activity).homeView)
-        rule.onNodeWithTag("home-view-title").assertTextEquals("Terminals")
         rule.onNodeWithTag("home-add-host").assertIsDisplayed()
-        rule.onNodeWithTag("home-chief").assertDoesNotExist()
+        rule.onNodeWithTag("home-chief").assertIsDisplayed()
         rule.onNodeWithTag("space-agent-${agent.id}").assertDoesNotExist()
         // Machine rows say what they support in plain text; the host badge is gone.
         rule.onAllNodesWithTag("space-host-kind", useUnmergedTree = true).onFirst().assertExists()
@@ -220,9 +220,51 @@ class NavigationTest {
         assertEquals(Sheet.AgentDetail(agent.id), model.nav.sheet)
         rule.runOnUiThread { model.nav.sheet = null }
         rule.waitForIdle()
-        rule.onNodeWithTag("spaces-hook").performClick()
+    }
+
+    /** MT-39: jump search on the left, the view switch in the middle, the chat button on the right, in one bar at the bottom. */
+    @Test
+    fun bottomBarHoldsJumpSwitcherAndChatInThatOrder() {
+        val bar = rule.onNodeWithTag("home-bottom-bar")
+        bar.assertIsDisplayed()
+        val barBounds = bar.fetchSemanticsNode().boundsInRoot
+        val jump = rule.onNodeWithTag("home-jump").fetchSemanticsNode().boundsInRoot
+        val switcher = rule.onNodeWithTag("home-switcher").fetchSemanticsNode().boundsInRoot
+        val chat = rule.onNodeWithTag("home-chief").fetchSemanticsNode().boundsInRoot
+        assertTrue("jump, then the switcher", jump.right <= switcher.left)
+        assertTrue("the switcher, then chat", switcher.right <= chat.left)
+        for (control in listOf(jump, switcher, chat)) {
+            assertTrue("inside the bar", control.top >= barBounds.top && control.bottom <= barBounds.bottom && control.left >= barBounds.left && control.right <= barBounds.right)
+        }
+        // The bar sits at the bottom of the screen; the top row no longer holds these controls.
+        assertTrue(barBounds.top > rule.onNodeWithContentDescription("Settings").fetchSemanticsNode().boundsInRoot.bottom)
+        for (tag in listOf("home-Inbox", "home-Spaces", "home-Terminals")) rule.onNodeWithTag(tag).assertIsDisplayed()
+        rule.onNodeWithTag("home-view-title").assertDoesNotExist()
+        rule.onNodeWithTag("home-jump").performClick()
         rule.waitForIdle()
-        assertEquals(Route.Hosts, model.nav.current)
+        assertTrue(model.nav.jumpOpen)
+    }
+
+    /** MT-39: filter button, host chips and the fixed Devices, Web servers and Settings buttons share one row; no search, Hosts or All button. */
+    @Test
+    fun filterHostChipsAndHeaderButtonsShareOneRow() {
+        rule.onNodeWithTag("home-Spaces").performClick()
+        rule.waitForIdle()
+        val filter = rule.onNodeWithContentDescription("Filter").fetchSemanticsNode().boundsInRoot
+        val settings = rule.onNodeWithContentDescription("Settings").fetchSemanticsNode().boundsInRoot
+        val devices = rule.onNodeWithContentDescription("Devices").fetchSemanticsNode().boundsInRoot
+        assertTrue("the filter sits left of the fixed buttons", filter.right <= devices.left && devices.right <= settings.left)
+        assertTrue("one row", filter.top < settings.bottom && settings.top < filter.bottom)
+        rule.onAllNodesWithTag("home-filter-bar").assertCountEquals(1)
+        rule.onNodeWithText("All").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Search").assertDoesNotExist()
+        rule.onNodeWithTag("spaces-hook").assertDoesNotExist()
+        rule.onNodeWithContentDescription("motty-host").assertDoesNotExist()
+        // Inbox has no hosts to filter: only the fixed buttons remain.
+        rule.onNodeWithTag("home-Inbox").performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithTag("home-filter-bar").assertCountEquals(0)
+        rule.onNodeWithContentDescription("Settings").assertIsDisplayed()
     }
 
     @Test

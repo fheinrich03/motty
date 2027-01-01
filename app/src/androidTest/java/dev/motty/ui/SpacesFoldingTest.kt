@@ -97,7 +97,7 @@ class SpacesFoldingTest {
         menu = menuActions,
     )
 
-    private fun show(query: String = "") {
+    private fun show() {
         rule.runOnUiThread {
             rule.activity.setContent {
                 MottyTheme {
@@ -113,7 +113,7 @@ class SpacesFoldingTest {
                                 }
                             },
                             live = null,
-                            filter = SpacesFilter(query = query),
+                            filter = SpacesFilter(),
                             inactiveOpen = emptySet(),
                             onToggleInactive = {},
                             toggled = toggled,
@@ -208,12 +208,5 @@ class SpacesFoldingTest {
         assertTrue(opened[0].startsWith("herdr:main:"))
         assertEquals("space:notes", opened[1])
         assertEquals("agent:tmux-agent", opened[2])
-    }
-
-    @Test
-    fun aSearchOpensEveryFoldedWorkspace() {
-        show(query = "Lay out")
-        assertTrue(exists("space-agent-worker-agent"))
-        assertTrue(exists("space-herdr-tab-main-w2:t2"))
     }
 }
