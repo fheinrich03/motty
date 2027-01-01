@@ -253,7 +253,7 @@ object PendingMessages {
         val wanted = key(pending[index].text)
         return pending.mapIndexed { position, message ->
             when {
-                position == index -> message.copy(state = PendingState.FAILED)
+                position == index -> message.copy(state = PendingState.FAILED, upload = null, error = error)
                 position > index && message.state != PendingState.FAILED && key(message.text) == wanted ->
                     message.copy(seenBefore = message.seenBefore - 1)
                 else -> message
