@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
@@ -69,6 +70,10 @@ fun TerminalScreen(
     onOpenChat: (() -> Unit)? = null,
     onOpenHistory: () -> Unit = {},
     sidebar: (@Composable (onClose: () -> Unit) -> Unit)? = null,
+    /** The caller owns the key bar's scroll position so it survives a round trip through Chat View. */
+    toolbarScroll: ScrollState = rememberScrollState(),
+    /** False when coming back from Chat View: the keyboard stays as closed as the user left it. */
+    showKeyboardOnOpen: Boolean = true,
 ) {
     val context = LocalContext.current
     val store = InputSettingsStore.get(context)
@@ -78,8 +83,6 @@ fun TerminalScreen(
     var sidebarOpen by rememberSaveable { mutableStateOf(false) }
     // What the screen shows, not a remembered guess: Chat View, the sidebar or the system may have closed it.
     val keyboardShown = WindowInsets.isImeVisible
-    // The toolbar leaves the screen while dictation runs; its scroll position must outlive that.
-    val toolbarScroll = rememberScrollState()
     var terminalView by remember { mutableStateOf<TerminalSurfaceView?>(null) }
     fun refocus() {
         terminalView?.requestFocus()
@@ -119,7 +122,7 @@ fun TerminalScreen(
                     TerminalSurfaceView(context, textSize).apply {
                         attach(session)
                         keyInterceptor = { event -> VolumeKeys.handle(event, store.settings, session) }
-                        post { showKeyboard() }
+                        post { if (showKeyboardOnOpen) showKeyboard() else requestFocus() }
                     }.also { terminalView = it }
                 },
                 update = { view ->

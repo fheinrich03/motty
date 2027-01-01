@@ -218,7 +218,7 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
                     AppSettings.showAsChat,
                     Icons.AutoMirrored.Filled.Chat,
                     "Claude Code sessions open in Chat View instead of the terminal: a tapped agent and every terminal " +
-                        "session running Claude Code. The Chat View key in the toolbar switches one session.",
+                        "session running Claude Code. The Chat/Terminal toggle in the top bar switches one session.",
                 ),
                 PageRow.Toggle("Expand thinking", AppSettings.expandThinking, Icons.Filled.Psychology, "Show Claude's thinking blocks, opened"),
                 PageRow.Choice("Tool calls", AppSettings.toolCalls),
@@ -361,7 +361,7 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
                 PageRow.Paragraph("Settings are tidier: fewer sections, Appearance holds theme and text, Help holds everything about motty."),
                 PageRow.Paragraph("Export & import moves settings, hosts, trusted host keys and SSH keys to another device in one encrypted file."),
                 PageRow.Paragraph(
-                    "Chat View for Claude Code: the Chat View key in the terminal's toolbar switches a session between terminal and chat; " +
+                    "Chat View for Claude Code: the Chat/Terminal toggle in the top bar switches a session between chat and terminal; " +
                         "Settings › Chat View › Show as Chat makes chat the default.",
                 ),
                 PageRow.Paragraph("The inbox, Spaces and the terminal sidebar show your hosts' real tmux and herdr sessions and agents."),

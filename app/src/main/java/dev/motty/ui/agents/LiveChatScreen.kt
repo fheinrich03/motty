@@ -554,7 +554,7 @@ private fun InputNeeded(message: String, terminal: (() -> Unit)?) {
 
 /**
  * Types into the agent's pane: the text and Enter, plus Claude Code's quick keys (Esc interrupts,
- * Shift+Tab cycles the permission mode, / starts a command). `>_` goes back to the terminal.
+ * Shift+Tab cycles the permission mode, / starts a command). The top bar switches back to the terminal.
  * The text field grows to [COMPOSER_MAX_LINES] and then scrolls; it also gives way to the quick
  * keys and the button row, which are measured first, so Send stays on screen above the keyboard.
  */
@@ -647,8 +647,6 @@ internal fun LiveComposer(chat: LiveChat, actions: ChatActions) {
                     }, Icons.Outlined.Description)
                 }
             }
-            val terminal = actions.terminal
-            if (terminal != null) TextAction(">_", terminal, color = MottyColors.text)
             Spacer(Modifier.weight(1f))
             HeaderIconButton(Icons.Outlined.Mic, "Dictate", { dictation.start() }, modifier = Modifier.testTag("chat-dictate"), tint = MottyColors.textSecondary)
             HeaderIconButton(

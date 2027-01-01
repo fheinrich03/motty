@@ -25,28 +25,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 
 /*
- * Parts of the terminal screen: its rounded sheet-like header, the floating key bar under it,
- * the round keys on that bar and the transport pill.
+ * Parts of the terminal screen: the floating key bar, the round keys on that bar and the transport pill.
  */
-
-/** The terminal's top: rounded corners and a grab handle above a one-line header. */
-@Composable
-fun TerminalSheetTop(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-            .background(MottyColors.terminal),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        GrabHandle(Modifier.padding(top = 6.dp, bottom = 4.dp))
-        Row(
-            Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content,
-        )
-    }
-}
 
 /** "Mosh" or "SSH" in a small coloured pill. */
 @Composable

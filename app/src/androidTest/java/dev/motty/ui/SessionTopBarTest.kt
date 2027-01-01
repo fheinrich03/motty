@@ -1,11 +1,19 @@
 package dev.motty.ui
 
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
@@ -25,6 +33,7 @@ import dev.motty.MainActivity
 import dev.motty.terminal.TerminalSession
 import dev.motty.ui.design.MottyTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -138,5 +147,47 @@ class SessionTopBarTest {
         rule.onNodeWithTag("session-view-chat").assertIsSelected()
         assertEquals(before, rule.onNodeWithTag("session-top-bar").getBoundsInRoot())
         assertEquals(toggleBefore, rule.onNodeWithTag("session-view-chat").getBoundsInRoot())
+    }
+
+    private fun scrollOffset(toolbar: SemanticsNodeInteraction): Float =
+        toolbar.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value()
+
+    @Test
+    fun theKeyToolbarKeepsItsScrollPositionAcrossChatView() {
+        var inChat by mutableStateOf(false)
+        TerminalSession().use { session ->
+            rule.runOnUiThread {
+                rule.activity.setContent {
+                    MottyTheme {
+                        // What MainActivity does: the scroll state lives above the switch between the two views.
+                        val toolbarScroll = rememberScrollState()
+                        if (inChat) {
+                            BasicText("chat", Modifier.testTag("fake-chat").clickable { inChat = false })
+                        } else {
+                            TerminalScreen(
+                                session,
+                                "test",
+                                connected = true,
+                                onDisconnect = {},
+                                onOpenChat = { inChat = true },
+                                toolbarScroll = toolbarScroll,
+                                showKeyboardOnOpen = false,
+                            )
+                        }
+                    }
+                }
+            }
+            rule.onNodeWithTag("toolbar-scroll").performTouchInput { swipeLeft() }
+            rule.waitForIdle()
+            val before = scrollOffset(rule.onNodeWithTag("toolbar-scroll"))
+            assertTrue("the keys should be wider than the screen and scroll, offset $before", before > 0f)
+
+            rule.onNodeWithTag("session-view-chat").performClick()
+            rule.waitUntil(5_000) { rule.onAllNodesWithTag("fake-chat").fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithTag("fake-chat").performClick()
+            rule.waitUntil(10_000) { rule.onAllNodesWithTag("toolbar-scroll").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitForIdle()
+            assertEquals(before, scrollOffset(rule.onNodeWithTag("toolbar-scroll")), 0.5f)
+        }
     }
 }

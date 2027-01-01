@@ -160,7 +160,7 @@ class HerdrSidebarTest {
 
     /** Opens the sidebar over the terminal; it lists the live host first. */
     private fun openSidebar() {
-                compose.waitUntil(15_000) { compose.onAllNodesWithTag("session-overflow").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(15_000) { compose.onAllNodesWithTag("session-overflow").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("session-overflow").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Sessions").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Sessions").performClick()

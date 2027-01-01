@@ -15,8 +15,11 @@ import dev.motty.ui.design.enableMottyEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -192,6 +195,9 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
             val chatTarget = model.sessionChatTarget
             // Chat View opens the sidebar from its top bar; the terminal keeps its own state for refocusing.
             var chatSidebarOpen by rememberSaveable { mutableStateOf(false) }
+            // Kept here so the key bar and the keyboard look the same after a round trip through Chat View.
+            val toolbarScroll = rememberScrollState()
+            var cameFromChat by remember { mutableStateOf(false) }
             val sessionSidebar: @Composable (onClose: () -> Unit) -> Unit = { close ->
                 SessionSidebar(
                     live = LiveTarget(host?.label.orEmpty(), model.sessionTarget, model.connected),
@@ -206,6 +212,7 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
                 session == null -> LaunchedEffect(Unit) { nav.remove(Route.Terminal) }
                 model.showingChat && chatTarget != null -> {
                     BackHandler(onBack = model::minimize)
+                    SideEffect { cameFromChat = true }
                     Box(Modifier.fillMaxSize()) {
                         LiveChatScreen(
                             chatTarget,
@@ -234,6 +241,8 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
                     onOpenChat = if (model.canShowChat) ({ model.showChat(true) }) else null,
                     onOpenHistory = { nav.sheet = Sheet.History },
                     sidebar = sessionSidebar,
+                    toolbarScroll = toolbarScroll,
+                    showKeyboardOnOpen = !cameFromChat,
                 )
             }
         }
