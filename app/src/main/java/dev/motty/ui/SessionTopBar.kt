@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Difference
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,6 +35,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.motty.jump.LocalJumpToSession
 import dev.motty.ui.design.HeaderIconButton
 import dev.motty.ui.design.Icon
 import dev.motty.ui.design.MottyColors
@@ -53,7 +55,9 @@ class BarMenuItem(val text: String, val icon: ImageVector, val onClick: () -> Un
  * The bar above Terminal View and Chat View, identical in both so switching views changes nothing
  * but the content under it: back, the session's title with a small type label, the Chat/Terminal
  * toggle (only when [onSwitchView] is set, i.e. the session has Claude Code), Diff, Web preview and
- * an overflow menu. A drag down on the bar goes back as well.
+ * an overflow menu. A drag down on the bar goes back as well. Where the app offers the jump dialog
+ * ([LocalJumpToSession]) the bar has a button for it and a drag up opens it too; the bar is no
+ * terminal input, so the gesture never reaches the host.
  */
 @Composable
 fun SessionTopBar(
@@ -70,6 +74,7 @@ fun SessionTopBar(
     dimmed: Boolean = false,
 ) {
     var dragged by remember { mutableFloatStateOf(0f) }
+    val jump = LocalJumpToSession.current
     Row(
         modifier
             .fillMaxWidth()
@@ -83,7 +88,9 @@ fun SessionTopBar(
                 orientation = Orientation.Vertical,
                 state = rememberDraggableState { delta -> dragged += delta },
                 onDragStarted = { dragged = 0f },
-                onDragStopped = { if (dragged > BACK_DRAG_PX) onBack() },
+                onDragStopped = {
+                    if (dragged > BACK_DRAG_PX) onBack() else if (dragged < -BACK_DRAG_PX) jump?.invoke()
+                },
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -115,6 +122,16 @@ fun SessionTopBar(
         }
         if (onSwitchView != null) {
             ViewToggle(current, onSwitchView)
+        }
+        if (jump != null) {
+            HeaderIconButton(
+                Icons.Outlined.Search,
+                "Jump to…",
+                jump,
+                Modifier.testTag("session-jump"),
+                size = BUTTON_SIZE,
+                iconSize = ICON_SIZE,
+            )
         }
         HeaderIconButton(
             Icons.Outlined.Difference,
@@ -195,5 +212,5 @@ private val BUTTON_SIZE = 38.dp
 private val ICON_SIZE = 22.dp
 private val SEGMENT_SIZE = 32.dp
 
-/** How far the bar must be dragged down to go back. */
+/** How far the bar must be dragged down to go back, or up to jump. */
 private const val BACK_DRAG_PX = 120f

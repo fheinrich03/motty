@@ -40,11 +40,15 @@ class Navigator {
     val stack = mutableStateListOf<Route>(Route.Home)
     var sheet by mutableStateOf<Sheet?>(null)
 
+    /** Whether the jump dialog, the tree of every machine, session and tab with one search, covers the app. */
+    var jumpOpen by mutableStateOf(false)
+
     val current: Route get() = stack.last()
     val canPop: Boolean get() = stack.size > 1
 
     fun push(route: Route) {
         sheet = null
+        jumpOpen = false
         if (current != route) stack.add(route)
     }
 
@@ -57,6 +61,7 @@ class Navigator {
     /** Pops everything above [route] if it is on the stack, else pushes it. */
     fun bringToFront(route: Route) {
         sheet = null
+        jumpOpen = false
         val index = stack.lastIndexOf(route)
         if (index < 0) {
             stack.add(route)
@@ -68,6 +73,7 @@ class Navigator {
     /** Back to Home with nothing above it. */
     fun home() {
         sheet = null
+        jumpOpen = false
         while (stack.size > 1) stack.removeAt(stack.lastIndex)
     }
 

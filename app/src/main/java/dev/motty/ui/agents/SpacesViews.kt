@@ -81,6 +81,21 @@ import dev.motty.ui.design.previewToast
 data class SpacesHost(val name: String, val multiplexers: List<String>, val real: Boolean)
 
 /**
+ * The hosts Spaces and the jump dialog list: the saved ones by label (two with the same label share
+ * one entry), then those only a test's stand-in inbox reports. herdr is listed where a session runs it.
+ */
+fun spacesHosts(savedLabels: List<String>, workspaces: List<Workspace>): List<SpacesHost> {
+    val saved = savedLabels.distinct().map { label ->
+        val herdr = workspaces.any { it.host == label && it.multiplexer == "herdr" }
+        SpacesHost(label, if (herdr) listOf("tmux", "herdr") else listOf("tmux"), real = true)
+    }
+    val others = workspaces.groupBy { it.host }
+        .filterKeys { name -> saved.none { it.name == name } }
+        .map { (name, list) -> SpacesHost(name, list.map { it.multiplexer }.distinct(), real = false) }
+    return saved + others
+}
+
+/**
  * The open terminal on [host]: [name] is its tmux or herdr session ([multiplexer]), or "shell"
  * for a plain shell ([multiplexer] null).
  */
@@ -273,11 +288,26 @@ private fun SpaceSurface(modifier: Modifier = Modifier, content: @Composable () 
  * kind in grey monospace ("tmux · herdr" for a machine, "herdr" for a session). [kindTag] tags the text.
  */
 @Composable
-private fun NameLine(icon: ImageVector, iconTint: Color, name: String, kind: String, kindTag: String, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+internal fun NameLine(icon: ImageVector, iconTint: Color, name: String, kind: String, kindTag: String, modifier: Modifier = Modifier) {
+    NameLine(name, kind, kindTag, modifier) {
         Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** [NameLine] with any [leading] glyph, e.g. an agent's product icon. */
+@Composable
+internal fun NameLine(
+    name: String,
+    kind: String,
+    kindTag: String,
+    modifier: Modifier = Modifier,
+    nameWeight: FontWeight = FontWeight.SemiBold,
+    leading: @Composable () -> Unit,
+) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        leading()
         Spacer(Modifier.width(8.dp))
-        Text(name, style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(name, style = MottyType.rowTitle.copy(fontWeight = nameWeight), color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(8.dp))
         MetaText(kind, Modifier.testTag(kindTag))
     }
@@ -349,7 +379,7 @@ private fun LiveSpaceCard(live: LiveSpace, actions: SpacesActions) {
 }
 
 /** The icon of a tmux or herdr session; a plain shell ([multiplexer] null) gets the terminal glyph. */
-private fun sessionIcon(multiplexer: String?): ImageVector = if (multiplexer == null) Icons.Outlined.Terminal else Icons.Outlined.ViewColumn
+internal fun sessionIcon(multiplexer: String?): ImageVector = if (multiplexer == null) Icons.Outlined.Terminal else Icons.Outlined.ViewColumn
 
 /**
  * A tmux or herdr session as a gray card: its icon, name and kind, then a herdr session's

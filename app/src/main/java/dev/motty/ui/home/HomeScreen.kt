@@ -61,11 +61,11 @@ import dev.motty.ui.agents.ReplyDialog
 import dev.motty.ui.agents.SpacesActions
 import dev.motty.ui.agents.SpacesFilter
 import dev.motty.ui.agents.SpacesFilterBar
-import dev.motty.ui.agents.SpacesHost
 import dev.motty.ui.agents.inboxItems
 import dev.motty.ui.agents.inboxNotes
 import dev.motty.push.AgentNotifier
 import dev.motty.ui.design.Refreshable
+import dev.motty.ui.agents.spacesHosts
 import dev.motty.ui.agents.spacesItems
 import dev.motty.ui.design.AccentFab
 import dev.motty.ui.design.CardGroup
@@ -202,6 +202,12 @@ private fun SessionTarget.sameSession(other: SessionTarget): Boolean = when (thi
     is SessionTarget.Herdr -> other is SessionTarget.Herdr && other.name == name
 }
 
+/** The open terminal as Spaces and the jump dialog show it, or null without one. */
+fun MottyViewModel.liveSpace(): LiveSpace? = sessionHost?.let { host ->
+    val target = sessionTarget
+    LiveSpace(host.label, target?.name ?: "shell", host.transport(), connected, target?.multiplexer)
+}
+
 /** The session a Spaces card or sidebar node stands for. */
 fun Workspace.target(): SessionTarget = if (multiplexer == "herdr") SessionTarget.Herdr(name) else SessionTarget.Tmux(name)
 
@@ -233,6 +239,7 @@ private fun HomeHeader(model: MottyViewModel, needsYou: Boolean) {
             )
             if (needsYou) StatusDot(MottyColors.attention, Modifier.padding(start = 8.dp).testTag("home-needs-you"))
         }
+        HeaderIconButton(Icons.Outlined.Search, "Jump to…", { model.nav.jumpOpen = true }, Modifier.testTag("home-jump"))
         if (AppSettings.headerDevices.value) HeaderIconButton(Icons.Outlined.PhoneAndroid, "Devices", { model.nav.sheet = Sheet.Devices })
         if (AppSettings.headerWebServers.value) HeaderIconButton(Icons.Outlined.Language, "Web servers", { model.nav.sheet = Sheet.WebServers })
         HeaderIconButton(Icons.Outlined.Settings, "Settings", { model.nav.push(Route.Settings) })
@@ -261,19 +268,8 @@ private fun Home(model: MottyViewModel) {
     var inactiveOpen by remember { mutableStateOf(setOf<String>()) }
     var replyTo by remember { mutableStateOf<Agent?>(null) }
     // Spaces groups by host label, so two saved hosts with the same label share one section.
-    val savedHosts = model.hosts.distinctBy { it.label }.map { host ->
-        val herdr = inbox.workspaces.any { it.host == host.label && it.multiplexer == "herdr" }
-        SpacesHost(host.label, if (herdr) listOf("tmux", "herdr") else listOf("tmux"), real = true)
-    }
-    // Only a test's stand-in inbox reports hosts that are not saved.
-    val otherHosts = inbox.workspaces.groupBy { it.host }
-        .filterKeys { name -> savedHosts.none { it.name == name } }
-        .map { (name, list) -> SpacesHost(name, list.map { it.multiplexer }.distinct(), real = false) }
-    val hosts = savedHosts + otherHosts
-    val live = model.sessionHost?.let { host ->
-        val target = model.sessionTarget
-        LiveSpace(host.label, target?.name ?: "shell", host.transport(), model.connected, target?.multiplexer)
-    }
+    val hosts = spacesHosts(model.hosts.map { it.label }, inbox.workspaces)
+    val live = model.liveSpace()
     val actions = SpacesActions(
         openAgent = { openAgent(model, context, it) },
         reply = { replyTo = it },

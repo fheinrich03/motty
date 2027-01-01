@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -41,6 +42,8 @@ import dev.motty.ui.InputSettingsScreen
 import dev.motty.ui.KeysScreen
 import dev.motty.ui.PairHostScreen
 import dev.motty.ui.PasswordDialog
+import dev.motty.jump.JumpDialog
+import dev.motty.jump.LocalJumpToSession
 import dev.motty.ui.SheetHost
 import dev.motty.ui.TerminalScreen
 import dev.motty.ui.agents.ChatActions
@@ -144,12 +147,15 @@ fun MottyApp(model: MottyViewModel) {
     val saveable = rememberSaveableStateHolder()
     BackHandler(enabled = nav.canPop) { nav.pop() }
     val route = nav.current
-    Box(Modifier.fillMaxSize().popoverBackdrop()) {
-        saveable.SaveableStateProvider(route.toString()) {
-            RouteContent(model, route, actions)
+    CompositionLocalProvider(LocalJumpToSession provides { nav.jumpOpen = true }) {
+        Box(Modifier.fillMaxSize().popoverBackdrop()) {
+            saveable.SaveableStateProvider(route.toString()) {
+                RouteContent(model, route, actions)
+            }
         }
     }
     SheetHost(model)
+    if (nav.jumpOpen) JumpDialog(model)
     model.passwordPrompt?.let { host -> PasswordDialog(host, model::answerPassword) }
     model.hostKeyPrompt?.let { prompt -> HostKeyDialog(prompt, model::answerHostKey) }
     model.sessionPicker?.let { request -> SessionPickerDialog(request, model::answerPicker) }
