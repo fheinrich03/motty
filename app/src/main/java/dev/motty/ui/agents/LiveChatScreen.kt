@@ -106,7 +106,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** Text of messages in Chat View, in the size chosen under Settings › Fonts & size. */
+/** Text of messages in Chat View, in the size chosen under Settings › Appearance. */
 private val ChatBody: TextStyle
     get() {
         val size = AppSettings.chatTextSize.label.toFloat()

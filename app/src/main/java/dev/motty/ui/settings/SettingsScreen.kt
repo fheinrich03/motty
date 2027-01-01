@@ -16,12 +16,9 @@ import androidx.compose.material.icons.automirrored.outlined.ViewSidebar
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Dns
-import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Fingerprint
-import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.KeyboardAlt
@@ -32,9 +29,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.SystemUpdate
-import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -56,11 +51,10 @@ import dev.motty.ui.design.PageScaffold
 import dev.motty.ui.design.RowDivider
 import dev.motty.ui.design.SectionLabel
 import dev.motty.ui.design.Text
-import dev.motty.ui.design.previewToast
 
 /**
- * The settings root in Moshi's order: connections, terminal, agents, input, security & sync,
- * general, help. Pages and switches without effect yet carry the "Not active yet" label.
+ * The settings root in Moshi's order: connections, terminal, agents, input, security, general,
+ * help. Pages and switches without effect yet carry the "Not active yet" label.
  */
 @Composable
 fun SettingsScreen(
@@ -82,15 +76,11 @@ fun SettingsScreen(
                 ListRow("Hosts", icon = Icons.Outlined.Dns, value = hostCount.toString(), onClick = { onOpen(Route.Hosts) })
                 RowDivider()
                 ListRow("SSH keys", icon = Icons.Outlined.Key, value = keyCount.toString(), onClick = { onOpen(Route.Keys) })
-                RowDivider()
-                PageLink(Page.NETWORKS, Icons.Outlined.Hub, onOpen)
             }
 
             SectionLabel("Terminal")
             CardGroup {
-                PageLink(Page.THEME, Icons.Outlined.Palette, onOpen)
-                RowDivider()
-                PageLink(Page.FONTS, Icons.Outlined.TextFields, onOpen, value = "Size ${AppSettings.terminalTextSize.label}")
+                PageLink(Page.APPEARANCE, Icons.Outlined.Palette, onOpen, subtitle = "Theme, fonts and text size")
                 RowDivider()
                 PageLink(Page.ADVANCED, Icons.Outlined.Tune, onOpen)
             }
@@ -114,24 +104,16 @@ fun SettingsScreen(
                 RowDivider()
                 PageLink(Page.GESTURES, Icons.Outlined.Gesture, onOpen)
                 RowDivider()
-                PageLink(Page.RUNES, Icons.Outlined.Draw, onOpen)
-                RowDivider()
                 PageLink(Page.VOICE, Icons.Outlined.Mic, onOpen)
                 RowDivider()
                 PageLink(Page.HARDWARE_KEYBOARD, Icons.Outlined.Keyboard, onOpen)
             }
 
-            SectionLabel("Security & sync")
+            SectionLabel("Security")
             CardGroup(footer = "motty keeps SSH keys encrypted with the Android Keystore.") {
                 InactiveSwitch("Biometrics for keys", Icons.Outlined.Fingerprint)
                 RowDivider()
                 InactiveSwitch("Biometrics on resume", Icons.Outlined.Shield)
-                RowDivider()
-                InactiveSwitch("File sync", Icons.Outlined.Sync)
-                RowDivider()
-                InactiveSwitch("Sync credentials", Icons.Outlined.Key)
-                RowDivider()
-                ListRow("Sync folder", icon = Icons.Outlined.Folder, inactive = true, onClick = { previewToast(context, "pick a sync folder") })
             }
 
             SectionLabel("General")

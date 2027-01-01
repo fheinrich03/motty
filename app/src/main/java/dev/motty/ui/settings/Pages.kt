@@ -9,7 +9,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Keyboard
@@ -43,7 +42,6 @@ import dev.motty.ui.design.PARTLY_ACTIVE
  * [status] follows from the rows, so Settings › Help › Preview features always matches them.
  */
 enum class Page(val title: String, val moshi: String) {
-    NETWORKS("Networks", "Settings › Networks"),
     SETUP_GUIDE("Setup guide", "Settings › Setup Guide"),
     NOTIFICATIONS("Notifications", "Settings › Notifications"),
     SIDEBAR("Sidebar", "Settings › Agents › Sidebar"),
@@ -51,11 +49,9 @@ enum class Page(val title: String, val moshi: String) {
     CHIEF("Chief", "Settings › Chief"),
     VOICE("Voice", "Settings › Voice"),
     GESTURES("Gestures", "Settings › Gestures"),
-    RUNES("Runes", "Settings › Runes"),
     HARDWARE_KEYBOARD("External keyboard", "Settings › Input › External Keyboard"),
     ADVANCED("Advanced", "Settings › Advanced"),
-    THEME("Theme", "Settings › Theme"),
-    FONTS("Fonts & size", "Settings › Fonts & Size"),
+    APPEARANCE("Appearance", "Settings › Theme, Fonts & Size"),
     SUPPORT("Support", "Settings › Help › Support"),
     WHATS_NEW("What's new", "Settings › Help › What's New"),
     PREVIEW_FEATURES("Preview features", "motty only: what is sample data or not active yet"),
@@ -161,16 +157,6 @@ private fun notActive(what: String): (PageActions) -> Unit = { it.toast("$NOT_AC
 private const val REPO_URL = "https://github.com/fheinrich03/motty"
 
 fun pageSections(page: Page): List<PageSection> = when (page) {
-    Page.NETWORKS -> listOf(
-        PageSection(
-            null,
-            listOf(
-                PageRow.Paragraph("Reach hosts through a private network that runs inside motty, without a VPN app."),
-                PageRow.Action("Add network", Icons.Filled.Add, run = notActive("add a Tailscale or Headscale network")),
-            ),
-            footer = "Until then, motty reaches every host directly or through a VPN app on the phone.",
-        ),
-    )
     Page.SETUP_GUIDE -> listOf(
         PageSection(
             "Install motty-host",
@@ -296,7 +282,7 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
             "Terminal",
             listOf(
                 PageRow.Choice("Tap", options = listOf("No action", "Focus terminal", "Send Escape")),
-                PageRow.Choice("Double tap", options = listOf("Paste", "Open sidebar", "Draw rune", "No action")),
+                PageRow.Choice("Double tap", options = listOf("Paste", "Open sidebar", "No action")),
                 PageRow.Choice("Swipe", options = listOf("Switch tmux window", "Open sidebar", "No action")),
                 PageRow.Choice("Two-finger swipe", options = listOf("Switch pane", "No action")),
                 PageRow.Choice("Pinch", options = listOf("Font size", "Pane zoom")),
@@ -314,16 +300,6 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
             "Hardware",
             listOf(
                 PageRow.Nav("Volume keys", "In Toolbar & shortcuts", Icons.Filled.Vibration, active = true) { it.open(Route.Toolbar) },
-            ),
-        ),
-    )
-    Page.RUNES -> listOf(
-        PageSection(
-            null,
-            listOf(
-                PageRow.Paragraph("Draw a stroke anywhere on the terminal to send a key or a shortcut."),
-                PageRow.Choice("Trigger", options = listOf("Triple tap", "Volume down", "Off"), icon = Icons.Filled.TouchApp),
-                PageRow.Action("Add rune", Icons.Filled.Draw, run = notActive("teach a new rune with three samples")),
             ),
         ),
     )
@@ -369,9 +345,9 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
             listOf(PageRow.Choice("Style", options = listOf("Block", "Underline", "Bar")), PageRow.Toggle("Blink", shown = true)),
         ),
     )
-    Page.THEME -> listOf(
+    Page.APPEARANCE -> listOf(
         PageSection(
-            null,
+            "Theme",
             listOf(
                 PageRow.Toggle("Follow system", shown = true),
                 PageRow.Choice("Dark theme", options = listOf("motty", "Dracula", "Nord", "Gruvbox", "Solarized Dark"), icon = Icons.Filled.DarkMode),
@@ -379,8 +355,6 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
                 PageRow.Action("Import theme", Icons.Filled.QrCodeScanner, run = notActive("import a theme from a QR code or file")),
             ),
         ),
-    )
-    Page.FONTS -> listOf(
         PageSection(
             "Terminal text",
             listOf(
@@ -499,7 +473,7 @@ private fun previewFeatures(): List<PageSection> = listOf(
             PageRow.Info("Agent menu: mute, Chief, rename, new pane, hand off, move, close", NOT_ACTIVE),
             PageRow.Info("Workspace menus: new agent, new tab, rename, close, Git", NOT_ACTIVE),
             PageRow.Info("Host: test connection, routes, agents, options, doctor", NOT_ACTIVE),
-            PageRow.Info("Security & sync", NOT_ACTIVE),
+            PageRow.Info("Biometrics for keys and on resume", NOT_ACTIVE),
             PageRow.Info("Start: keep screen on, sessions as list, combine sessions", NOT_ACTIVE),
         ),
     ),
