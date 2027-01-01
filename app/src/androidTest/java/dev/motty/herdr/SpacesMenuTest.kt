@@ -10,7 +10,8 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onFirst
@@ -129,7 +130,7 @@ class SpacesMenuTest {
             try {
                 compose.waitUntil(10_000) { compose.onAllNodesWithText("Close workspace").fetchSemanticsNodes().isNotEmpty() }
             } catch (timeout: Throwable) {
-                throw AssertionError("menu did not open: ${compose.onRoot().printToString(maxDepth = 6)}", timeout)
+                throw AssertionError("menu did not open: ${compose.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes().size} roots: ${(0 until 2).joinToString("\n---\n") { index -> runCatching { compose.onAllNodes(isRoot(), useUnmergedTree = true)[index].printToString(maxDepth = 12) }.getOrDefault("none") }}", timeout)
             }
             compose.onNodeWithText("Close workspace").performClick()
             compose.onNodeWithTag("space-confirm").assertIsDisplayed()
