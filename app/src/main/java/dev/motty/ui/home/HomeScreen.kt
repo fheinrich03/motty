@@ -47,6 +47,9 @@ import dev.motty.MottyViewModel
 import dev.motty.data.HomeStyle
 import android.content.Context
 import dev.motty.agents.LiveAgentSource
+import dev.motty.agents.SpaceCommand
+import dev.motty.agents.SpaceItem
+import dev.motty.ui.agents.SpaceMenuActions
 import dev.motty.features.Features
 import dev.motty.features.agents.Agent
 import dev.motty.features.agents.AgentKind
@@ -179,6 +182,34 @@ fun openSession(model: MottyViewModel, context: Context, hostLabel: String, targ
     return true
 }
 
+/**
+ * The Spaces and sidebar menus: open a node, or run a command on its host. Killing the session the
+ * terminal shows ends the terminal first (its reconnect would start the session again); renaming
+ * it keeps the terminal on it; a new window, workspace or tab opens in the terminal.
+ */
+fun spaceMenuActions(model: MottyViewModel, context: Context): SpaceMenuActions = SpaceMenuActions(
+    open = { node -> if (!openSession(model, context, node.space.host, node.target)) previewToast(context, "open ${node.label} in the terminal") },
+    run = run@{ node, command ->
+        val host = model.hosts.firstOrNull { it.label == node.space.host }
+        val inbox = Features.inbox(context) as? LiveAgentSource
+        if (host == null || inbox == null) return@run previewToast(context, "change ${node.label} on ${node.space.host}")
+        val attached = model.sessionHost?.id == host.id && model.sessionTarget?.sameSession(command.item.session) == true
+        if (command is SpaceCommand.Kill && attached) model.disconnect()
+        inbox.manage(host.id, command) { created ->
+            val item = command.item
+            if (command is SpaceCommand.Rename && item is SpaceItem.TmuxSession) model.renamedSession(host.id, item.name, command.name)
+            if (created != null) openSession(model, context, host.label, created)
+        }
+    },
+    newAgent = { model.nav.sheet = Sheet.NewAgent(it.key) },
+)
+
+/** Whether both name the same tmux or herdr session, whatever workspace, tab or pane they point at. */
+private fun SessionTarget.sameSession(other: SessionTarget): Boolean = when (this) {
+    is SessionTarget.Tmux -> other is SessionTarget.Tmux && other.name == name
+    is SessionTarget.Herdr -> other is SessionTarget.Herdr && other.name == name
+}
+
 /** The session a Spaces card or sidebar node stands for. */
 fun Workspace.target(): SessionTarget = if (multiplexer == "herdr") SessionTarget.Herdr(name) else SessionTarget.Tmux(name)
 
@@ -238,7 +269,7 @@ private fun AgentHome(model: MottyViewModel) {
         },
         closeLive = model::disconnect,
         toolbarSettings = { model.nav.push(Route.Toolbar) },
-        newAgent = { model.nav.sheet = Sheet.NewAgent(it.key) },
+        menu = spaceMenuActions(model, context),
     )
     Box(Modifier.fillMaxSize().background(MottyColors.background).statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {

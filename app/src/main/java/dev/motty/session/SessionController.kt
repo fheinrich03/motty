@@ -190,6 +190,17 @@ class SessionController(context: Context) {
         return ExecAccess(liveClient.takeIf { state == LinkState.CONNECTED }, password)
     }
 
+    /**
+     * The attached tmux session on [hostId] was renamed from [from] to [to] (from the Spaces
+     * menu): re-attach the new name from now on, or `tmux new -A` would start the old one again.
+     */
+    fun renamed(hostId: String, from: String, to: String) {
+        val attached = host ?: return
+        if (attached.id != hostId || tmuxSession != from) return
+        target = SessionTarget.Tmux(to)
+        store.save(LiveSessionRecord(hostId, SessionTarget.Tmux(to)))
+    }
+
     /** Closes the session on the user's request; the tmux or herdr session keeps running on the host. */
     fun disconnect() {
         closeSession()

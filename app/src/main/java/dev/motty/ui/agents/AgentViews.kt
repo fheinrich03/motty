@@ -328,8 +328,9 @@ fun AgentPopover(agent: Agent, expanded: Boolean, onDismiss: () -> Unit, onReply
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, value))
         done(if (live != null) "Copied $label" else "Copied (sample id)")
     }
-    // For a real agent only reply, open and the ids work yet.
+    // For a real agent only reply, open, close and the ids work yet.
     val inactive = live != null
+    var confirmClose by remember { mutableStateOf(false) }
     PopoverMenu(expanded = expanded, onDismissRequest = onDismiss) {
         PopoverItem("Reply", { onDismiss(); onReply(agent) }, Icons.AutoMirrored.Outlined.Reply)
         if (live != null) PopoverItem("Open in terminal", { onDismiss(); onTerminal(agent) }, Icons.Outlined.Terminal)
@@ -361,7 +362,19 @@ fun AgentPopover(agent: Agent, expanded: Boolean, onDismiss: () -> Unit, onReply
             }
         }
         PopoverGap()
-        PopoverItem("Close agent", { agents.close(agent.id); done() }, Icons.Filled.Close, destructive = true, inactive = inactive)
+        PopoverItem("Close agent", { if (live != null) { onDismiss(); confirmClose = true } else { agents.close(agent.id); done() } }, Icons.Filled.Close, destructive = true)
+    }
+    if (confirmClose && live != null) {
+        val where = live.herdr?.let { "herdr session ${it.session}" } ?: "tmux session ${live.tmuxSession}"
+        MottyDialog(
+            title = "Close agent \u201c${agent.title}\u201d?",
+            onDismissRequest = { confirmClose = false },
+            confirm = DialogAction("Close", destructive = true) { confirmClose = false; agents.close(agent.id) },
+            dismiss = DialogAction("Cancel") { confirmClose = false },
+            modifier = Modifier.testTag("space-confirm"),
+        ) {
+            DialogText("Closes pane ${live.pane} in $where. ${agent.kind.label} stops and whatever it is doing ends.")
+        }
     }
 }
 

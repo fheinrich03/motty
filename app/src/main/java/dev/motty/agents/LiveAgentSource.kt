@@ -272,6 +272,25 @@ class LiveAgentSource(
         }
     }
 
+    /**
+     * Runs a Spaces menu [command] on [hostId] and asks the host again right after, so the tree
+     * shows the change. [then] gets, on the main thread, where to open what the command created
+     * (null for the others); failures show as a message.
+     */
+    fun manage(hostId: String, command: SpaceCommand, then: (SessionTarget?) -> Unit = {}) {
+        val host = hosts.all().firstOrNull { it.id == hostId } ?: return notify("The host was deleted.")
+        problemWith(host)?.let { return notify(it) }
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { withHost(host) { client, helper -> SpaceCommands.run(client, helper, command) } }
+            }
+            result.onSuccess(then).onFailure { notify(it.message ?: it.javaClass.simpleName) }
+            // A fetch that started before the command would show the old tree.
+            fetches[hostId]?.join()
+            refresh(listOf(hostId))
+        }
+    }
+
     /** Runs [action] for [agent], shows it as working right away and asks the host again after. */
     private fun act(agent: Agent, detail: String, action: suspend () -> Unit) {
         val ref = agent.live ?: return
@@ -299,7 +318,13 @@ class LiveAgentSource(
 
     override fun rename(id: String, title: String) = notify("$NOT_ACTIVE: renaming an agent")
 
-    override fun close(id: String) = notify("$NOT_ACTIVE: closing an agent")
+    /** Closes the agent's tmux or herdr pane, which ends the agent. */
+    override fun close(id: String) {
+        val live = agents.firstOrNull { it.id == id }?.live ?: return
+        val herdr = live.herdr
+        val pane = if (herdr != null) SpaceItem.HerdrPane(herdr.session, herdr.pane) else SpaceItem.TmuxPane(live.tmuxSession, live.pane)
+        manage(live.hostId, SpaceCommand.Close(pane))
+    }
 
     companion object {
         private const val FOCUS_TIMEOUT_MS = 4_000L

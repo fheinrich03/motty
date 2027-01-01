@@ -342,5 +342,8 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
         nav.remove(Route.Terminal)
     }
 
+    /** The attached tmux session was renamed on the host; see [SessionController.renamed]. */
+    fun renamedSession(hostId: String, from: String, to: String) = sessions.renamed(hostId, from, to)
+
     fun toast(text: String) = Toast.makeText(getApplication(), text, Toast.LENGTH_SHORT).show()
 }

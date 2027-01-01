@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,10 +23,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Dns
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Hub
@@ -39,6 +38,7 @@ import dev.motty.ui.design.Icon
 import dev.motty.ui.design.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.motty.features.agents.Agent
 import dev.motty.features.agents.AgentKind
 import dev.motty.features.agents.AgentState
@@ -100,7 +101,8 @@ class SpacesActions(
     val openHerdr: (Workspace, SessionTarget.Herdr) -> Unit,
     val closeLive: () -> Unit,
     val toolbarSettings: () -> Unit,
-    val newAgent: (Workspace) -> Unit,
+    /** The three-dot menus of sessions, workspaces, tabs and panes. */
+    val menu: SpaceMenuActions,
 )
 
 /**
@@ -214,11 +216,11 @@ fun LazyListScope.spacesItems(
             item(key = "space-live-${host.name}") { LiveSpaceCard(liveHere, actions) }
         }
         for (space in active) {
-            item(key = "space-${space.key}") { SpaceCard(space, visibleAgents(space), actions) }
+            item(key = "space-${space.key}") { SpaceCard(space, visibleAgents(space), agentsIn(space), actions) }
         }
         if (inactive.isNotEmpty() && filter.showInactive) {
             item(key = "space-inactive-${host.name}") {
-                InactiveSpacesCard(inactive, agentsIn, open = host.name in inactiveOpen, onToggle = { onToggleInactive(host.name) }, onOpen = actions.openSpace)
+                InactiveSpacesCard(inactive, agentsIn, open = host.name in inactiveOpen, onToggle = { onToggleInactive(host.name) }, onOpen = actions.openSpace, menu = actions.menu)
             }
         }
         if (host.real && liveHere == null && spaces.isEmpty()) {
@@ -306,20 +308,23 @@ private fun LiveSpaceCard(live: LiveSpace, actions: SpacesActions) {
     }
 }
 
-/** A space with running agents: name, branch and shells, then every agent as a row. */
+/**
+ * A space with running agents: name, branch and shells, then every agent as a row. The three-dot
+ * button (or a long-press) opens the session's menu; [allAgents] also counts agents the filter hides.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SpaceCard(space: Workspace, agents: List<Agent>, actions: SpacesActions) {
-    val context = LocalContext.current
+private fun SpaceCard(space: Workspace, agents: List<Agent>, allAgents: List<Agent>, actions: SpacesActions) {
     var menu by remember { mutableStateOf(false) }
-    Box {
-        SpaceSurface {
-            Column {
+    val node = SpaceNode.session(space, allAgents)
+    SpaceSurface {
+        Column {
+            Box {
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .combinedClickable(onClick = { actions.openSpace(space) }, onLongClick = { menu = true })
-                        .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 6.dp),
+                        .padding(start = 18.dp, end = 8.dp, top = 14.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -331,23 +336,17 @@ private fun SpaceCard(space: Workspace, agents: List<Agent>, actions: SpacesActi
                         val working = agents.count { it.state == AgentState.WORKING }
                         if (working > 0) AgentStateIndicator(AgentState.WORKING)
                         Text(agents.size.toString(), style = MottyType.rowSubtitle, color = MottyColors.text)
+                        SpaceMenuButton(node, { menu = true }, Modifier.testTag("space-menu-${space.key}"))
                     }
                 }
-                if (space.herdr.isNotEmpty()) {
-                    HerdrSpaceTree(space, agents, actions)
-                } else {
-                    for (agent in agents) SpaceAgentRow(agent, actions)
-                }
-                Spacer(Modifier.size(6.dp))
+                SpaceMenu(node, expanded = menu, onDismiss = { menu = false }, actions = actions.menu)
             }
-        }
-        PopoverMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            PopoverItem("Open in terminal", { menu = false; actions.openSpace(space) }, Icons.Outlined.Terminal)
-            PopoverItem("Agent…", { menu = false; actions.newAgent(space) }, Icons.Outlined.AutoAwesome, inactive = true)
-            PopoverItem("New tab", { menu = false; previewToast(context, "open a new tab in ${space.name}") }, Icons.Outlined.Add, inactive = true)
-            PopoverItem("Rename…", { menu = false; previewToast(context, "rename ${space.name}") }, Icons.Outlined.Edit, inactive = true)
-            PopoverGap()
-            PopoverItem("Close workspace", { menu = false; previewToast(context, "close ${space.name}") }, Icons.Filled.Close, destructive = true, inactive = true)
+            if (space.herdr.isNotEmpty()) {
+                HerdrSpaceTree(space, agents, allAgents, actions)
+            } else {
+                for (agent in agents) SpaceAgentRow(agent, actions)
+            }
+            Spacer(Modifier.size(6.dp))
         }
     }
 }
@@ -389,52 +388,100 @@ private fun SpaceAgentRow(agent: Agent, actions: SpacesActions) {
 /**
  * A herdr session's workspaces in its card, each with its tabs as chips and its agents below.
  * herdr's focused workspace and every workspace's active tab are highlighted; a tap focuses it.
+ * A workspace's three-dot button or a long-press opens its menu, a long-press on a tab the tab's.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HerdrSpaceTree(space: Workspace, agents: List<Agent>, actions: SpacesActions) {
+private fun HerdrSpaceTree(space: Workspace, agents: List<Agent>, allAgents: List<Agent>, actions: SpacesActions) {
     for (workspace in space.herdr) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 2.dp)
-                .clip(MottyShapes.small)
-                .background(if (workspace.focused) MottyColors.accentContainer else Color.Transparent)
-                .clickable { actions.openHerdr(space, SessionTarget.Herdr(space.name, workspace = workspace.id)) }
-                .padding(horizontal = 10.dp, vertical = 8.dp)
-                .testTag("space-herdr-workspace-${space.name}-${workspace.id}"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Outlined.GridView, contentDescription = null, tint = if (workspace.focused) MottyColors.accent else MottyColors.textSecondary, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                workspace.label,
-                style = MottyType.rowTitle.copy(fontWeight = if (workspace.focused) FontWeight.SemiBold else FontWeight.Normal),
-                color = MottyColors.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (workspace.focused) MetaText("focused", color = MottyColors.accent)
-        }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 34.dp, end = 18.dp, bottom = 4.dp)) {
-            for (tab in workspace.tabs) {
-                PillChip(
-                    tab.label,
-                    selected = tab.active,
-                    onClick = { actions.openHerdr(space, SessionTarget.Herdr(space.name, tab = tab.id)) },
-                    icon = Icons.Outlined.Tab,
-                    modifier = Modifier.testTag("space-herdr-tab-${space.name}-${tab.id}"),
-                )
-                Spacer(Modifier.width(6.dp))
+        key(workspace.id) {
+            var menu by remember { mutableStateOf(false) }
+            val node = SpaceNode.herdrWorkspace(space, workspace, allAgents)
+            Box {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .clip(MottyShapes.small)
+                        .background(if (workspace.focused) MottyColors.accentContainer else Color.Transparent)
+                        .combinedClickable(
+                            onClick = { actions.openHerdr(space, SessionTarget.Herdr(space.name, workspace = workspace.id)) },
+                            onLongClick = { menu = true },
+                        )
+                        .padding(start = 10.dp, end = 0.dp, top = 2.dp, bottom = 2.dp)
+                        .testTag("space-herdr-workspace-${space.name}-${workspace.id}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.GridView, contentDescription = null, tint = if (workspace.focused) MottyColors.accent else MottyColors.textSecondary, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        workspace.label,
+                        style = MottyType.rowTitle.copy(fontWeight = if (workspace.focused) FontWeight.SemiBold else FontWeight.Normal),
+                        color = MottyColors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (workspace.focused) MetaText("focused", color = MottyColors.accent)
+                    SpaceMenuButton(node, { menu = true }, Modifier.padding(start = 4.dp).testTag("space-herdr-workspace-menu-${space.name}-${workspace.id}"), size = 36.dp)
+                }
+                SpaceMenu(node, expanded = menu, onDismiss = { menu = false }, actions = actions.menu)
             }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 34.dp, end = 18.dp, bottom = 4.dp)) {
+                for (tab in workspace.tabs) {
+                    key(tab.id) {
+                        var tabMenu by remember { mutableStateOf(false) }
+                        val tabNode = SpaceNode.herdrTab(space, tab, allAgents)
+                        Box {
+                            TabChip(
+                                tab.label,
+                                selected = tab.active,
+                                onClick = { actions.openHerdr(space, SessionTarget.Herdr(space.name, tab = tab.id)) },
+                                onLongClick = { tabMenu = true },
+                                modifier = Modifier.testTag("space-herdr-tab-${space.name}-${tab.id}"),
+                            )
+                            SpaceMenu(tabNode, expanded = tabMenu, onDismiss = { tabMenu = false }, actions = actions.menu)
+                        }
+                        Spacer(Modifier.width(6.dp))
+                    }
+                }
+            }
+            for (agent in agents.filter { it.live?.herdr?.workspace == workspace.id }) SpaceAgentRow(agent, actions)
         }
-        for (agent in agents.filter { it.live?.herdr?.workspace == workspace.id }) SpaceAgentRow(agent, actions)
     }
 }
 
-/** Spaces without a running agent, folded into one card that opens into a list. */
+/** A herdr tab as a pill, white when it is its workspace's active tab; long-press for its menu. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun InactiveSpacesCard(spaces: List<Workspace>, agentsIn: (Workspace) -> List<Agent>, open: Boolean, onToggle: () -> Unit, onOpen: (Workspace) -> Unit) {
+private fun TabChip(label: String, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
+    val content = if (selected) Color.Black else MottyColors.text
+    Row(
+        modifier
+            .height(36.dp)
+            .clip(MottyShapes.pill)
+            .background(if (selected) Color.White else MottyColors.card)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Tab, contentDescription = null, tint = if (selected) content else MottyColors.textSecondary, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = content, maxLines = 1)
+    }
+}
+
+/** Spaces without a running agent, folded into one card that opens into a list; each row has its menu. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun InactiveSpacesCard(
+    spaces: List<Workspace>,
+    agentsIn: (Workspace) -> List<Agent>,
+    open: Boolean,
+    onToggle: () -> Unit,
+    onOpen: (Workspace) -> Unit,
+    menu: SpaceMenuActions,
+) {
     val idle = spaces.sumOf { space -> agentsIn(space).size }
     SpaceSurface {
         Column {
@@ -454,20 +501,32 @@ private fun InactiveSpacesCard(spaces: List<Workspace>, agentsIn: (Workspace) ->
             }
             if (open) {
                 for (space in spaces) {
-                    val agents = agentsIn(space)
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onOpen(space) }.padding(horizontal = 18.dp, vertical = 11.dp).testTag("space-open-${space.key}"),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            space.name,
-                            style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold),
-                            color = MottyColors.text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        MetaText(listOf(space.branch.ifEmpty { space.multiplexer } + if (space.dirty) " *" else "", if (agents.isEmpty()) "no agents" else "${agents.size} idle").joinToString(" · "))
+                    key(space.key) {
+                        val agents = agentsIn(space)
+                        var expanded by remember { mutableStateOf(false) }
+                        val node = SpaceNode.session(space, agents)
+                        Box {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .combinedClickable(onClick = { onOpen(space) }, onLongClick = { expanded = true })
+                                    .padding(start = 18.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
+                                    .testTag("space-open-${space.key}"),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    space.name,
+                                    style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MottyColors.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                MetaText(listOf(space.branch.ifEmpty { space.multiplexer } + if (space.dirty) " *" else "", if (agents.isEmpty()) "no agents" else "${agents.size} idle").joinToString(" · "))
+                                SpaceMenuButton(node, { expanded = true }, Modifier.padding(start = 4.dp).testTag("space-menu-${space.key}"), size = 36.dp)
+                            }
+                            SpaceMenu(node, expanded = expanded, onDismiss = { expanded = false }, actions = menu)
+                        }
                     }
                 }
             }

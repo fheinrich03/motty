@@ -49,6 +49,7 @@ import dev.motty.ui.home.HomeScreen
 import dev.motty.ui.home.openAgent
 import dev.motty.ui.home.openAgentTerminal
 import dev.motty.ui.home.openSession
+import dev.motty.ui.home.spaceMenuActions
 import dev.motty.ui.home.target
 import dev.motty.ui.preview.BrowserScreen
 import dev.motty.ui.settings.HomeSettingsScreen
@@ -217,6 +218,7 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
                             onOpenAgent = { openAgentTerminal(model, context, it) },
                             onOpenSpace = { space -> openSession(model, context, space.host, space.target()) },
                             onOpenHerdr = { space, target -> openSession(model, context, space.host, target) },
+                            menu = spaceMenuActions(model, context),
                         )
                     },
                 )
