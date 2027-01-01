@@ -85,7 +85,21 @@ class ComposerKeyboardTest {
     @Test
     fun sendStaysAboveTheKeyboardForShortAndLongText() {
         val chat = chat("real-keyboard")
+        // The emulator counts as having a hardware keyboard and hides the soft one; the setting is
+        // put back afterwards, because a keyboard on screen would change every later test.
+        val before = shell("settings get secure show_ime_with_hard_keyboard").trim()
         shell("settings put secure show_ime_with_hard_keyboard 1")
+        try {
+            checkWithRealKeyboard(chat)
+        } finally {
+            rule.runOnUiThread {
+                WindowCompat.getInsetsController(rule.activity.window, rule.activity.window.decorView).hide(WindowInsetsCompat.Type.ime())
+            }
+            shell("settings put secure show_ime_with_hard_keyboard ${if (before == "1") 1 else 0}")
+        }
+    }
+
+    private fun checkWithRealKeyboard(chat: LiveChat) {
         rule.runOnUiThread {
             rule.activity.enableEdgeToEdge()
             rule.activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -139,7 +153,6 @@ class ComposerKeyboardTest {
         return false
     }
 
-    private fun shell(command: String) {
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
-    }
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes().decodeToString() }
 }
