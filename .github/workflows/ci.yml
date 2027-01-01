@@ -119,8 +119,8 @@ jobs:
             echo "MOTTY_SIGNING_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
-      - name: Lint and assemble debug APK
-        run: ./gradlew lint assembleDebug
+      - name: Lint, unit tests and debug APK
+        run: ./gradlew lint testDebugUnitTest assembleDebug
 
       - name: Upload lint reports
         if: always()
@@ -128,6 +128,14 @@ jobs:
         with:
           name: lint-reports
           path: app/build/reports/lint-results-*.html
+          if-no-files-found: ignore
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/
           if-no-files-found: ignore
 
       - name: Upload debug APK

@@ -110,6 +110,8 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     // Hosts the activity that createComposeRule() starts in instrumented UI tests
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+    // JVM unit tests (app/src/test): the model download and the dictation rules, no device needed
+    testImplementation(libs.junit)
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
