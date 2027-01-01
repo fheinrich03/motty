@@ -1,7 +1,11 @@
 package dev.motty.jump
 
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
@@ -158,7 +162,10 @@ class JumpDialogTest {
                 rule.activity.setContent {
                     MottyTheme {
                         CompositionLocalProvider(LocalJumpToSession provides { opened++ }) {
-                            TerminalScreen(session, "test", connected = true, onDisconnect = {})
+                            // Room above the bar, so a swipe up can be longer than the bar is high.
+                            Box(Modifier.padding(top = 200.dp)) {
+                                TerminalScreen(session, "test", connected = true, onDisconnect = {})
+                            }
                         }
                     }
                 }
@@ -167,10 +174,9 @@ class JumpDialogTest {
             assertEquals(1, opened)
 
             val bar = rule.onNodeWithTag("session-top-bar")
-            val top = bar.fetchSemanticsNode().boundsInRoot.top
             bar.performTouchInput {
                 val x = width / 2f
-                swipe(Offset(x, height - 1f), Offset(x, (height - 1f - 220f).coerceAtLeast(2f - top)), durationMillis = 300)
+                swipe(Offset(x, height - 1f), Offset(x, height - 1f - 300f), durationMillis = 300)
             }
             rule.waitForIdle()
             assertTrue("a swipe up on the bar opens the dialog", opened >= 2)
