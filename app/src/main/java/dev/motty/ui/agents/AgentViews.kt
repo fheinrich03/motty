@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Tag
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Terminal
 import dev.motty.ui.design.Icon
 import dev.motty.ui.design.NOT_ACTIVE
@@ -52,10 +53,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import dev.motty.R
 import dev.motty.features.Features
 import dev.motty.features.agents.Agent
 import dev.motty.features.agents.AgentKind
@@ -65,9 +69,11 @@ import dev.motty.features.agents.ago
 import dev.motty.features.usage.UsageAccount
 import dev.motty.ui.design.FilledField
 import dev.motty.ui.design.InlineRow
-import dev.motty.ui.design.LetterMark
 import dev.motty.ui.design.MetaText
+import dev.motty.ui.design.DialogAction
+import dev.motty.ui.design.DialogText
 import dev.motty.ui.design.MottyColors
+import dev.motty.ui.design.MottyDialog
 import dev.motty.ui.design.MottyShapes
 import dev.motty.ui.design.MottyType
 import dev.motty.ui.design.PopoverGap
@@ -80,10 +86,48 @@ import dev.motty.ui.design.Spinner
 import dev.motty.ui.design.StatusDot
 import dev.motty.ui.design.toast
 
-/** Letter mark per agent kind, in a colour of its own instead of a vendor logo. */
+/** The agent's product icon on a tile in its colour (sources in THIRD_PARTY_NOTICES.md). */
 @Composable
 fun AgentAvatar(kind: AgentKind, modifier: Modifier = Modifier, size: Dp = 22.dp) {
-    LetterMark(kind.letters, kind.color(), modifier, size)
+    AgentTile(ImageVector.vectorResource(kind.icon()), kind.label, kind.color(), modifier.testTag("agent-icon-${kind.name}"), size)
+}
+
+/**
+ * The icon for an agent named as herdr or motty-host name it ("claude", "codex", "opencode"),
+ * or a generic robot for any other agent.
+ */
+@Composable
+fun AgentAvatar(name: String, modifier: Modifier = Modifier, size: Dp = 22.dp) {
+    val kind = agentKindOf(name)
+    if (kind != null) {
+        AgentAvatar(kind, modifier, size)
+    } else {
+        AgentTile(Icons.Outlined.SmartToy, name, MottyColors.textSecondary, modifier.testTag("agent-icon-other"), size)
+    }
+}
+
+/** The agent kind herdr or motty-host mean by [name], if motty has an icon for it. */
+fun agentKindOf(name: String): AgentKind? {
+    val lower = name.lowercase()
+    return when {
+        lower.startsWith("claude") -> AgentKind.CLAUDE
+        lower.startsWith("codex") -> AgentKind.CODEX
+        lower.startsWith("opencode") -> AgentKind.OPENCODE
+        else -> null
+    }
+}
+
+@Composable
+private fun AgentTile(icon: ImageVector, label: String, color: Color, modifier: Modifier, size: Dp) {
+    Box(modifier.size(size).clip(MottyShapes.small).background(color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = label, tint = color, modifier = Modifier.size(size * 0.68f))
+    }
+}
+
+fun AgentKind.icon(): Int = when (this) {
+    AgentKind.CLAUDE -> R.drawable.ic_agent_claude_code
+    AgentKind.CODEX -> R.drawable.ic_agent_codex
+    AgentKind.OPENCODE -> R.drawable.ic_agent_opencode
 }
 
 fun AgentKind.color(): Color = when (this) {

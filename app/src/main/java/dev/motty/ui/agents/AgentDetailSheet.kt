@@ -87,6 +87,8 @@ fun AgentDetailContent(agentId: String, onTerminal: (Agent) -> Unit = {}, onChat
     Column(Modifier.imePadding().testTag("agent-detail")) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                AgentAvatar(agent.kind, size = 28.dp)
+                Spacer(Modifier.width(12.dp))
                 Text(agent.title, style = MottyType.pageTitle, color = MottyColors.text, modifier = Modifier.weight(1f))
                 if (agent.live == null) PreviewMarker()
             }

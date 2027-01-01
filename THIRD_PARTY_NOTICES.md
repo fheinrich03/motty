@@ -26,6 +26,8 @@ motty is licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)). Builds of mot
 | ncurses 6.4 (in mosh-client, and its `xterm-256color` terminfo entry) | MIT-style (X11) | https://invisible-island.net/ncurses/ |
 | zlib 1.4 (in mosh-client) | Zlib | https://github.com/madler/zlib |
 | LLVM libc++ (in mosh-client) | Apache-2.0 WITH LLVM-exception | https://github.com/llvm/llvm-project |
+| Claude Code and OpenCode marks from Simple Icons 16.42.0 (`app/src/main/res/drawable/ic_agent_claude_code.xml`, `ic_agent_opencode.xml`) | CC0-1.0 | https://github.com/simple-icons/simple-icons |
+| Codex mark from Lobe Icons 1.107.0 (`app/src/main/res/drawable/ic_agent_codex.xml`) | MIT | https://github.com/lobehub/lobe-icons |
 
 The list of libghostty-vt's bundled projects comes from `deps/libghostty-vt-third-party.json` in its source tarball; their license texts are in that tarball and its dependency tarball.
 
@@ -37,6 +39,36 @@ Dictation downloads these files on first use; they are not in the APK. They come
 | Silero VAD `silero_vad.onnx` | MIT, https://github.com/snakers4/silero-vad |
 
 The instrumented tests contain two short clips from LibriVox recordings, which are in the public domain: the introductions of *Alice's Adventures in Wonderland*, chapter 1 (https://archive.org/details/alice_in_wonderland_librivox) and *Alice's Abenteuer im Wunderland*, chapter 1 (https://archive.org/details/alices_abenteuer_0911).
+
+## Agent icons
+
+The agent icons show which coding agent runs where. They are the products' marks, redrawn as Android vector drawables (paths unchanged, arc flags written out): Claude Code (`claudecode`) and OpenCode (`opencode`) from [Simple Icons](https://simpleicons.org/) 16.42.0, released under CC0-1.0 (Simple Icons took the OpenCode mark from OpenCode's repository, `packages/identity/mark.svg`); Codex (`codex`, monochrome) from [Lobe Icons](https://github.com/lobehub/lobe-icons) 1.107.0 (npm `@lobehub/icons-static-svg`). Claude Code is a trademark of Anthropic, Codex of OpenAI, OpenCode of its authors; motty only uses them to name the agent and is not affiliated with or endorsed by them. Agents without an icon get a generic robot from Material Icons.
+
+Lobe Icons license:
+
+```
+MIT License
+
+Copyright (c) 2023 LobeHub
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## motty-host
 
