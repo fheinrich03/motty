@@ -360,8 +360,9 @@ private fun MenuTreeRow(
             modifier = Modifier.testTag(tag),
             leading = leading,
             indent = indent,
+            meta = meta,
+            metaBelow = kind != null || meta != null,
             trailing = {
-                if (meta != null) MetaText(meta)
                 if (node != null) SpaceMenuButton(node, { expanded = true }, Modifier.padding(start = 4.dp).testTag("$tag-menu"))
             },
         )
@@ -434,19 +435,22 @@ private fun WorkspaceNode(
         ) {
             Icon(if (open) Icons.Filled.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(name, style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Spacer(Modifier.width(6.dp))
-            KindLabel(kind)
-            if (openHere) {
-                Spacer(Modifier.width(4.dp))
-                KindLabel(NodeKind.OPEN, highlighted = true)
-            }
-            if (meta != null) {
-                Spacer(Modifier.width(8.dp))
-                MetaText(meta)
+            // The sidebar is narrow: the name keeps the whole line, what it is goes below.
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    KindLabel(kind)
+                    if (openHere) {
+                        Spacer(Modifier.width(4.dp))
+                        KindLabel(NodeKind.OPEN, highlighted = true)
+                    }
+                    if (meta != null) {
+                        Spacer(Modifier.width(8.dp))
+                        MetaText(meta)
+                    }
+                }
             }
             if (onOpen != null) {
-                Spacer(Modifier.weight(1f))
                 Icon(
                     Icons.Outlined.Terminal,
                     contentDescription = "Open $name",
@@ -455,7 +459,6 @@ private fun WorkspaceNode(
                 )
             }
             if (menuButton != null) {
-                if (onOpen == null) Spacer(Modifier.weight(1f))
                 Spacer(Modifier.width(4.dp))
                 Box(Modifier.size(32.dp).clip(CircleShape).clickable { expanded = true }.testTag(menuButton), contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.MoreVert, contentDescription = "More for $name", tint = MottyColors.textSecondary, modifier = Modifier.size(20.dp))
@@ -536,6 +539,8 @@ private fun TreeRow(
     modifier: Modifier = Modifier,
     leading: (@Composable () -> Unit)? = null,
     indent: Dp = 38.dp,
+    meta: String? = null,
+    metaBelow: Boolean = kind != null,
     trailing: @Composable () -> Unit = {},
 ) {
     Row(
@@ -548,13 +553,17 @@ private fun TreeRow(
     ) {
         if (leading != null) leading() else if (icon != null) Icon(icon, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(12.dp))
-        if (kind != null) {
-            Text(title, style = MottyType.rowTitle, color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Spacer(Modifier.width(6.dp))
-            KindLabel(kind)
-            Spacer(Modifier.weight(1f))
+        if (metaBelow) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MottyType.rowTitle, color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (kind != null) KindLabel(kind, Modifier.padding(end = 8.dp))
+                    if (meta != null) MetaText(meta)
+                }
+            }
         } else {
             Text(title, style = MottyType.rowTitle, color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (meta != null) MetaText(meta)
         }
         trailing()
     }
@@ -603,13 +612,14 @@ private fun SidebarAgentRow(agent: Agent, twoLines: Boolean, onClick: () -> Unit
                 modifier = Modifier.testTag("sidebar-agent-${agent.id}"),
                 leading = { AgentAvatar(agent.kind, size = 18.dp) },
                 indent = indent,
+                // In a herdr tree the tab goes below the title, which keeps the narrow line.
+                meta = tab?.let { "tab $it · ${ago(agent.minutesAgo)}" },
+                metaBelow = tab != null,
                 trailing = {
-                    if (tab != null) {
-                        MetaText("tab $tab", Modifier.padding(start = 6.dp))
+                    if (tab == null) {
+                        MetaText(ago(agent.minutesAgo))
                         Spacer(Modifier.width(8.dp))
                     }
-                    MetaText(ago(agent.minutesAgo))
-                    Spacer(Modifier.width(8.dp))
                     AgentStateIndicator(agent.state)
                 },
             )

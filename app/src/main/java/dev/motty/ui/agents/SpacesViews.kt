@@ -310,15 +310,16 @@ private fun LiveSpaceCard(live: LiveSpace, actions: SpacesActions) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Terminal, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(live.name, style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    Spacer(Modifier.width(8.dp))
-                    KindLabel(live.multiplexer?.let { NodeKind.session(it) } ?: NodeKind.SHELL)
-                    Spacer(Modifier.width(6.dp))
-                    KindLabel(NodeKind.OPEN, highlighted = true)
-                    Spacer(Modifier.weight(1f))
+                    Text(live.name, style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     StatusDot(if (live.connected) MottyColors.ok else MottyColors.attention)
                 }
-                MetaText("${live.transport} · ${if (live.connected) "connected" else "reconnecting"}", Modifier.padding(top = 2.dp))
+                Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    KindLabel(live.multiplexer?.let { NodeKind.session(it) } ?: NodeKind.SHELL)
+                    Spacer(Modifier.width(4.dp))
+                    KindLabel(NodeKind.OPEN, highlighted = true)
+                    Spacer(Modifier.width(8.dp))
+                    MetaText("${live.transport} · ${if (live.connected) "connected" else "reconnecting"}")
+                }
             }
         }
         PopoverMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -351,17 +352,20 @@ private fun SpaceCard(space: Workspace, agents: List<Agent>, allAgents: List<Age
                         .testTag("space-open-${space.key}"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // The name keeps the whole line; what it is and its meta go below, so a narrow phone still shows it.
                     Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(space.name, style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            Spacer(Modifier.width(8.dp))
+                        Text(space.name, style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                             KindLabel(NodeKind.session(space.multiplexer))
                             if (open) {
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(4.dp))
                                 KindLabel(NodeKind.OPEN, Modifier.testTag("space-open-here-${space.key}"), highlighted = true)
                             }
+                            spaceMeta(space)?.let {
+                                Spacer(Modifier.width(8.dp))
+                                MetaText(it)
+                            }
                         }
-                        spaceMeta(space)?.let { MetaText(it, Modifier.padding(top = 2.dp)) }
                     }
                     InlineRow(gap = 4.dp) {
                         if (showAgents && allAgents.isNotEmpty()) {
@@ -484,18 +488,22 @@ private fun HerdrSpaceTree(space: Workspace, agents: List<Agent>, allAgents: Lis
                 ) {
                     Icon(Icons.Outlined.GridView, contentDescription = null, tint = if (workspace.focused) MottyColors.accent else MottyColors.textSecondary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(
-                        workspace.label,
-                        style = MottyType.rowTitle.copy(fontWeight = if (workspace.focused) FontWeight.SemiBold else FontWeight.Normal),
-                        color = MottyColors.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    KindLabel(NodeKind.WORKSPACE)
-                    Spacer(Modifier.weight(1f))
-                    if (workspace.focused) MetaText("focused", color = MottyColors.accent)
+                    Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                        Text(
+                            workspace.label,
+                            style = MottyType.rowTitle.copy(fontWeight = if (workspace.focused) FontWeight.SemiBold else FontWeight.Normal),
+                            color = MottyColors.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            KindLabel(NodeKind.WORKSPACE)
+                            if (workspace.focused) {
+                                Spacer(Modifier.width(8.dp))
+                                MetaText("focused", color = MottyColors.accent)
+                            }
+                        }
+                    }
                     SpaceMenuButton(node, { menu = true }, Modifier.padding(start = 4.dp).testTag("space-herdr-workspace-menu-${space.name}-${workspace.id}"), size = 36.dp)
                 }
                 SpaceMenu(node, expanded = menu, onDismiss = { menu = false }, actions = actions.menu)
@@ -571,18 +579,20 @@ private fun InactiveSpacesCard(
                                     .testTag("space-open-${space.key}"),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    space.name,
-                                    style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MottyColors.text,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                KindLabel(NodeKind.session(space.multiplexer))
-                                Spacer(Modifier.weight(1f))
-                                MetaText(listOfNotNull(space.branch.ifEmpty { null }?.plus(if (space.dirty) " *" else ""), if (agents.isEmpty()) "no agents" else "${agents.size} idle").joinToString(" · "))
+                                Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                                    Text(
+                                        space.name,
+                                        style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MottyColors.text,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        KindLabel(NodeKind.session(space.multiplexer))
+                                        Spacer(Modifier.width(8.dp))
+                                        MetaText(listOfNotNull(space.branch.ifEmpty { null }?.plus(if (space.dirty) " *" else ""), if (agents.isEmpty()) "no agents" else "${agents.size} idle").joinToString(" · "))
+                                    }
+                                }
                                 SpaceMenuButton(node, { expanded = true }, Modifier.padding(start = 4.dp).testTag("space-menu-${space.key}"), size = 36.dp)
                             }
                             SpaceMenu(node, expanded = expanded, onDismiss = { expanded = false }, actions = menu)
