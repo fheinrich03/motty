@@ -150,8 +150,8 @@ class SpacesFoldingTest {
         assertTrue(exists("space-herdr-tab-main-w2:t2"))
         assertTrue(exists("space-agent-worker-agent"))
         assertTrue(!exists("space-herdr-workspace-agents-main-w2", unmerged = true))
-        // Its agent row sits right of the ordinary workspace's tab chip.
-        assertTrue(left("space-agent-worker-agent") > left("space-herdr-tab-main-w1:t1"))
+        // Its tabs sit right of the ordinary workspace's tabs.
+        assertTrue(left("space-herdr-tab-main-w2:t2") > left("space-herdr-tab-main-w1:t1"))
         assertEquals("a tap on a header opens nothing", emptyList<String>(), opened)
     }
 

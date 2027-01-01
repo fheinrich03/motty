@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.motty.MainActivity
@@ -73,6 +74,11 @@ class InboxFilterTest {
         rule.runOnUiThread { model.nav.home() }
     }
 
+    /** The chips sit in a row that scrolls sideways; the later ones start off screen. */
+    private fun chip(tag: String) {
+        rule.onNodeWithTag(tag).performScrollTo().performClick()
+    }
+
     private fun shown(id: String) = rule.onAllNodesWithTag("agent-$id").fetchSemanticsNodes().isNotEmpty()
 
     private fun assertShown(vararg ids: String) {
@@ -95,17 +101,17 @@ class InboxFilterTest {
         rule.onAllNodesWithTag("agent-mark-main-claude", useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag("agent-mark-main-codex", useUnmergedTree = true).assertCountEquals(0)
 
-        rule.onNodeWithTag("inbox-filter-level-SUB").performClick()
+        chip("inbox-filter-level-SUB")
         assertShown("sub-claude", "sub-codex")
-        rule.onNodeWithTag("inbox-filter-kind-CODEX").performClick()
+        chip("inbox-filter-kind-CODEX")
         assertShown("sub-codex")
-        rule.onNodeWithTag("inbox-filter-level-SUB").performClick()
+        chip("inbox-filter-level-SUB")
         assertShown("sub-codex", "main-codex")
-        rule.onNodeWithTag("inbox-filter-level-MAIN").performClick()
+        chip("inbox-filter-level-MAIN")
         assertShown("main-codex")
-        rule.onNodeWithTag("inbox-filter-kind-CODEX").performClick()
+        chip("inbox-filter-kind-CODEX")
         assertShown("main-claude", "main-codex")
-        rule.onNodeWithTag("inbox-filter-level-MAIN").performClick()
+        chip("inbox-filter-level-MAIN")
         assertShown("main-claude", "sub-claude", "sub-codex", "main-codex")
     }
 }
