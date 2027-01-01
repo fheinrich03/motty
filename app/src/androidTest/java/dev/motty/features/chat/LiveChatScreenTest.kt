@@ -119,11 +119,11 @@ class LiveChatScreenTest {
                         composer.performTextInput(prompt)
                         rule.onNodeWithTag("chat-send").performClick()
                     }
-                    fun bubble(text: String) = rule.onNode(hasTestTag("pending-message") and hasAnyDescendant(hasText(text)))
+                    // The list follows the newest bubble, so an older one may be scrolled out of the window:
+                    // the last one is checked on screen, the order in the chat's own list.
                     rule.waitUntilAtLeastOneExists(hasTestTag("pending-message") and hasAnyDescendant(hasText("quick two")), 10_000)
-                    val first = bubble("quick one").fetchSemanticsNode().boundsInRoot
-                    val second = bubble("quick two").fetchSemanticsNode().boundsInRoot
-                    assertTrue("bubbles out of order: $first, $second", first.top < second.top)
+                    val waiting = LiveChat.get(InstrumentationRegistry.getInstrumentation().targetContext, ChatTarget(host.id, tmuxSession = SESSION)).pending
+                    assertEquals(listOf("echo from chat", "quick one", "quick two"), waiting.map { it.text })
                     val paneDeadline = System.currentTimeMillis() + 15_000
                     var order = -1
                     while (System.currentTimeMillis() < paneDeadline && order < 0) {
