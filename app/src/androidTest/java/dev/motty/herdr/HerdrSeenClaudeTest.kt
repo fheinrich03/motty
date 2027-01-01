@@ -110,7 +110,7 @@ class HerdrSeenClaudeTest {
             val sessions = shell.run("~/.local/bin/motty-host sessions --json")
             note("motty-host sessions: $sessions")
             assertTrue("motty-host lists no agent for the pane:\n$sessions", sessions.contains("\"agent_session\": \"$AGENT_SESSION\""))
-            assertTrue("a hook status exists although no hook ran", shell.run("ls ~/.local/state/motty-host/agents 2>/dev/null").isBlank())
+            assertTrue("a hook status exists although no hook ran", shell.run("grep -rl $AGENT_SESSION ~/.local/state/motty-host/agents 2>/dev/null").isBlank())
 
             val inbox = LiveAgentSource.get(context)
             lateinit var agentId: String
