@@ -17,6 +17,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -162,7 +166,8 @@ fun MottyApp(model: MottyViewModel) {
 private fun chatActions(model: MottyViewModel) = ChatActions(
     back = { model.nav.pop() },
     open = model.nav::push,
-    webServers = { model.nav.sheet = Sheet.WebServers },
+    webServers = { model.nav.sheet = Sheet.Preview },
+    history = { model.nav.sheet = Sheet.History },
     terminal = if (model.session != null) {
         {
             // Asked for the terminal: show it even where Show as Chat would open Chat View.
@@ -185,19 +190,36 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
             val session = model.session
             val host = model.sessionHost
             val chatTarget = model.sessionChatTarget
+            // Chat View opens the sidebar from its top bar; the terminal keeps its own state for refocusing.
+            var chatSidebarOpen by rememberSaveable { mutableStateOf(false) }
+            val sessionSidebar: @Composable (onClose: () -> Unit) -> Unit = { close ->
+                SessionSidebar(
+                    live = LiveTarget(host?.label.orEmpty(), model.sessionTarget, model.connected),
+                    onClose = close,
+                    onOpenAgent = { openAgentTerminal(model, context, it) },
+                    onOpenSpace = { space -> openSession(model, context, space.host, space.target()) },
+                    onOpenHerdr = { space, target -> openSession(model, context, space.host, target) },
+                    menu = spaceMenuActions(model, context),
+                )
+            }
             when {
                 session == null -> LaunchedEffect(Unit) { nav.remove(Route.Terminal) }
                 model.showingChat && chatTarget != null -> {
                     BackHandler(onBack = model::minimize)
-                    LiveChatScreen(
-                        chatTarget,
-                        ChatActions(
-                            back = model::minimize,
-                            open = nav::push,
-                            webServers = { nav.sheet = Sheet.WebServers },
-                            terminal = { model.showChat(false) },
-                        ),
-                    )
+                    Box(Modifier.fillMaxSize()) {
+                        LiveChatScreen(
+                            chatTarget,
+                            ChatActions(
+                                back = model::minimize,
+                                open = nav::push,
+                                webServers = { nav.sheet = Sheet.Preview },
+                                terminal = { model.showChat(false) },
+                                sessions = { chatSidebarOpen = true },
+                                history = { nav.sheet = Sheet.History },
+                            ),
+                        )
+                        if (chatSidebarOpen) sessionSidebar { chatSidebarOpen = false }
+                    }
                 }
                 else -> TerminalScreen(
                     session = session,
@@ -211,16 +233,7 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
                     onOpenPreview = { nav.sheet = Sheet.Preview },
                     onOpenChat = if (model.canShowChat) ({ model.showChat(true) }) else null,
                     onOpenHistory = { nav.sheet = Sheet.History },
-                    sidebar = { close ->
-                        SessionSidebar(
-                            live = LiveTarget(host?.label.orEmpty(), model.sessionTarget, model.connected),
-                            onClose = close,
-                            onOpenAgent = { openAgentTerminal(model, context, it) },
-                            onOpenSpace = { space -> openSession(model, context, space.host, space.target()) },
-                            onOpenHerdr = { space, target -> openSession(model, context, space.host, target) },
-                            menu = spaceMenuActions(model, context),
-                        )
-                    },
+                    sidebar = sessionSidebar,
                 )
             }
         }

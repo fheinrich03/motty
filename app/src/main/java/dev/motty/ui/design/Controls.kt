@@ -159,9 +159,17 @@ fun RoundIconButton(
 
 /** Material's icon button for page headers: no circle, just the line icon. */
 @Composable
-fun HeaderIconButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = MottyColors.text) {
-    IconButton(onClick = onClick, modifier = modifier.size(48.dp)) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(26.dp))
+fun HeaderIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = MottyColors.text,
+    size: Dp = 48.dp,
+    iconSize: Dp = 26.dp,
+) {
+    IconButton(onClick = onClick, modifier = modifier.size(size)) {
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(iconSize))
     }
 }
 

@@ -89,6 +89,10 @@ class ChatActions(
     val webServers: () -> Unit,
     /** Back to the live terminal, or null when no session is open. */
     val terminal: (() -> Unit)?,
+    /** Opens the session sidebar from the top bar's overflow menu; null hides the entry. */
+    val sessions: (() -> Unit)? = null,
+    /** Opens the History sheet from the overflow menu; null hides the entry. */
+    val history: (() -> Unit)? = null,
 )
 
 /**

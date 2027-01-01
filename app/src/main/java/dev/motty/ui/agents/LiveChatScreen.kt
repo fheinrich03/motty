@@ -31,7 +31,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
@@ -43,7 +43,7 @@ import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Difference
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Image
@@ -81,7 +81,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.motty.data.AppSettings
-import dev.motty.features.agents.AgentKind
 import dev.motty.features.agents.AgentState
 import dev.motty.features.agents.Ask
 import dev.motty.features.chat.Attachment
@@ -94,10 +93,12 @@ import dev.motty.features.chat.PendingMessage
 import dev.motty.features.chat.PendingState
 import dev.motty.features.chat.ToolResult
 import dev.motty.nav.Route
+import dev.motty.ui.BarMenuItem
+import dev.motty.ui.SessionTopBar
+import dev.motty.ui.SessionView
 import dev.motty.ui.design.BlockSurface
 import dev.motty.ui.design.CodeColors
 import dev.motty.ui.design.FilledField
-import dev.motty.ui.design.FloatingBar
 import dev.motty.ui.design.HeaderIconButton
 import dev.motty.ui.design.Icon
 import dev.motty.ui.design.MetaText
@@ -195,33 +196,28 @@ private fun Context.findActivity(): ComponentActivity? {
 @Composable
 private fun LiveChatHeader(chat: LiveChat, actions: ChatActions) {
     val page = chat.page
-    FloatingBar {
-        HeaderIconButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", actions.back)
-        AgentAvatar(AgentKind.CLAUDE, size = 28.dp)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            val title = page?.title?.ifEmpty { null } ?: page?.tmuxSession?.ifEmpty { null } ?: page?.herdrSession?.ifEmpty { null }
-                ?: chat.target.tmuxSession ?: chat.target.herdrSession ?: "Claude Code"
-            Text(title, style = MottyType.rowTitle, color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("chat-title"))
-            val details = listOfNotNull(
-                page?.project?.ifEmpty { null },
-                page?.model?.ifEmpty { null }?.removePrefix("claude-"),
-                page?.branch?.ifEmpty { null },
-            )
-            Text(
-                details.joinToString(" · ").ifEmpty { "Claude Code" },
-                style = MottyType.meta,
-                color = MottyColors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        actions.terminal?.let { terminal ->
-            HeaderIconButton(Icons.Outlined.Terminal, "Terminal", terminal, Modifier.testTag("chat-terminal"), tint = MottyColors.text)
-        }
-        HeaderIconButton(Icons.Outlined.Difference, "Diff", { actions.open(Route.Code()) }, tint = MottyColors.diff)
-        HeaderIconButton(Icons.Outlined.Language, "Web preview", actions.webServers, tint = MottyColors.compass)
-    }
+    val title = page?.title?.ifEmpty { null } ?: page?.tmuxSession?.ifEmpty { null } ?: page?.herdrSession?.ifEmpty { null }
+        ?: chat.target.tmuxSession ?: chat.target.herdrSession ?: "Claude Code"
+    val details = listOfNotNull(
+        "Claude Code",
+        page?.project?.ifEmpty { null },
+        page?.model?.ifEmpty { null }?.removePrefix("claude-"),
+        page?.branch?.ifEmpty { null },
+    )
+    SessionTopBar(
+        title = title,
+        label = details.joinToString(" · "),
+        current = SessionView.CHAT,
+        onBack = actions.back,
+        onSwitchView = actions.terminal,
+        onOpenCode = { actions.open(Route.Code()) },
+        onOpenPreview = actions.webServers,
+        menu = listOfNotNull(
+            actions.sessions?.let { BarMenuItem("Sessions", Icons.AutoMirrored.Outlined.FormatListBulleted, it) },
+            actions.history?.let { BarMenuItem("History", Icons.Outlined.History, it) },
+        ),
+        titleTag = "chat-title",
+    )
 }
 
 @Composable
