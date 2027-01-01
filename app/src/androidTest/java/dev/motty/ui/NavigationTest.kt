@@ -1,9 +1,12 @@
 package dev.motty.ui
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -15,7 +18,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.motty.MainActivity
 import dev.motty.MottyViewModel
-import dev.motty.data.HomeStyle
+import dev.motty.data.HomeView
+import dev.motty.data.UiPrefs
 import dev.motty.features.Features
 import dev.motty.features.agents.chief
 import dev.motty.nav.Route
@@ -44,7 +48,7 @@ class NavigationTest {
         // The inbox shows the sample agents here, not what the test hosts report.
         Features.inboxOverride = Features.agents
         rule.runOnUiThread {
-            model.homeStyle = HomeStyle.AGENT
+            model.homeView = HomeView.SPACES
             model.nav.home()
         }
         rule.waitForIdle()
@@ -54,7 +58,7 @@ class NavigationTest {
     fun resetHome() {
         Features.inboxOverride = null
         rule.runOnUiThread {
-            model.homeStyle = HomeStyle.AGENT
+            model.homeView = HomeView.SPACES
             AppSettings.tapOpens.reset()
             model.nav.home()
         }
@@ -81,20 +85,53 @@ class NavigationTest {
     }
 
     @Test
-    fun bothHomeStylesCompose() {
-        for (style in HomeStyle.entries) {
+    fun everyHomeViewComposes() {
+        for (view in HomeView.entries) {
             rule.runOnUiThread {
-                model.homeStyle = style
+                model.homeView = view
                 model.nav.home()
             }
             rule.waitForIdle()
             rule.onNodeWithContentDescription("Settings").assertIsDisplayed()
-            Screenshots.take("home-$style")
+            Screenshots.take("home-$view")
         }
         rule.onNodeWithTag("home-Spaces").performClick()
         rule.waitForIdle()
         // Usage is sample data: it lives under Preview features, not on Home.
         rule.onNodeWithTag("usage-pill").assertDoesNotExist()
+    }
+
+    /**
+     * MT-31: the switch at Home's top left picks Inbox, Spaces or Terminals; the choice is saved
+     * and Settings › Home shows it. Terminals lists no agents and offers a new host instead of Chief.
+     */
+    @Test
+    fun homeViewSwitchIsSavedAndFiltersAgents() {
+        val agent = Features.agents.agents.first { !it.archived && it.ask != null }
+        rule.onNodeWithTag("home-Terminals").performClick()
+        rule.waitForIdle()
+        assertEquals(HomeView.TERMINALS, model.homeView)
+        assertEquals(HomeView.TERMINALS, UiPrefs(rule.activity).homeView)
+        rule.onNodeWithTag("home-view-title").assertTextEquals("Terminals")
+        rule.onNodeWithTag("home-add-host").assertIsDisplayed()
+        rule.onNodeWithTag("home-chief").assertDoesNotExist()
+        rule.onNodeWithTag("space-agent-${agent.id}").assertDoesNotExist()
+        rule.onAllNodesWithTag("kind-HOST", useUnmergedTree = true).onFirst().assertExists()
+        Screenshots.take("home-terminals")
+
+        rule.onNodeWithTag("home-Spaces").performClick()
+        rule.waitForIdle()
+        assertEquals(HomeView.SPACES, UiPrefs(rule.activity).homeView)
+        rule.onNodeWithTag("home-list").performScrollToNode(hasTestTag("space-agent-${agent.id}"))
+        rule.onNodeWithTag("space-agent-${agent.id}").assertIsDisplayed()
+        rule.onAllNodesWithTag("kind-TMUX", useUnmergedTree = true).onFirst().assertExists()
+
+        rule.onNodeWithTag("home-Inbox").performClick()
+        rule.waitForIdle()
+        assertEquals(HomeView.INBOX, UiPrefs(rule.activity).homeView)
+        rule.onAllNodesWithTag("kind-HOST", useUnmergedTree = true).assertCountEquals(0)
+        rule.onNodeWithContentDescription("Settings").performClick()
+        rule.onAllNodesWithText("Inbox").onFirst().assertExists()
     }
 
     @Test
@@ -128,8 +165,7 @@ class NavigationTest {
         pressBack()
         assertEquals(Route.Settings, model.nav.current)
         rule.onNodeWithText("Home").performScrollTo().performClick()
-        rule.onNodeWithTag("style-agent").performClick()
-        assertEquals(HomeStyle.AGENT, model.homeStyle)
+        rule.onNodeWithTag("home-view-hint").assertIsDisplayed()
         pressBack()
         pressBack()
         assertEquals(Route.Home, model.nav.current)

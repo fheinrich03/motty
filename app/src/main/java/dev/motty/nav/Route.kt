@@ -15,11 +15,11 @@ enum class CodeTab(val label: String) { BROWSE("Browse"), CHANGES("Changes"), HI
  * is real. The screen map in the plan note and the navigation smoke test are built from this.
  */
 sealed class Route(val title: String, val moshi: String, val status: Status) {
-    data object Home : Route("Home", "Start: Agent-focused (Inbox / Spaces) or Terminal-focused", Status.PARTLY)
+    data object Home : Route("Home", "Start: Inbox, Spaces or Terminals", Status.PARTLY)
 
     data object Terminal : Route("Terminal", "Terminal screen", Status.REAL)
 
-    data object Inbox : Route("Inbox", "Inbox (from the Terminal-focused Home)", Status.REAL)
+    data object Inbox : Route("Inbox", "Inbox with search and filters", Status.REAL)
 
     /** An agent's Chat View: real for a Claude Code [target] on a host, a sample for [agentId] otherwise. */
     data class Chat(val agentId: String, val target: ChatTarget? = null) :

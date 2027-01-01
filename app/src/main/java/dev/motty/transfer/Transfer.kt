@@ -21,11 +21,11 @@ interface SettingsStore {
 
 /** The settings of the running app: [AppSettings], the Home style and the input settings. */
 class AppSettingsStore(private val context: Context) : SettingsStore {
-    override fun read() = DeviceSettings(AppSettings.snapshot(), UiPrefs(context).homeStyle, InputSettingsStore.get(context).settings)
+    override fun read() = DeviceSettings(AppSettings.snapshot(), UiPrefs(context).homeView, InputSettingsStore.get(context).settings)
 
     override fun write(settings: DeviceSettings) {
         AppSettings.replaceAll(settings.values)
-        UiPrefs(context).homeStyle = settings.homeStyle
+        UiPrefs(context).homeView = settings.homeView
         InputSettingsStore.get(context).update { settings.input }
     }
 }

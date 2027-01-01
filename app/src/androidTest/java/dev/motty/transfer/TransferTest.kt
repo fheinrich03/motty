@@ -3,7 +3,7 @@ package dev.motty.transfer
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.motty.data.AuthMethod
-import dev.motty.data.HomeStyle
+import dev.motty.data.HomeView
 import dev.motty.data.Host
 import dev.motty.data.HostRepository
 import dev.motty.data.KnownHost
@@ -36,8 +36,8 @@ class TransferTest {
     private val passphrase = "a long export passphrase".toCharArray()
     private lateinit var phoneDir: File
     private lateinit var tabletDir: File
-    private val phoneSettings = MemorySettings(DeviceSettings(mapOf("chat.showAsChat" to true, "font.terminalSize" to 3), HomeStyle.TERMINAL, InputSettings(dpad = DpadSide.LEFT)))
-    private val tabletSettings = MemorySettings(DeviceSettings(emptyMap(), HomeStyle.AGENT, InputSettings()))
+    private val phoneSettings = MemorySettings(DeviceSettings(mapOf("chat.showAsChat" to true, "font.terminalSize" to 3), HomeView.TERMINALS, InputSettings(dpad = DpadSide.LEFT)))
+    private val tabletSettings = MemorySettings(DeviceSettings(emptyMap(), HomeView.SPACES, InputSettings()))
 
     @Before
     fun freshDevices() {
@@ -96,7 +96,7 @@ class TransferTest {
         assertEquals(ImportResult(added = 0, replaced = 0, skipped = 3, settings = false), kept)
         assertEquals("192.168.1.5", HostRepository(tabletDir).all().single().hostname)
         assertEquals(tabletKey.privateKey, SshKeyRepository(tabletDir).privateKey(localKey.id))
-        assertEquals(HomeStyle.AGENT, tabletSettings.settings.homeStyle)
+        assertEquals(HomeView.SPACES, tabletSettings.settings.homeView)
 
         val replaced = tablet.apply(tablet.open(file, passphrase), ImportChoice(settings = false, replaceConflicts = true))
 

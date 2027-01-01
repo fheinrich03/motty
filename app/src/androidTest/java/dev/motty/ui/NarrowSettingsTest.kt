@@ -18,7 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.motty.data.HomeStyle
+import dev.motty.data.HomeView
 import dev.motty.features.agents.AgentKind
 import dev.motty.nav.Route
 import dev.motty.nav.Sheet
@@ -75,8 +75,8 @@ class NarrowSettingsTest {
                     val current = page
                     when {
                         current != null -> Column(Modifier.verticalScroll(rememberScrollState())) { PageSectionsView(pageSections(current), NoActions) }
-                        screen == Screen.ROOT -> SettingsScreen(hostCount = 12, keyCount = 3, onOpen = {}, onBack = {}, startValue = "Terminal-focused")
-                        screen == Screen.HOME -> HomeSettingsScreen(HomeStyle.AGENT, onStyle = {}, onBack = {})
+                        screen == Screen.ROOT -> SettingsScreen(hostCount = 12, keyCount = 3, onOpen = {}, onBack = {}, startValue = "Terminals")
+                        screen == Screen.HOME -> HomeSettingsScreen(onBack = {})
                         else -> TransferScreen(onImported = {}, onBack = {})
                     }
                 }

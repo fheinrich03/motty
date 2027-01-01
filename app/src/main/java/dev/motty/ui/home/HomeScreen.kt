@@ -1,8 +1,6 @@
 package dev.motty.ui.home
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,16 +9,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Inbox
@@ -39,14 +33,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.motty.MottyViewModel
-import dev.motty.data.HomeStyle
+import dev.motty.data.HomeView
 import android.content.Context
 import dev.motty.agents.LiveAgentSource
 import dev.motty.agents.SpaceCommand
@@ -61,7 +54,6 @@ import dev.motty.features.agents.needsYouCount
 import dev.motty.features.chat.ChatTarget
 import dev.motty.nav.Route
 import dev.motty.nav.Sheet
-import dev.motty.session.LinkState
 import dev.motty.session.SessionTarget
 import dev.motty.ui.agents.InboxGrouping
 import dev.motty.ui.agents.LiveSpace
@@ -70,7 +62,6 @@ import dev.motty.ui.agents.SpacesActions
 import dev.motty.ui.agents.SpacesFilter
 import dev.motty.ui.agents.SpacesFilterBar
 import dev.motty.ui.agents.SpacesHost
-import dev.motty.ui.agents.UsageRing
 import dev.motty.ui.agents.inboxItems
 import dev.motty.ui.agents.inboxNotes
 import dev.motty.push.AgentNotifier
@@ -81,26 +72,18 @@ import dev.motty.ui.design.CardGroup
 import dev.motty.ui.design.FilledField
 import dev.motty.ui.design.Footnote
 import dev.motty.ui.design.HeaderIconButton
-import dev.motty.ui.design.ListRow
-import dev.motty.ui.design.MetaText
 import dev.motty.ui.design.MottyColors
 import dev.motty.ui.design.MottyShapes
 import dev.motty.ui.design.MottyType
-import dev.motty.ui.design.PopoverGap
-import dev.motty.ui.design.PopoverItem
-import dev.motty.ui.design.PopoverMenu
-import dev.motty.ui.design.PreviewMarker
 import dev.motty.ui.design.PrimaryButton
-import dev.motty.ui.design.SectionLabel
 import dev.motty.ui.design.Segment
 import dev.motty.ui.design.SegmentPill
 import dev.motty.ui.design.StatusDot
 import dev.motty.ui.design.previewToast
-import dev.motty.ui.settings.HostRow
 import dev.motty.data.AppSettings
 import dev.motty.ui.settings.transport
 
-/** Home in the style chosen under Settings › Home. */
+/** Home: Inbox, Spaces or Terminals, as the switch at its top left says. */
 @Composable
 fun HomeScreen(model: MottyViewModel) {
     val view = LocalView.current
@@ -109,10 +92,7 @@ fun HomeScreen(model: MottyViewModel) {
         view.keepScreenOn = keepScreenOn
         onDispose { view.keepScreenOn = false }
     }
-    when (model.homeStyle) {
-        HomeStyle.TERMINAL -> TerminalHome(model)
-        HomeStyle.AGENT -> AgentHome(model)
-    }
+    Home(model)
 }
 
 /** What tapping an agent opens, chosen under Settings › Home › Tapping an agent. */
@@ -155,11 +135,12 @@ fun openAgentChat(model: MottyViewModel, agent: Agent) {
     model.nav.push(Route.Chat(agent.id, target))
 }
 
-/** Opens the terminal at a real agent's tmux or herdr session, with its pane selected first. */
+/** Opens the terminal (not Chat View) at a real agent's tmux or herdr session, with its pane selected first. */
 fun openAgentTerminal(model: MottyViewModel, context: Context, agent: Agent) {
     val live = agent.live ?: return
     model.nav.sheet = null
     val herdr = live.herdr
+    model.showTerminal(live.hostId, if (herdr != null) SessionTarget.Herdr(herdr.session) else SessionTarget.Tmux(live.tmuxSession))
     // The link focuses the pane again if the session was not attached yet and the focus failed.
     val link = if (herdr != null) {
         AgentNotifier.herdrLink(live.hostId, SessionTarget.Herdr(herdr.session, herdr.workspace, herdr.tab, herdr.pane))
@@ -173,12 +154,15 @@ fun openAgentTerminal(model: MottyViewModel, context: Context, agent: Agent) {
 
 /**
  * Opens a tmux session, or a herdr session at [target]'s workspace, tab or pane, on the saved host
- * named [hostLabel]. herdr is focused over SSH first, which also switches a terminal that shows the
- * session already (the link alone would only show it); then the link attaches or shows it.
+ * named [hostLabel], in the terminal: a tap on a session, workspace or tab asks for its terminal,
+ * so Chat View does not cover it. herdr is focused over SSH first, which also switches a terminal
+ * that shows the session already (the link alone would only show it); then the link attaches or
+ * shows it.
  */
 fun openSession(model: MottyViewModel, context: Context, hostLabel: String, target: SessionTarget): Boolean {
     val host = model.hosts.firstOrNull { it.label == hostLabel } ?: return false
     model.nav.sheet = null
+    model.showTerminal(host.id, target)
     when (target) {
         is SessionTarget.Tmux -> model.openLink(AgentNotifier.deepLink(host.id, target.name))
         is SessionTarget.Herdr -> {
@@ -221,14 +205,30 @@ private fun SessionTarget.sameSession(other: SessionTarget): Boolean = when (thi
 /** The session a Spaces card or sidebar node stands for. */
 fun Workspace.target(): SessionTarget = if (multiplexer == "herdr") SessionTarget.Herdr(name) else SessionTarget.Tmux(name)
 
-/** The header of both Homes: the view switch (or nothing) on the left, devices, web servers and settings on the right. */
+/**
+ * The header: the view switch (Inbox · Spaces · Terminals) with the chosen view's name on the
+ * left, devices, web servers and settings on the right.
+ */
 @Composable
-private fun HomeHeader(model: MottyViewModel, leading: @Composable () -> Unit) {
+private fun HomeHeader(model: MottyViewModel, needsYou: Boolean) {
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        leading()
+        val views = HomeView.entries
+        SegmentPill(
+            views.map { Segment(it.label, it.icon(), tag = "home-${it.label}") },
+            selected = views.indexOf(model.homeView),
+            onSelect = { model.homeView = views[it] },
+        )
+        Text(
+            model.homeView.label,
+            style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold),
+            color = MottyColors.text,
+            maxLines = 1,
+            modifier = Modifier.padding(start = 10.dp).testTag("home-view-title"),
+        )
+        if (needsYou) StatusDot(MottyColors.attention, Modifier.padding(start = 8.dp).testTag("home-needs-you"))
         Spacer(Modifier.weight(1f))
         if (AppSettings.headerDevices.value) HeaderIconButton(Icons.Outlined.PhoneAndroid, "Devices", { model.nav.sheet = Sheet.Devices })
         if (AppSettings.headerWebServers.value) HeaderIconButton(Icons.Outlined.Language, "Web servers", { model.nav.sheet = Sheet.WebServers })
@@ -236,15 +236,22 @@ private fun HomeHeader(model: MottyViewModel, leading: @Composable () -> Unit) {
     }
 }
 
+private fun HomeView.icon() = when (this) {
+    HomeView.INBOX -> Icons.Outlined.Inbox
+    HomeView.SPACES -> Icons.Outlined.GridView
+    HomeView.TERMINALS -> Icons.Outlined.Terminal
+}
+
 /**
- * Agent-focused Home: Inbox (every agent by state) or Spaces (each host's tmux sessions with their
- * agents) and the Chief button. The open terminal shows up as a space on its host.
+ * Home. Inbox: only agents, by state. Spaces: each host with its tmux and herdr sessions, their
+ * workspaces, terminal tabs and agents. Terminals: the same without agents, and a button for a new
+ * host. The open terminal shows up on its host's session.
  */
 @Composable
-private fun AgentHome(model: MottyViewModel) {
+private fun Home(model: MottyViewModel) {
     val context = LocalContext.current
     val inbox = Features.inbox(context)
-    var spaces by rememberSaveable { mutableStateOf(true) }
+    val view = model.homeView
     var idleExpanded by rememberSaveable { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var filter by remember { mutableStateOf(SpacesFilter()) }
@@ -260,7 +267,10 @@ private fun AgentHome(model: MottyViewModel) {
         .filterKeys { name -> savedHosts.none { it.name == name } }
         .map { (name, list) -> SpacesHost(name, list.map { it.multiplexer }.distinct(), real = false) }
     val hosts = savedHosts + otherHosts
-    val live = model.sessionHost?.let { LiveSpace(it.label, model.sessionTarget?.name ?: "shell", it.transport(), model.connected) }
+    val live = model.sessionHost?.let { host ->
+        val target = model.sessionTarget
+        LiveSpace(host.label, target?.name ?: "shell", host.transport(), model.connected, target?.multiplexer)
+    }
     val actions = SpacesActions(
         openAgent = { openAgent(model, context, it) },
         reply = { replyTo = it },
@@ -281,37 +291,14 @@ private fun AgentHome(model: MottyViewModel) {
     )
     Box(Modifier.fillMaxSize().background(MottyColors.background).statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
-            HomeHeader(model) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SegmentPill(
-                        listOf(Segment("Inbox", Icons.Outlined.Inbox, tag = "home-Inbox"), Segment("Spaces", Icons.Outlined.GridView, tag = "home-Spaces")),
-                        selected = if (spaces) 1 else 0,
-                        onSelect = { spaces = it == 1 },
-                    )
-                    if (inbox.needsYouCount > 0) StatusDot(MottyColors.attention, Modifier.padding(start = 8.dp).testTag("home-needs-you"))
-                }
-            }
+            HomeHeader(model, needsYou = inbox.needsYouCount > 0)
             Refreshable(
                 refreshing = (inbox as? LiveAgentSource)?.refreshing == true,
                 onRefresh = { (inbox as? LiveAgentSource)?.pullToRefresh() },
                 modifier = Modifier.fillMaxSize(),
             ) {
                 LazyColumn(Modifier.fillMaxSize().testTag("home-list"), contentPadding = PaddingValues(bottom = 128.dp)) {
-                    if (!spaces) {
-                        if (live != null) {
-                            item(key = "inbox-live") {
-                                SectionLabel("Terminal")
-                                ListRow(
-                                    live.host,
-                                    icon = Icons.Outlined.Terminal,
-                                    subtitle = "${live.transport} · ${live.name}",
-                                    subtitleMono = true,
-                                    onClick = actions.openLive,
-                                    modifier = Modifier.testTag("live-session"),
-                                    trailing = { StatusDot(if (live.connected) MottyColors.ok else MottyColors.attention) },
-                                )
-                            }
-                        }
+                    if (view == HomeView.INBOX) {
                         inboxItems(
                             agents = inbox.agents,
                             grouping = InboxGrouping.STATUS,
@@ -331,7 +318,7 @@ private fun AgentHome(model: MottyViewModel) {
                                 FilledField(
                                     value = filter.query,
                                     onValueChange = { filter = filter.copy(query = it) },
-                                    placeholder = "Agents, hosts, spaces",
+                                    placeholder = if (view == HomeView.SPACES) "Agents, hosts, sessions" else "Hosts, sessions",
                                     leading = Icons.Outlined.Search,
                                     shape = MottyShapes.pill,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -363,17 +350,21 @@ private fun AgentHome(model: MottyViewModel) {
                             inactiveOpen = inactiveOpen,
                             onToggleInactive = { host -> inactiveOpen = if (host in inactiveOpen) inactiveOpen - host else inactiveOpen + host },
                             actions = actions,
+                            showAgents = view == HomeView.SPACES,
                         )
                     }
                 }
             }
         }
-        if (AppSettings.chiefButton.value) {
+        val fabModifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp)
+        if (view == HomeView.TERMINALS) {
+            AccentFab(Icons.Outlined.Add, "Add host", onClick = { model.nav.sheet = Sheet.NewHost }, modifier = fabModifier.testTag("home-add-host"))
+        } else if (AppSettings.chiefButton.value) {
             AccentFab(
                 Icons.AutoMirrored.Outlined.Chat,
                 "Chief",
                 onClick = { if (Features.agents.chief != null) model.nav.push(Route.Chief) else model.nav.sheet = Sheet.ChiefSetup },
-                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp).testTag("home-chief"),
+                modifier = fabModifier.testTag("home-chief"),
             )
         }
     }
@@ -388,97 +379,6 @@ private fun FirstHostCard(onAdd: () -> Unit) {
             Text("Connect a computer", style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = MottyColors.text)
             Footnote("Add a host to open its terminal and tmux sessions here. With motty-host on it, its agents show up too.")
             PrimaryButton("Add host", onAdd, Modifier.testTag("home-add"))
-        }
-    }
-}
-
-/**
- * Terminal-focused Home: the open terminal as a card, then every saved host; a tap connects.
- * The inbox is one tap away in the header.
- */
-@Composable
-private fun TerminalHome(model: MottyViewModel) {
-    val agents = Features.inbox(LocalContext.current)
-    Box(Modifier.fillMaxSize().background(MottyColors.background).statusBarsPadding()) {
-        Column(Modifier.fillMaxSize()) {
-            HomeHeader(model) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (AppSettings.headerInbox.value) {
-                        HeaderIconButton(Icons.Outlined.Inbox, "Inbox", { model.nav.push(Route.Inbox) }, Modifier.testTag("home-Inbox"))
-                    }
-                    if (agents.needsYouCount > 0) {
-                        Text(agents.needsYouCount.toString(), style = MottyType.sectionLabel, color = MottyColors.attention)
-                    }
-                }
-            }
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 128.dp)) {
-                if (model.session != null) {
-                    item { SectionLabel("Sessions") }
-                    item { LiveSessionCard(model) }
-                }
-                item { SectionLabel("Hosts") }
-                if (model.hosts.isEmpty()) {
-                    item { FirstHostCard(onAdd = { model.nav.sheet = Sheet.NewHost }) }
-                }
-                items(model.hosts, key = { it.id }) { host ->
-                    CardGroup(Modifier.padding(vertical = 4.dp)) {
-                        HostRow(host, model.hostActions, onClick = { model.connect(host) }, modifier = Modifier.testTag("host-${host.label}"))
-                    }
-                }
-            }
-        }
-        AccentFab(
-            Icons.Outlined.Add,
-            "Add host",
-            onClick = { model.nav.sheet = Sheet.NewHost },
-            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp).testTag("home-add-host"),
-        )
-    }
-}
-
-/** The open terminal as a small preview card: tap to return, long-press for Close. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun LiveSessionCard(model: MottyViewModel) {
-    val host = model.sessionHost ?: return
-    var menu by remember { mutableStateOf(false) }
-    Box(Modifier.padding(horizontal = 16.dp)) {
-        Column(
-            Modifier
-                .width(200.dp)
-                .combinedClickable(onClick = { model.nav.bringToFront(Route.Terminal) }, onLongClick = { menu = true })
-                .testTag("live-session"),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(120.dp)
-                    .clip(MottyShapes.card)
-                    .background(MottyColors.terminal)
-                    .padding(10.dp),
-            ) {
-                Column {
-                    MetaText("${host.username}@${host.hostname}")
-                    MetaText("$ ▍", color = MottyColors.text)
-                }
-                Text(
-                    host.transport(),
-                    style = MottyType.meta,
-                    color = MottyColors.onTransport,
-                    modifier = Modifier.align(Alignment.TopEnd).clip(MottyShapes.pill).background(MottyColors.transport).padding(horizontal = 8.dp, vertical = 2.dp),
-                )
-            }
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(host.label, style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = MottyColors.text)
-                Spacer(Modifier.width(6.dp))
-                StatusDot(if (model.linkState == LinkState.CONNECTED) MottyColors.ok else MottyColors.attention)
-            }
-            MetaText(model.sessionTarget?.label ?: "shell")
-        }
-        PopoverMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            PopoverItem("Open", { menu = false; model.nav.bringToFront(Route.Terminal) }, Icons.Outlined.Terminal)
-            PopoverGap()
-            PopoverItem("Close session", { menu = false; model.disconnect() }, Icons.Filled.Close, destructive = true)
         }
     }
 }

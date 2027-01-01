@@ -247,7 +247,7 @@ class LiveAgentSource(
         val ref = agent.live ?: return open()
         val herdr = ref.herdr
         if (herdr != null) return focusHerdrThenOpen(ref.hostId, SessionTarget.Herdr(herdr.session, herdr.workspace, herdr.tab, herdr.pane), open)
-        focusThen(open) { withHost(ref) { client, helper -> AgentCommands.focus(client, helper, ref.pane) } }
+        focusThen(open, agent.title) { withHost(ref) { client, helper -> AgentCommands.focus(client, helper, ref.pane) } }
     }
 
     /**
@@ -257,18 +257,24 @@ class LiveAgentSource(
      */
     fun focusHerdrThenOpen(hostId: String, target: SessionTarget.Herdr, open: () -> Unit) {
         val host = hosts.all().firstOrNull { it.id == hostId } ?: return open()
-        focusThen(open) {
+        val what = listOfNotNull(target.workspace, target.tab, target.pane).firstOrNull() ?: target.name
+        focusThen(open, what) {
             withHost(host) { client, helper -> AgentCommands.focusHerdr(client, helper, target) }
             refresh(listOf(hostId))
         }
     }
 
-    private fun focusThen(open: () -> Unit, focus: () -> Unit) {
+    /**
+     * Runs [focus] on the host, then [open] once it is done or took too long. A failed focus is
+     * said out loud: the terminal then still shows what was focused before, not [what].
+     */
+    private fun focusThen(open: () -> Unit, what: String, focus: () -> Unit) {
         scope.launch {
             // Not withContext: it would wait out a hanging SSH connect despite the timeout.
             val focusing = scope.async(Dispatchers.IO) { runCatching(focus) }
             withTimeoutOrNull(FOCUS_TIMEOUT_MS) { focusing.await() }
             open()
+            focusing.await().exceptionOrNull()?.let { notify("Could not switch to $what: ${it.message ?: it.javaClass.simpleName}") }
         }
     }
 

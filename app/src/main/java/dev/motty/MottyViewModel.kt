@@ -12,7 +12,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.motty.agents.LiveAgentSource
 import dev.motty.data.AppSettings
-import dev.motty.data.HomeStyle
+import dev.motty.data.HomeView
 import dev.motty.data.Host
 import dev.motty.data.HostRepository
 import dev.motty.data.KnownHost
@@ -55,12 +55,14 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
     var keys by mutableStateOf(keyRepository.all())
         private set
 
-    private var homeStyleState by mutableStateOf(prefs.homeStyle)
-    var homeStyle: HomeStyle
-        get() = homeStyleState
+    private var homeViewState by mutableStateOf(prefs.homeView)
+
+    /** What Home shows; the switch at its top left sets it, and it survives a restart. */
+    var homeView: HomeView
+        get() = homeViewState
         set(value) {
-            prefs.homeStyle = value
-            homeStyleState = value
+            prefs.homeView = value
+            homeViewState = value
         }
 
     /** A host the user tapped while another session is live, waiting for "close and connect". */
@@ -143,6 +145,14 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
         chatKey?.let { chatChoices[it] = show }
     }
 
+    /**
+     * A tap on a session, workspace or terminal tab asks for that terminal: [target]'s session on
+     * [hostId] shows its terminal, not Chat View, whatever Show as Chat or an earlier switch said.
+     */
+    fun showTerminal(hostId: String, target: SessionTarget) {
+        chatChoices["$hostId/${target.multiplexer}/${target.name}"] = false
+    }
+
     val passwordPrompt: Host? get() = sessions.passwordPrompt
     val hostKeyPrompt: HostKeyPrompt? get() = sessions.hostKeyPrompt
     val sessionPicker: SessionPickerRequest? get() = sessions.picker
@@ -203,11 +213,11 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
         hosts = hostRepository.all().sortedBy { it.label.lowercase() }
     }
 
-    /** Reads hosts, keys and the Home style again after an import wrote them. */
+    /** Reads hosts, keys and the Home view again after an import wrote them. */
     fun reloadAfterImport() {
         refreshHosts()
         keys = keyRepository.all()
-        homeStyleState = prefs.homeStyle
+        homeViewState = prefs.homeView
     }
 
     private val qrPairing = QrPairing(hostRepository, keyRepository, knownHosts)

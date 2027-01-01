@@ -43,7 +43,8 @@ import java.util.concurrent.TimeUnit
 /**
  * The terminal sidebar against herdr 0.9.5 and motty-host on the CI runner: a herdr session with
  * two workspaces of two tabs each, an agent hook run inside one of its panes, the app attached to
- * that session over SSH. The sidebar shows both workspaces with their tabs under the live session;
+ * that session over SSH. The sidebar shows both workspaces with their terminal tabs and the agent
+ * under the live session;
  * tapping the other workspace, and then a tab, switches the attached session there (checked with
  * herdr itself on the host).
  */
@@ -116,8 +117,9 @@ class HerdrSidebarTest {
             }
             assertEquals(HerdrPlace(SESSION, two, logs, logsPane), inbox.agents.single { it.live?.herdr?.pane == logsPane }.live!!.herdr)
 
-            // The sidebar shows both workspaces with their tabs under the live session.
-            val tabs = listOf(shell.firstTab(one), build, shell.firstTab(two), logs)
+            // The sidebar shows both workspaces under the live session: their terminal tabs as chips,
+            // the tab with the agent as the agent's row instead (MT-31).
+            val tabs = listOf(shell.firstTab(one), build, shell.firstTab(two))
             openSidebar()
             for (id in listOf(one, two)) compose.onNodeWithTag("herdr-workspace-$SESSION-$id").assertIsDisplayed()
             // The rows carry a three-dot button, so the last tabs may start below the fold.
@@ -125,6 +127,10 @@ class HerdrSidebarTest {
                 compose.onNodeWithTag("sidebar-list").performScrollToNode(hasTestTag("herdr-tab-$SESSION-$id"))
                 compose.onNodeWithTag("herdr-tab-$SESSION-$id").assertIsDisplayed()
             }
+            val agentRow = "sidebar-agent-${inbox.agents.single { it.live?.herdr?.pane == logsPane }.id}"
+            compose.onNodeWithTag("sidebar-list").performScrollToNode(hasTestTag(agentRow))
+            compose.onNodeWithTag(agentRow).assertIsDisplayed()
+            compose.onNodeWithTag("herdr-tab-$SESSION-$logs").assertDoesNotExist()
             compose.onNodeWithTag("sidebar-list").performScrollToNode(hasTestTag("herdr-workspace-$SESSION-$two"))
 
             // A tap on the other workspace switches the attached session there, without re-attaching.

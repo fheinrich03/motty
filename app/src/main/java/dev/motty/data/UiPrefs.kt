@@ -3,18 +3,36 @@ package dev.motty.data
 import android.content.Context
 import androidx.core.content.edit
 
-/** Which Home motty opens on: open terminals and hosts, or every agent by what needs you. */
-enum class HomeStyle { TERMINAL, AGENT }
+/**
+ * What Home shows, picked with the switch at its top left: only agents (Inbox), hosts with their
+ * sessions, terminals and agents (Spaces), or only the terminals (Terminals).
+ */
+enum class HomeView(val label: String) {
+    INBOX("Inbox"),
+    SPACES("Spaces"),
+    TERMINALS("Terminals"),
+    ;
+
+    companion object {
+        /** A saved view, or the Home style of older versions: Agent-focused was Spaces, Terminal-focused Terminals. */
+        fun fromName(name: String?): HomeView? = entries.firstOrNull { it.name == name } ?: when (name) {
+            "AGENT" -> SPACES
+            "TERMINAL" -> TERMINALS
+            else -> null
+        }
+    }
+}
 
 /** Small UI choices that survive a restart. */
 class UiPrefs(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("ui", Context.MODE_PRIVATE)
 
-    var homeStyle: HomeStyle
-        get() = HomeStyle.entries.firstOrNull { it.name == prefs.getString(HOME_STYLE, null) } ?: HomeStyle.AGENT
-        set(value) = prefs.edit { putString(HOME_STYLE, value.name) }
+    var homeView: HomeView
+        get() = HomeView.fromName(prefs.getString(HOME_VIEW, null)) ?: HomeView.fromName(prefs.getString(LEGACY_HOME_STYLE, null)) ?: HomeView.SPACES
+        set(value) = prefs.edit { putString(HOME_VIEW, value.name) }
 
     private companion object {
-        const val HOME_STYLE = "homeStyle"
+        const val HOME_VIEW = "homeView"
+        const val LEGACY_HOME_STYLE = "homeStyle"
     }
 }

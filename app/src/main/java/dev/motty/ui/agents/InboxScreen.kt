@@ -41,7 +41,7 @@ import dev.motty.ui.design.PillChip
 import dev.motty.ui.design.TextAction
 
 /**
- * The inbox opened from the Terminal-focused Home: search, filters, grouping, every agent's
+ * The full inbox page: search, filters, grouping, every agent's
  * state and inline approvals. Pull down to ask the hosts again.
  */
 @Composable

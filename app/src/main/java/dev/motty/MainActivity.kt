@@ -21,7 +21,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import dev.motty.agents.LiveAgentSource
-import dev.motty.data.HomeStyle
 import dev.motty.input.InputSettingsStore
 import dev.motty.nav.Route
 import dev.motty.nav.Sheet
@@ -230,7 +229,7 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
             keyCount = model.keys.size,
             onOpen = nav::push,
             onBack = back,
-            startValue = if (model.homeStyle == HomeStyle.AGENT) "Agent-focused" else "Terminal-focused",
+            startValue = model.homeView.label,
         )
         Route.Hosts -> HostsScreen(model.hosts, model.hostActions, onAdd = { nav.sheet = Sheet.NewHost }, onBack = back)
         is Route.HostPage -> {
@@ -277,7 +276,7 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
             val store = InputSettingsStore.get(context)
             InputSettingsScreen(settings = store.settings, onChange = store::update, onClose = back)
         }
-        Route.HomeSettings -> HomeSettingsScreen(style = model.homeStyle, onStyle = { model.homeStyle = it }, onBack = back)
+        Route.HomeSettings -> HomeSettingsScreen(onBack = back)
         Route.Updates -> UpdatesScreen(onBack = back)
         Route.Transfer -> TransferScreen(onImported = model::reloadAfterImport, onBack = back)
         is Route.ThemePicker -> ThemeScreen(route, onBack = back)

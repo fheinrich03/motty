@@ -26,7 +26,7 @@ import dev.motty.MainActivity
 import dev.motty.MottyViewModel
 import dev.motty.agents.LiveAgentSource
 import dev.motty.data.AuthMethod
-import dev.motty.data.HomeStyle
+import dev.motty.data.HomeView
 import dev.motty.data.Host
 import dev.motty.data.HostRepository
 import dev.motty.data.KnownHostRepository
@@ -86,7 +86,7 @@ class SpacesMenuTest {
         Features.inboxOverride = null
         shell.stopSession()
         var scenario: ActivityScenario<MainActivity>? = null
-        var previousStyle: HomeStyle? = null
+        var previousView: HomeView? = null
 
         try {
             shell.run("setsid -f herdr --session $SESSION server >/dev/null 2>&1 </dev/null")
@@ -112,8 +112,8 @@ class SpacesMenuTest {
             scenario = ActivityScenario.launch(MainActivity::class.java)
             scenario.onActivity { activity ->
                 val model = ViewModelProvider(activity)[MottyViewModel::class.java]
-                previousStyle = model.homeStyle
-                model.homeStyle = HomeStyle.AGENT
+                previousView = model.homeView
+                model.homeView = HomeView.SPACES
             }
             compose.waitUntil(15_000) { compose.onAllNodesWithTag("home-Spaces").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("home-Spaces").performClick()
@@ -146,7 +146,7 @@ class SpacesMenuTest {
             compose.onNodeWithTag("home-list").performScrollToNode(hasTestTag("space-herdr-workspace-$SESSION-$one"))
             compose.onNodeWithTag("space-herdr-workspace-$SESSION-$one").assertIsDisplayed()
         } finally {
-            previousStyle?.let { style -> scenario?.onActivity { ViewModelProvider(it)[MottyViewModel::class.java].homeStyle = style } }
+            previousView?.let { style -> scenario?.onActivity { ViewModelProvider(it)[MottyViewModel::class.java].homeView = style } }
             scenario?.close()
             shell.stopSession()
             hosts.delete(host.id)

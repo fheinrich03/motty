@@ -39,7 +39,6 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.VerticalSplit
@@ -70,6 +69,13 @@ import dev.motty.features.agents.Workspace
 import dev.motty.features.agents.ago
 import dev.motty.session.SessionTarget
 import dev.motty.ui.agents.AgentAvatar
+import dev.motty.ui.agents.KindLabel
+import dev.motty.ui.agents.NodeKind
+import dev.motty.ui.agents.TerminalChips
+import dev.motty.ui.agents.WorkspaceAgent
+import dev.motty.ui.agents.agentKindOf
+import dev.motty.ui.agents.agents
+import dev.motty.ui.agents.terminalTabs
 import dev.motty.ui.agents.AgentPopover
 import dev.motty.ui.agents.AgentStateIndicator
 import dev.motty.ui.agents.ReplyDialog
@@ -209,7 +215,7 @@ fun SessionSidebar(
                             val name = liveName
                             item(key = "live-node") {
                                 val liveNode = if (spaceMenu != null && liveSpace != null) SpaceNode.session(liveSpace, source.agentsIn(liveSpace)) else null
-                                WorkspaceNode(name, meta = live.session?.multiplexer, open = name !in collapsed, onToggle = {
+                                WorkspaceNode(name, kind = live.session?.multiplexer?.let { NodeKind.session(it) } ?: NodeKind.SHELL, openHere = true, meta = null, open = name !in collapsed, onToggle = {
                                     collapsed = if (name in collapsed) collapsed - name else collapsed + name
                                 }, menu = { open, dismiss ->
                                     if (liveNode != null && spaceMenu != null) SpaceMenu(liveNode, open, dismiss, spaceMenu) else WorkspaceMenu(name, open, dismiss)
@@ -233,7 +239,7 @@ fun SessionSidebar(
                             if (!visible) continue
                             val open = space.key !in collapsed
                             item(key = "space-${space.key}") {
-                                WorkspaceNode(space.name, meta = spaceMeta(space), open = open, onOpen = { openSpace(space) }, onToggle = {
+                                WorkspaceNode(space.name, kind = NodeKind.session(space.multiplexer), meta = spaceMeta(space), open = open, onOpen = { openSpace(space) }, onToggle = {
                                     collapsed = if (space.key in collapsed) collapsed - space.key else collapsed + space.key
                                 }, menu = { expanded, dismiss ->
                                     if (spaceMenu != null) SpaceMenu(SpaceNode.session(space, source.agentsIn(space)), expanded, dismiss, spaceMenu) else WorkspaceMenu(space.name, expanded, dismiss)
@@ -260,10 +266,11 @@ fun SessionSidebar(
 }
 
 /**
- * A herdr session's workspaces, each with its tabs. herdr's focused workspace and its active tab
- * are highlighted. Panes are listed only where they say more than their tab: agents, and every
- * pane of a split tab. A tap focuses that workspace, tab or pane through [onOpen]; with [menu]
- * each row has its three-dot menu. [agents] are all the session's agents, [matches] the shown ones.
+ * A herdr session's workspaces. Each workspace row carries its label and herdr's focus; below it
+ * its terminal tabs as a row of chips (the focused workspace's active tab light), then its agents
+ * one per row, with the tab they run in. A tab with an agent is listed through its agent. A tap
+ * focuses that workspace, tab or pane through [onOpen]; with [menu] each row has its three-dot
+ * menu. [agents] are all the session's agents, [matches] the shown ones.
  */
 private fun LazyListScope.herdrTree(
     space: Workspace,
@@ -281,50 +288,45 @@ private fun LazyListScope.herdrTree(
                 menu = menu,
                 icon = Icons.Outlined.GridView,
                 title = workspace.label,
+                kind = NodeKind.WORKSPACE,
                 highlighted = workspace.focused,
                 onClick = { onOpen(space, SessionTarget.Herdr(space.name, workspace = workspace.id)) },
                 tag = "herdr-workspace-${space.name}-${workspace.id}",
-                meta = if (workspace.tabs.size == 1) "1 tab" else "${workspace.tabs.size} tabs",
+                meta = if (workspace.focused) "focused" else null,
             )
         }
-        for (tab in workspace.tabs) {
-            item(key = "herdr-${space.key}-${tab.id}") {
-                MenuTreeRow(
-                    node = menu?.let { SpaceNode.herdrTab(space, tab, agents) },
+        val terminals = workspace.terminalTabs(agents)
+        if (terminals.isNotEmpty()) {
+            item(key = "herdr-${space.key}-${workspace.id}-terminals") {
+                TerminalChips(
+                    space,
+                    terminals,
+                    agents,
+                    highlightActive = workspace.focused,
+                    onOpen = { tab -> onOpen(space, SessionTarget.Herdr(space.name, tab = tab.id)) },
                     menu = menu,
-                    icon = Icons.Outlined.Tab,
-                    title = tab.label,
-                    highlighted = workspace.focused && tab.active,
-                    onClick = { onOpen(space, SessionTarget.Herdr(space.name, tab = tab.id)) },
-                    tag = "herdr-tab-${space.name}-${tab.id}",
-                    indent = 62.dp,
+                    tagPrefix = "herdr-tab",
+                    modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
+                    start = 48.dp,
                 )
             }
-            for (pane in tab.panes) {
-                val agent = agents.firstOrNull { it.live?.herdr?.pane == pane.id }
-                if (agent == null && pane.agent == null && tab.panes.size == 1) continue
-                if (agent != null && !matches(agent)) continue
-                item(key = "herdr-${space.key}-${pane.id}") {
-                    if (agent != null) {
-                        SidebarAgentRow(agent, twoLines = false, onClick = { onAgent(agent) }, onReply = onReply, indent = 86.dp)
-                    } else {
-                        val seen = pane.agent
-                        MenuTreeRow(
-                            node = menu?.let { SpaceNode.herdrPane(space, pane, null) },
-                            menu = menu,
-                            icon = Icons.Outlined.Terminal,
-                            leading = if (seen != null) {
-                                { AgentAvatar(seen, size = 18.dp) }
-                            } else {
-                                null
-                            },
-                            title = pane.label.ifEmpty { seen ?: pane.id },
-                            highlighted = false,
-                            onClick = { onOpen(space, SessionTarget.Herdr(space.name, pane = pane.id)) },
-                            tag = "herdr-pane-${space.name}-${pane.id}",
-                            indent = 86.dp,
-                        )
-                    }
+        }
+        for (entry in workspace.agents(agents, agents.filter(matches))) {
+            item(key = "herdr-${space.key}-agent-${entry.key}") {
+                when (entry) {
+                    is WorkspaceAgent.Hooked -> SidebarAgentRow(entry.agent, twoLines = false, onClick = { onAgent(entry.agent) }, onReply = onReply, indent = 48.dp, tab = entry.tab)
+                    is WorkspaceAgent.Seen -> MenuTreeRow(
+                        node = menu?.let { SpaceNode.herdrPane(space, entry.pane, null) },
+                        menu = menu,
+                        icon = null,
+                        leading = { AgentAvatar(entry.name, size = 18.dp) },
+                        title = entry.pane.label.ifEmpty { agentKindOf(entry.name)?.label ?: entry.name },
+                        highlighted = false,
+                        onClick = { onOpen(space, SessionTarget.Herdr(space.name, pane = entry.pane.id)) },
+                        tag = "herdr-pane-${space.name}-${entry.pane.id}",
+                        indent = 48.dp,
+                        meta = listOfNotNull("seen by herdr", entry.tab?.let { "tab $it" }).joinToString(" · "),
+                    )
                 }
             }
         }
@@ -336,7 +338,7 @@ private fun LazyListScope.herdrTree(
 private fun MenuTreeRow(
     node: SpaceNode?,
     menu: SpaceMenuActions?,
-    icon: ImageVector,
+    icon: ImageVector?,
     title: String,
     highlighted: Boolean,
     onClick: () -> Unit,
@@ -344,12 +346,14 @@ private fun MenuTreeRow(
     indent: Dp = 38.dp,
     meta: String? = null,
     leading: (@Composable () -> Unit)? = null,
+    kind: NodeKind? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         TreeRow(
             icon = icon,
             title = title,
+            kind = kind,
             highlighted = highlighted,
             onClick = onClick,
             onLongClick = { if (node != null) expanded = true },
@@ -410,12 +414,14 @@ private fun HostRail(hosts: List<String>, selected: String, live: LiveTarget, on
 @Composable
 private fun WorkspaceNode(
     name: String,
+    kind: NodeKind,
     meta: String?,
     open: Boolean,
     onToggle: () -> Unit,
     menu: @Composable (expanded: Boolean, onDismiss: () -> Unit) -> Unit,
     onOpen: (() -> Unit)? = null,
     menuButton: String? = null,
+    openHere: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -429,6 +435,12 @@ private fun WorkspaceNode(
             Icon(if (open) Icons.Filled.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(name, style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Spacer(Modifier.width(6.dp))
+            KindLabel(kind)
+            if (openHere) {
+                Spacer(Modifier.width(4.dp))
+                KindLabel(NodeKind.OPEN, highlighted = true)
+            }
             if (meta != null) {
                 Spacer(Modifier.width(8.dp))
                 MetaText(meta)
@@ -518,6 +530,7 @@ private fun TreeRow(
     icon: ImageVector?,
     title: String,
     highlighted: Boolean,
+    kind: NodeKind? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -535,7 +548,14 @@ private fun TreeRow(
     ) {
         if (leading != null) leading() else if (icon != null) Icon(icon, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(12.dp))
-        Text(title, style = MottyType.rowTitle, color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (kind != null) {
+            Text(title, style = MottyType.rowTitle, color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Spacer(Modifier.width(6.dp))
+            KindLabel(kind)
+            Spacer(Modifier.weight(1f))
+        } else {
+            Text(title, style = MottyType.rowTitle, color = MottyColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
         trailing()
     }
 }
@@ -543,7 +563,7 @@ private fun TreeRow(
 /** An agent in the tree (one line) or in the inbox (with project and model); long-press opens its menu. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SidebarAgentRow(agent: Agent, twoLines: Boolean, onClick: () -> Unit, onReply: (Agent) -> Unit, indent: Dp = 38.dp) {
+private fun SidebarAgentRow(agent: Agent, twoLines: Boolean, onClick: () -> Unit, onReply: (Agent) -> Unit, indent: Dp = 38.dp, tab: String? = null) {
     var menu by remember { mutableStateOf(false) }
     Box {
         if (twoLines) {
@@ -551,7 +571,8 @@ private fun SidebarAgentRow(agent: Agent, twoLines: Boolean, onClick: () -> Unit
                 Modifier
                     .fillMaxWidth()
                     .combinedClickable(onClick = onClick, onLongClick = { menu = true })
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .testTag("sidebar-agent-${agent.id}"),
                 verticalAlignment = Alignment.Top,
             ) {
                 AgentAvatar(agent.kind, Modifier.padding(top = 2.dp), size = 20.dp)
@@ -579,9 +600,14 @@ private fun SidebarAgentRow(agent: Agent, twoLines: Boolean, onClick: () -> Unit
                 highlighted = false,
                 onClick = onClick,
                 onLongClick = { menu = true },
+                modifier = Modifier.testTag("sidebar-agent-${agent.id}"),
                 leading = { AgentAvatar(agent.kind, size = 18.dp) },
                 indent = indent,
                 trailing = {
+                    if (tab != null) {
+                        MetaText("tab $tab", Modifier.padding(start = 6.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
                     MetaText(ago(agent.minutesAgo))
                     Spacer(Modifier.width(8.dp))
                     AgentStateIndicator(agent.state)
@@ -592,5 +618,5 @@ private fun SidebarAgentRow(agent: Agent, twoLines: Boolean, onClick: () -> Unit
     }
 }
 
-private fun spaceMeta(space: Workspace): String =
-    space.branch.ifEmpty { space.multiplexer } + (if (space.dirty) " *" else "") + (if (space.unpushed > 0) " ↑${space.unpushed}" else "")
+private fun spaceMeta(space: Workspace): String? =
+    space.branch.ifEmpty { null }?.let { it + (if (space.dirty) " *" else "") + (if (space.unpushed > 0) " ↑${space.unpushed}" else "") }

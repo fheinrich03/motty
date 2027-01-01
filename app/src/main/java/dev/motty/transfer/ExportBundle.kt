@@ -1,17 +1,17 @@
 package dev.motty.transfer
 
-import dev.motty.data.HomeStyle
+import dev.motty.data.HomeView
 import dev.motty.data.Host
 import dev.motty.data.KnownHost
 import dev.motty.input.InputSettings
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The device settings an export carries: [AppSettings][dev.motty.data.AppSettings] values, Home style, input settings. */
+/** The device settings an export carries: [AppSettings][dev.motty.data.AppSettings] values, Home view, input settings. */
 data class DeviceSettings(
     /** Setting key to Boolean or Int, as stored. */
     val values: Map<String, Any>,
-    val homeStyle: HomeStyle,
+    val homeView: HomeView,
     val input: InputSettings,
 )
 
@@ -33,7 +33,7 @@ class ExportBundle(
             "settings",
             JSONObject()
                 .put("values", JSONObject(settings.values))
-                .put("homeStyle", settings.homeStyle.name)
+                .put("homeView", settings.homeView.name)
                 .put("input", settings.input.toJson()),
         )
         .put("hosts", JSONArray(hosts.map { it.toJson() }))
@@ -81,7 +81,8 @@ class ExportBundle(
             return ExportBundle(
                 settings = DeviceSettings(
                     values = values,
-                    homeStyle = HomeStyle.entries.firstOrNull { it.name == settings.optString("homeStyle") } ?: HomeStyle.AGENT,
+                    // Files from before MT-31 carry the Home style instead.
+                    homeView = HomeView.fromName(settings.optString("homeView")) ?: HomeView.fromName(settings.optString("homeStyle")) ?: HomeView.SPACES,
                     input = InputSettings.fromJson(settings.getJSONObject("input")),
                 ),
                 hosts = json.getJSONArray("hosts").objects().map { Host.fromJson(it) },

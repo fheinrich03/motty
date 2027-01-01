@@ -64,7 +64,6 @@ object AppSettings {
     val chiefButton = BoolSetting("home.chief", true)
     val headerDevices = BoolSetting("home.iconDevices", true)
     val headerWebServers = BoolSetting("home.iconWeb", true)
-    val headerInbox = BoolSetting("home.iconInbox", true)
 
     /** Settings › Home › Keep screen on: the display stays on while Home is open. */
     val keepScreenOn = BoolSetting("home.keepScreenOn", false)
