@@ -159,7 +159,7 @@ fun TerminalChips(
 /** A herdr tab as a pill with the tab icon, white when it is its workspace's active tab. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TabChip(label: String, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun TabChip(label: String, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
     val content = if (selected) MottyColors.background else MottyColors.text
     Row(
         modifier

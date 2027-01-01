@@ -1,6 +1,7 @@
 package dev.motty.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Add
@@ -28,6 +30,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,11 +53,14 @@ import dev.motty.features.agents.Agent
 import dev.motty.features.agents.AgentKind
 import dev.motty.features.agents.Workspace
 import dev.motty.features.agents.chief
+import dev.motty.features.agents.isSubagent
 import dev.motty.features.agents.needsYouCount
 import dev.motty.features.chat.ChatTarget
 import dev.motty.nav.Route
 import dev.motty.nav.Sheet
 import dev.motty.session.SessionTarget
+import dev.motty.ui.agents.InboxFilter
+import dev.motty.ui.agents.InboxFilterChips
 import dev.motty.ui.agents.InboxGrouping
 import dev.motty.ui.agents.LiveSpace
 import dev.motty.ui.agents.ReplyDialog
@@ -266,7 +272,10 @@ private fun Home(model: MottyViewModel) {
     var searching by rememberSaveable { mutableStateOf(false) }
     var filter by remember { mutableStateOf(SpacesFilter()) }
     var inactiveOpen by remember { mutableStateOf(setOf<String>()) }
+    // Folding state of machines, sessions and workspaces: the keys that differ from their default.
+    var toggled by rememberSaveable(stateSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })) { mutableStateOf(setOf<String>()) }
     var replyTo by remember { mutableStateOf<Agent?>(null) }
+    var inboxFilter by rememberSaveable(stateSaver = InboxFilter.Saver) { mutableStateOf(InboxFilter()) }
     // Spaces groups by host label, so two saved hosts with the same label share one section.
     val hosts = spacesHosts(model.hosts.map { it.label }, inbox.workspaces)
     val live = model.liveSpace()
@@ -298,8 +307,16 @@ private fun Home(model: MottyViewModel) {
             ) {
                 LazyColumn(Modifier.fillMaxSize().testTag("home-list"), contentPadding = PaddingValues(bottom = 128.dp)) {
                     if (view == HomeView.INBOX) {
+                        if (inbox.agents.isNotEmpty()) {
+                            item(key = "inbox-filter") {
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    InboxFilterChips(inboxFilter, { inboxFilter = it })
+                                }
+                            }
+                        }
                         inboxItems(
-                            agents = inbox.agents,
+                            agents = inbox.agents.filter { inboxFilter.allows(it, inbox.isSubagent(it)) },
+                            subagent = { inbox.isSubagent(it) },
                             grouping = InboxGrouping.STATUS,
                             showArchived = false,
                             idleExpanded = idleExpanded,
@@ -348,6 +365,8 @@ private fun Home(model: MottyViewModel) {
                             filter = filter,
                             inactiveOpen = inactiveOpen,
                             onToggleInactive = { host -> inactiveOpen = if (host in inactiveOpen) inactiveOpen - host else inactiveOpen + host },
+                            toggled = toggled,
+                            onToggle = { key -> toggled = if (key in toggled) toggled - key else toggled + key },
                             actions = actions,
                             showAgents = view == HomeView.SPACES,
                         )

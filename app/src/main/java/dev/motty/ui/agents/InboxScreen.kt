@@ -29,6 +29,7 @@ import dev.motty.agents.LiveAgentSource
 import dev.motty.features.Features
 import dev.motty.features.agents.AgentSource
 import dev.motty.features.agents.Agent
+import dev.motty.features.agents.isSubagent
 import dev.motty.nav.Route
 import dev.motty.ui.design.FilledField
 import dev.motty.ui.design.Footnote
@@ -54,10 +55,12 @@ fun InboxScreen(onOpen: (Agent) -> Unit, onBack: () -> Unit, onTerminal: (Agent)
     var showArchived by rememberSaveable { mutableStateOf(false) }
     var idleExpanded by rememberSaveable { mutableStateOf(false) }
     var hostFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var agentFilter by rememberSaveable(stateSaver = InboxFilter.Saver) { mutableStateOf(InboxFilter()) }
     var replyTo by remember { mutableStateOf<Agent?>(null) }
     val hosts = source.agents.map { it.host }.distinct()
     val visible = source.agents.filter { agent ->
         (hostFilter == null || agent.host == hostFilter) &&
+            agentFilter.allows(agent, source.isSubagent(agent)) &&
             (query.isBlank() || listOf(agent.title, agent.host, agent.project, agent.detail).any { it.contains(query, ignoreCase = true) })
     }
     PageScaffold(Route.Inbox.title, onBack = onBack) { padding ->
@@ -95,10 +98,12 @@ fun InboxScreen(onOpen: (Agent) -> Unit, onBack: () -> Unit, onTerminal: (Agent)
                                 iconTint = MottyColors.host(host),
                             )
                         }
+                        InboxFilterChips(agentFilter, { agentFilter = it })
                         PillChip("Archived", selected = showArchived, onClick = { showArchived = !showArchived })
-                        if (hostFilter != null || query.isNotEmpty() || showArchived) {
+                        if (hostFilter != null || query.isNotEmpty() || showArchived || agentFilter.active) {
                             TextAction("Clear", {
                                 hostFilter = null
+                                agentFilter = InboxFilter()
                                 query = ""
                                 showArchived = false
                             })
@@ -116,6 +121,7 @@ fun InboxScreen(onOpen: (Agent) -> Unit, onBack: () -> Unit, onTerminal: (Agent)
                     onDeny = { source.deny(it.id) },
                     onReply = { replyTo = it },
                     onTerminal = onTerminal,
+                    subagent = { source.isSubagent(it) },
                 )
                 inboxNotes(source)
             }

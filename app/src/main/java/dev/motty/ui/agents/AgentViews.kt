@@ -65,6 +65,7 @@ import dev.motty.features.agents.Agent
 import dev.motty.features.agents.AgentKind
 import dev.motty.features.agents.AgentState
 import dev.motty.features.agents.Ask
+import dev.motty.features.agents.HerdrSpace
 import dev.motty.features.agents.ago
 import dev.motty.features.usage.UsageAccount
 import dev.motty.ui.design.FilledField
@@ -180,6 +181,7 @@ fun AgentRow(
     modifier: Modifier = Modifier,
     onReply: (Agent) -> Unit = {},
     onTerminal: (Agent) -> Unit = {},
+    subagent: Boolean = false,
 ) {
     var menu by remember { mutableStateOf(false) }
     Box(modifier) {
@@ -191,6 +193,10 @@ fun AgentRow(
                 .testTag("agent-${agent.id}"),
         ) {
             Row(verticalAlignment = Alignment.Top) {
+                // A worker's agent is one step in, with the └ of the terminal tree in front.
+                if (subagent) {
+                    Text(HerdrSpace.WORKER_MARK, fontSize = 18.sp, color = MottyColors.textSecondary, modifier = Modifier.width(SUBAGENT_INDENT).testTag("agent-mark-${agent.id}"))
+                }
                 AgentAvatar(agent.kind, Modifier.padding(top = 2.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -215,12 +221,12 @@ fun AgentRow(
                 }
             }
             when (val ask = agent.ask) {
-                is Ask.Approval -> ApprovalStrip(ask, onApprove, onDeny, Modifier.padding(start = 34.dp, top = 8.dp), onTerminal = { onTerminal(agent) })
+                is Ask.Approval -> ApprovalStrip(ask, onApprove, onDeny, Modifier.padding(start = 34.dp + if (subagent) SUBAGENT_INDENT else 0.dp, top = 8.dp), onTerminal = { onTerminal(agent) })
                 is Ask.Question -> Text(
                     ask.question,
                     style = MottyType.rowSubtitle,
                     color = MottyColors.attention,
-                    modifier = Modifier.padding(start = 34.dp, top = 6.dp),
+                    modifier = Modifier.padding(start = 34.dp + if (subagent) SUBAGENT_INDENT else 0.dp, top = 6.dp),
                 )
                 null -> Unit
             }
@@ -228,6 +234,8 @@ fun AgentRow(
         AgentPopover(agent, expanded = menu, onDismiss = { menu = false }, onReply = onReply, onTerminal = onTerminal)
     }
 }
+
+private val SUBAGENT_INDENT = 22.dp
 
 /**
  * The command an agent wants to run, with Deny (✕) and Allow (✓); one that can only be answered
@@ -264,11 +272,13 @@ fun LazyListScope.inboxItems(
     onDeny: (Agent) -> Unit,
     onReply: (Agent) -> Unit,
     onTerminal: (Agent) -> Unit = {},
+    /** Whether an agent works in a worker's workspace; those rows get the └. */
+    subagent: (Agent) -> Boolean = { false },
 ) {
     val active = agents.filterNot { it.archived }
     fun rows(list: List<Agent>, keyPrefix: String) {
         items(list, key = { "$keyPrefix-${it.id}" }) { agent ->
-            AgentRow(agent, { onOpen(agent) }, { onApprove(agent) }, { onDeny(agent) }, onReply = onReply, onTerminal = onTerminal)
+            AgentRow(agent, { onOpen(agent) }, { onApprove(agent) }, { onDeny(agent) }, onReply = onReply, onTerminal = onTerminal, subagent = subagent(agent))
         }
     }
     when (grouping) {

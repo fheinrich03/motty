@@ -72,7 +72,17 @@ data class LiveRef(
 data class HerdrPlace(val session: String, val workspace: String, val tab: String, val pane: String)
 
 /** A herdr workspace with its tabs, as motty-host reports it; [focused] is the one herdr shows. */
-data class HerdrSpace(val id: String, val label: String, val focused: Boolean, val tabs: List<HerdrTab>)
+data class HerdrSpace(val id: String, val label: String, val focused: Boolean, val tabs: List<HerdrTab>) {
+    /** A worker's workspace: firstmate marks one it starts for a task by a leading "└" in the label. */
+    val isWorker: Boolean get() = label.trimStart().startsWith(WORKER_MARK)
+
+    /** The label without the worker mark; the app draws its own mark. [label] stays the name herdr knows. */
+    val displayName: String get() = label.trimStart().removePrefix(WORKER_MARK).trimStart()
+
+    companion object {
+        const val WORKER_MARK = "└"
+    }
+}
 
 /** A tab of a herdr workspace; [active] is the one its workspace shows. */
 data class HerdrTab(val id: String, val label: String, val active: Boolean, val panes: List<HerdrPane>)
@@ -128,6 +138,17 @@ interface AgentSource {
     fun rename(id: String, title: String)
 
     fun close(id: String)
+}
+
+/** Whether [agent] runs in a worker's workspace (a subagent); agents in tmux and the samples are main agents. */
+fun AgentSource.isSubagent(agent: Agent): Boolean = agent.runsInWorkerWorkspace(workspaces)
+
+internal fun Agent.runsInWorkerWorkspace(workspaces: List<Workspace>): Boolean {
+    val place = live?.herdr ?: return false
+    return workspaces.any { space ->
+        space.host == host && space.multiplexer == "herdr" && space.name == place.session &&
+            space.herdr.any { it.id == place.workspace && it.isWorker }
+    }
 }
 
 val AgentSource.needsYouCount: Int get() = agents.count { it.state == AgentState.NEEDS_YOU && !it.archived }
