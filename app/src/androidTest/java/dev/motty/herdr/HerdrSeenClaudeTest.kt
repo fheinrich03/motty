@@ -102,6 +102,12 @@ class HerdrSeenClaudeTest {
             awaitHost("herdr server") { shell.herdr("workspace list").contains("workspace_list") }
             val pane = shell.herdrJson("workspace create --label seen").getJSONObject("root_pane").getString("pane_id")
             shell.write("$projectDir/$AGENT_SESSION.jsonl", transcriptLines(user).joinToString("\n", postfix = "\n"))
+            // herdr detects the agent by the pane's foreground process name: a `claude` that only sleeps.
+            shell.run("mkdir -p ~/seen-claude-bin && ln -sf \"\$(command -v sleep)\" ~/seen-claude-bin/claude")
+            shell.herdr("pane run $pane ${quote("~/seen-claude-bin/claude 600")}")
+            awaitHost("herdr to detect Claude Code") {
+                shell.herdr("pane list").also { note("pane list: $it") }.contains("\"agent\":\"claude\"")
+            }
             // What herdr's own Claude Code integration does; motty-host's hook never runs.
             shell.herdr("pane report-agent $pane --source herdr:claude --agent claude --state idle --agent-session-id $AGENT_SESSION")
             awaitHost("herdr to report the agent session") {
@@ -170,13 +176,15 @@ class HerdrSeenClaudeTest {
             scenario?.onActivity { ViewModelProvider(it)[MottyViewModel::class.java].disconnect() }
             scenario?.close()
             shell.stopSession()
-            shell.run("rm -rf '$projectDir'")
+            shell.run("rm -rf '$projectDir' ~/seen-claude-bin")
             hosts.delete(host.id)
             note("problems: $problems")
             Screenshots.saveText("seen-claude", log.toString())
         }
         assertEquals("agent only herdr sees: $problems", emptyList<String>(), problems)
     }
+
+    private fun quote(text: String) = "'" + text.replace("'", "'\\''") + "'"
 
     private fun transcriptLines(user: String): List<String> {
         val cwd = "/home/$user/seen-claude"
