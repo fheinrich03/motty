@@ -171,7 +171,7 @@ fun ListRow(
 }
 
 /** Widest a [ListRow]'s value may get, so the title keeps room on a narrow phone. */
-private val MAX_VALUE_WIDTH = 128.dp
+private val MAX_VALUE_WIDTH = 96.dp
 
 /** Test tag of a [ListRow]'s title, for the narrow-width checks. */
 const val ROW_TITLE_TAG = "row-title"

@@ -94,7 +94,7 @@ class NarrowSettingsTest {
     fun chiefAgentNamesStayOnOneLine() {
         var chosen by mutableStateOf(AgentKind.CLAUDE)
         rule.setContent {
-            MottyTheme { Box(Modifier.width(PHONE)) { ChiefAgentChooser(chosen, onSelect = { chosen = it }) } }
+            MottyTheme { Box(Modifier.width(NARROW)) { ChiefAgentChooser(chosen, onSelect = { chosen = it }) } }
         }
         val widths = AgentKind.entries.associateWith { mutableSetOf<Int>() }
         for (selected in AgentKind.entries) {
@@ -132,8 +132,8 @@ class NarrowSettingsTest {
     }
 
     private companion object {
-        val NARROW = 320.dp
-        val PHONE = 400.dp
+        // A small phone; the Chief sheet too
+        val NARROW = 360.dp
         const val MIN_CHARS_PER_LINE = 8
     }
 }

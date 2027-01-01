@@ -260,47 +260,36 @@ private fun ChiefSetupSheet(model: MottyViewModel) {
     }
 }
 
-/** The Chief's agent, two cards per line; each name stays on one line whichever card is chosen. */
-@OptIn(ExperimentalLayoutApi::class)
+/** The Chief's agent: one full-width card per agent, so each name keeps one line whichever is chosen. */
 @Composable
 internal fun ChiefAgentChooser(kind: AgentKind, onSelect: (AgentKind) -> Unit) {
-    FlowRow(
-        Modifier.padding(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        maxItemsInEachRow = 2,
-    ) {
+    Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (option in AgentKind.entries) {
             val selected = option == kind
-            // The check sits in the corner, so the name keeps its width and one line either way
-            Box(
+            Row(
                 Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
                     .clip(MottyShapes.card)
                     .background(if (selected) MottyColors.accentContainer else MottyColors.card)
                     .then(if (selected) Modifier.border(1.dp, MottyColors.accent, MottyShapes.card) else Modifier)
-                    .clickable { onSelect(option) },
+                    .clickable { onSelect(option) }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AgentAvatar(option)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        option.label,
-                        style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold),
-                        color = MottyColors.text,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("chief-agent-${option.name}"),
-                    )
-                }
-                if (selected) {
-                    Icon(
-                        Icons.Filled.Check,
-                        contentDescription = "Selected",
-                        tint = MottyColors.accent,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(14.dp),
-                    )
+                AgentAvatar(option)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    option.label,
+                    style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold),
+                    color = MottyColors.text,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).testTag("chief-agent-${option.name}"),
+                )
+                // Always the same space, so choosing an agent never moves a name
+                Box(Modifier.size(18.dp)) {
+                    if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = MottyColors.accent, modifier = Modifier.size(18.dp))
                 }
             }
         }
