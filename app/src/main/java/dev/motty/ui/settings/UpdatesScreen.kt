@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.IconButton
@@ -44,6 +45,7 @@ import dev.motty.ui.design.ListRow
 import dev.motty.ui.design.MottyColors
 import dev.motty.ui.design.MottyDialog
 import dev.motty.ui.design.PageScaffold
+import dev.motty.ui.design.Refreshable
 import dev.motty.ui.design.RowDivider
 import dev.motty.ui.design.SectionLabel
 import dev.motty.ui.design.SmallButton
@@ -78,8 +80,24 @@ fun UpdatesScreen(onBack: () -> Unit) {
         openPage = openPage,
     )
 
-    PageScaffold("Updates", onBack = onBack) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+    // Asks GitHub again for the stable release and, with snapshots on, the newest builds.
+    val refreshing = Updater.checking || Updater.loadingPage
+    val refresh = { Updater.check(snapshotsOn) }
+    PageScaffold(
+        "Updates",
+        onBack = onBack,
+        actions = {
+            if (refreshing) {
+                Spinner(Modifier.padding(end = 16.dp).testTag("updates-refreshing"), size = 22.dp)
+            } else {
+                IconButton(onClick = refresh, modifier = Modifier.testTag("updates-refresh")) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = "Check for updates")
+                }
+            }
+        },
+    ) { padding ->
+        Refreshable(refreshing, refresh, Modifier.fillMaxSize().padding(padding)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             SectionLabel("This build")
             CardGroup(footer = if (build.fromSource) "Built from source: a release installs over it only if it is signed with the same key." else null) {
                 ListRow("Version", subtitle = build.versionName, subtitleMono = true)
@@ -121,6 +139,7 @@ fun UpdatesScreen(onBack: () -> Unit) {
             }
             if (snapshotsOn) SnapshotList(build, rowActions)
             Spacer(Modifier.height(32.dp))
+        }
         }
     }
 

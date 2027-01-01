@@ -66,6 +66,9 @@ class GithubReleases(private val api: String = API) {
         fun open(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 30_000
+            // A refresh must ask GitHub again, never a cached answer.
+            useCaches = false
+            setRequestProperty("Cache-Control", "no-cache")
             setRequestProperty("User-Agent", "motty-android")
         }
 
