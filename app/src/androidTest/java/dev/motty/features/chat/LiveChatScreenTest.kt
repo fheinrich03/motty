@@ -100,16 +100,20 @@ class LiveChatScreenTest {
             val deadline = System.currentTimeMillis() + 15_000
             var screen = ""
             SshConnector.connect(sshHost, port, user, SshAuth.PrivateKey(pair.privateKey), TofuHostKeyVerifier(KnownHostRepository(dir)) { false }).use { client ->
-                while (System.currentTimeMillis() < deadline) {
-                    screen = output(client, "tmux capture-pane -p -t $SESSION")
-                    // cat echoes the typed line, then prints it again after Enter.
-                    if (screen.lines().count { it.trim() == "echo from chat" } >= 2) break
-                    Thread.sleep(250)
+                try {
+                    while (System.currentTimeMillis() < deadline) {
+                        screen = output(client, "tmux capture-pane -p -t $SESSION")
+                        // cat echoes the typed line, then prints it again after Enter.
+                        if (screen.lines().count { it.trim() == "echo from chat" } >= 2) break
+                        Thread.sleep(250)
+                    }
+                    assertTrue("pane shows:\n$screen", screen.lines().count { it.trim() == "echo from chat" } >= 2)
+                    // Checked before the cleanup: without the session the next poll hides the composer.
+                    rule.onNodeWithTag("chat-composer").assertExists()
+                } finally {
+                    exec(client, "tmux kill-session -t $SESSION; rm -f $statusFile; rm -rf ~/.claude/projects/-home-$user-motty")
                 }
-                exec(client, "tmux kill-session -t $SESSION; rm -f $statusFile; rm -rf ~/.claude/projects/-home-$user-motty")
             }
-            assertTrue("pane shows:\n$screen", screen.lines().count { it.trim() == "echo from chat" } >= 2)
-            rule.onNodeWithTag("chat-composer").assertExists()
         } finally {
             hosts.delete(host.id)
             keys.delete(key.id)
