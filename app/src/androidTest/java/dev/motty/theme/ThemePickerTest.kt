@@ -58,7 +58,7 @@ class ThemePickerTest {
         rule.waitForIdle()
     }
 
-    private fun waitForTag(tag: String) = rule.waitUntil(WAIT_MS) { rule.onAllNodesWithTag(tag).fetchSemanticNodes().isNotEmpty() }
+    private fun waitForTag(tag: String) = rule.waitUntil(WAIT_MS) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
 
     @Test
     fun tappingALibraryThemeDownloadsItAndRecolorsTheApp() {
@@ -75,7 +75,7 @@ class ThemePickerTest {
         assertEquals("the accent is Tokyo Night's blue", Color(0x7AA2F7 or OPAQUE), MottyColors.accent)
         // It moved from the library to the downloaded themes and is the one in use.
         rule.onNodeWithTag("theme-row-TokyoNight").assertIsDisplayed()
-        assertEquals(0, rule.onAllNodesWithTag("theme-library-TokyoNight").fetchSemanticNodes().size)
+        assertEquals(0, rule.onAllNodesWithTag("theme-library-TokyoNight").fetchSemanticsNodes().size)
         Screenshots.take("theme-picker-tokyonight")
 
         show(Route.SettingsPage(Page.APPEARANCE))
@@ -100,7 +100,7 @@ class ThemePickerTest {
         waitForTag("theme-offline")
 
         rule.onNodeWithTag("theme-row-Catppuccin Mocha").assertIsDisplayed()
-        assertEquals(0, rule.onAllNodesWithTag("theme-library-TokyoNight").fetchSemanticNodes().size)
+        assertEquals(0, rule.onAllNodesWithTag("theme-library-TokyoNight").fetchSemanticsNodes().size)
         Screenshots.take("theme-picker-offline")
     }
 
