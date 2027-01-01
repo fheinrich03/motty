@@ -11,6 +11,9 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,6 +74,7 @@ import dev.motty.ui.voice.rememberDictation
  * sidebar, `host: session`, transport, code panel, preview), the terminal, and the floating key
  * bar. Back or a drag down on the header minimizes, so the session waits on Home.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TerminalScreen(
     session: TerminalSession,
@@ -93,7 +97,8 @@ fun TerminalScreen(
     var panelOpen by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var sidebarOpen by rememberSaveable { mutableStateOf(false) }
-    var keyboardShown by remember { mutableStateOf(true) }
+    // What the screen shows, not a remembered guess: Chat View, the sidebar or the system may have closed it.
+    val keyboardShown = WindowInsets.isImeVisible
     // The toolbar leaves the screen while dictation runs; its scroll position must outlive that.
     val toolbarScroll = rememberScrollState()
     var dragged by remember { mutableFloatStateOf(0f) }
@@ -191,14 +196,18 @@ fun TerminalScreen(
                     if (onOpenChat != null) {
                         ToolbarIcon(Icons.AutoMirrored.Outlined.Chat, "Chat View", plain = true, modifier = Modifier.testTag("toolbar-chat-view"), onClick = onOpenChat)
                     }
-                    ToolbarIcon(if (keyboardShown) Icons.Outlined.KeyboardHide else Icons.Outlined.Keyboard, "Keyboard", plain = true) {
+                    ToolbarIcon(
+                        if (keyboardShown) Icons.Outlined.KeyboardHide else Icons.Outlined.Keyboard,
+                        if (keyboardShown) "Hide keyboard" else "Show keyboard",
+                        plain = true,
+                        modifier = Modifier.testTag("toolbar-keyboard"),
+                    ) {
                         val view = terminalView ?: return@ToolbarIcon
                         if (keyboardShown) {
                             context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
                         } else {
                             view.showKeyboard()
                         }
-                        keyboardShown = !keyboardShown
                     }
                 }
             }
