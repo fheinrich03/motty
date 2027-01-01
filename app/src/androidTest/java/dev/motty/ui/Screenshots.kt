@@ -17,6 +17,12 @@ object Screenshots {
         path?.let { File(it, "screens").apply { mkdirs() } }
     }
 
+    /** Saves [bitmap], for what the screenshot service cannot see, such as a GL surface. */
+    fun save(name: String, bitmap: Bitmap) {
+        val target = dir ?: return
+        File(target, name.replace(Regex("[^A-Za-z0-9_-]+"), "_") + ".png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     fun take(name: String) {
         val target = dir ?: return
         // Lets the last frame reach the screen after Compose went idle.
