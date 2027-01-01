@@ -1,6 +1,7 @@
 package dev.motty.features.chat
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -32,6 +33,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import net.schmizz.sshj.SSHClient
+import java.io.FileNotFoundException
 import java.io.IOException
 
 /** Push wake signals inside the app: an open Chat View on that host fetches at once. */
@@ -110,6 +112,9 @@ class LiveChat(context: Context, val target: ChatTarget) {
     /** Prompts typed here that the transcript has not shown yet, oldest first. */
     var pending by mutableStateOf<List<PendingMessage>>(emptyList())
         private set
+
+    /** Photos and files picked in the composer for the next prompt. */
+    var draft by mutableStateOf<List<Attachment>>(emptyList())
 
     /** A short message about the last action, shown once. */
     var notice by mutableStateOf<String?>(null)
@@ -196,40 +201,103 @@ class LiveChat(context: Context, val target: ChatTarget) {
     }
 
     /**
-     * Shows [text] at the end of the chat right away, greyed, and types it into the agent's pane
-     * after the prompts sent before it. It stays until the transcript shows it; a failed send turns
-     * into an error with Retry.
+     * Shows [text] and its [attachments] at the end of the chat right away, greyed, uploads the
+     * attachments to the host and types the prompt into the agent's pane after the prompts sent
+     * before it. It stays until the transcript shows it; a failed send turns into an error with Retry.
      */
-    fun submit(text: String) = queue(text)
+    fun submit(text: String, attachments: List<Attachment> = emptyList()) = queue(text, attachments)
 
-    /** Sends a failed prompt again, at the end. */
+    /** Sends a failed prompt again, at the end, uploading its attachments again. */
     fun retry(id: Long) {
         val failed = pending.firstOrNull { it.id == id && it.state == PendingState.FAILED } ?: return
         pending = pending.filterNot { it.id == id }
-        queue(failed.text)
+        queue(failed.text, failed.attachments)
     }
 
     fun discard(id: Long) {
         pending = pending.filterNot { it.id == id }
     }
 
-    private fun queue(text: String) {
-        val message = PendingMessage(nextPendingId++, text, PendingMessages.seenBefore(pending, log.items, text))
+    /** Adds picked [uris] to the draft (at most [Attachments.MAX_PER_PROMPT]); says why a file is refused. */
+    fun attach(uris: List<Uri>, fallbackMime: String? = null) {
+        val resolver = app.contentResolver
+        for (uri in uris) {
+            if (draft.size >= Attachments.MAX_PER_PROMPT) {
+                notice = "A prompt takes up to ${Attachments.MAX_PER_PROMPT} files."
+                return
+            }
+            if (draft.any { it.uri == uri.toString() }) continue
+            val file = try {
+                AttachmentSource.describe(resolver, uri, fallbackMime)
+            } catch (e: IOException) {
+                notice = "Cannot read that file: ${e.message ?: e.javaClass.simpleName}"
+                continue
+            }
+            val refusal = Attachments.refusal(file)
+            if (refusal != null) {
+                notice = refusal
+                continue
+            }
+            draft = draft + file
+        }
+    }
+
+    fun removeFromDraft(uri: String) {
+        draft = draft.filterNot { it.uri == uri }
+    }
+
+    private fun queue(text: String, attachments: List<Attachment>) {
+        val message = PendingMessage(nextPendingId++, text, PendingMessages.seenBefore(pending, log.items, text), attachments = attachments)
         pending = pending + message
         scope.launch {
-            val sent = sendOrder.withLock { send(text) }
-            pending = if (sent) {
-                pending.map { if (it.id == message.id) it.copy(state = PendingState.SENT) else it }
+            val failure = sendOrder.withLock { deliver(message) }
+            pending = if (failure == null) {
+                pending.map { if (it.id == message.id) it.copy(state = PendingState.SENT, upload = null) else it }
             } else {
-                PendingMessages.fail(pending, message.id)
+                PendingMessages.fail(pending, message.id, failure)
             }
         }
     }
 
-    /** Types [text] into the agent's pane and presses Enter. */
-    suspend fun send(text: String): Boolean {
+    /** Uploads the attachments, then types the prompt. Returns null when it went out, else why not. */
+    private suspend fun deliver(message: PendingMessage): String? {
+        lastFailure = null
+        val paths = ArrayList<String>()
+        for ((index, file) in message.attachments.withIndex()) {
+            showProgress(message.id, UploadProgress(index, message.attachments.size, file.name, 0, file.size))
+            var lastPercent = -1
+            val path = upload(file) { sent ->
+                val progress = UploadProgress(index, message.attachments.size, file.name, sent, file.size)
+                if (progress.percent != lastPercent) {
+                    lastPercent = progress.percent
+                    scope.launch { showProgress(message.id, progress) }
+                }
+            } ?: return lastFailure ?: "Could not upload ${file.name}."
+            paths += path
+        }
+        showProgress(message.id, null)
+        return if (send(message.text, paths)) null else lastFailure ?: "Could not type the prompt."
+    }
+
+    private fun showProgress(id: Long, progress: UploadProgress?) {
+        pending = pending.map { if (it.id == id && it.state == PendingState.SENDING) it.copy(upload = progress) else it }
+    }
+
+    /** Uploads [file] to the host over the chat's SSH connection; returns its path there. */
+    private suspend fun upload(file: Attachment, onProgress: (Long) -> Unit): String? = onHost(action = true) { client, helperPath ->
+        val uri = Uri.parse(file.uri)
+        HostHelper.upload(
+            client, helperPath, file.name, Attachments.MAX_FILE_BYTES,
+            open = { app.contentResolver.openInputStream(uri) ?: throw FileNotFoundException("Cannot read ${file.name}") },
+            onProgress = onProgress,
+        ).path
+    }
+
+    /** Types [text] into the agent's pane, with the uploaded files [attached] pasted before it, and presses Enter. */
+    suspend fun send(text: String, attached: List<String> = emptyList()): Boolean {
         val pane = paneArgs() ?: return false
-        val sent = call(listOf("send") + pane, text.toByteArray(), action = true) != null
+        val args = listOf("send") + pane + attached.flatMap { listOf("--attach", it) }
+        val sent = call(args, text.toByteArray(), action = true) != null
         if (sent) refreshSoon()
         return sent
     }
@@ -268,10 +336,18 @@ class LiveChat(context: Context, val target: ChatTarget) {
      * Runs motty-host on the host and returns its stdout, or null after recording why it failed:
      * in [error] for fetches, in [notice] for the user's [action]s.
      */
-    private suspend fun call(args: List<String>, stdin: ByteArray? = null, action: Boolean = false): String? {
+    private suspend fun call(args: List<String>, stdin: ByteArray? = null, action: Boolean = false): String? =
+        onHost(action) { client, helperPath -> HostHelper.run(client, helperPath, args, stdin) }
+
+    /** Why the last [onHost] action failed, for the prompt that waited for it. */
+    private var lastFailure: String? = null
+
+    /** Runs [block] with the chat's connection to the host; null after recording why it failed, as for [call]. */
+    private suspend fun <T> onHost(action: Boolean, block: (SSHClient, String?) -> T): T? {
         val host = HostRepository(app.filesDir).all().firstOrNull { it.id == target.hostId }
         if (host == null) {
             error = "This host was deleted."
+            lastFailure = error
             return null
         }
         val access = SessionController.get(app).execAccess(host.id)
@@ -280,7 +356,7 @@ class LiveChat(context: Context, val target: ChatTarget) {
             val output = withContext(Dispatchers.IO) {
                 val client = ChatConnections.client(app, host, access)
                 try {
-                    HostHelper.run(client, helperPath, args, stdin)
+                    block(client, helperPath)
                 } catch (e: IOException) {
                     // A dead connection fails the same way; the next call opens a new one.
                     if (!client.isConnected) ChatConnections.release(host.id)
@@ -293,6 +369,7 @@ class LiveChat(context: Context, val target: ChatTarget) {
             throw e
         } catch (e: Exception) {
             val message = describe(e)
+            lastFailure = message
             if (action) notice = message else error = message
             null
         }
@@ -301,6 +378,11 @@ class LiveChat(context: Context, val target: ChatTarget) {
     private fun describe(e: Exception): String {
         val message = e.message ?: e.javaClass.simpleName
         return when {
+            // Helpers from before attachments have no upload command and no --attach flag.
+            message.contains("flag provided but not defined: -attach") || message.contains("unknown command \"upload\"") ->
+                "This host's motty-host is too old for attachments. Update it with motty-host update --unstable."
+            message.contains("file too large") ->
+                "Too large: the host takes files up to ${Attachments.formatSize(Attachments.MAX_FILE_BYTES)}."
             message.contains("unknown command") -> "This host's motty-host is too old for Chat View. Update it (see host/README.md)."
             // Helpers from before herdr support have no --herdr flag.
             message.contains("flag provided but not defined: -herdr") ->

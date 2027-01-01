@@ -79,3 +79,47 @@ class PendingMessagesTest {
         assertEquals(emptyList<PendingMessage>(), PendingMessages.unresolved(pending, cut))
     }
 }
+
+class PendingAttachmentsTest {
+    private fun user(id: String, text: String) = LiveItem.User(id, "", text, 0)
+
+    private val uploaded = "/home/dev/.cache/motty/uploads/2027-01-01/1a2b3c4d/notes.txt"
+
+    @Test
+    fun aPromptWithAnImageMatchesItsChipInTheTranscript() {
+        val items = emptyList<LiveItem>()
+        val pending = listOf(PendingMessage(1, "what is this?", PendingMessages.seenBefore(emptyList(), items, "what is this?")))
+        // Claude Code writes the attached image as "[Image #n]" in front of the typed text.
+        val shown = listOf<LiveItem>(user("u1", "[Image #3] what is this?"))
+        assertEquals(emptyList<PendingMessage>(), PendingMessages.unresolved(pending, shown))
+    }
+
+    @Test
+    fun aPromptWithAFileMatchesItsPathInTheTranscript() {
+        val pending = listOf(PendingMessage(1, "summarize", 0))
+        val shown = listOf<LiveItem>(user("u1", "$uploaded summarize"))
+        assertEquals(emptyList<PendingMessage>(), PendingMessages.unresolved(pending, shown))
+    }
+
+    @Test
+    fun anImageOnlyPromptMatchesItsChipAlone() {
+        val pending = listOf(PendingMessage(1, "", 0, attachments = listOf(Attachment("content://x/1", "a.png", 10, true))))
+        assertEquals(listOf(1L), PendingMessages.unresolved(pending, emptyList()).map { it.id })
+        assertEquals(emptyList<PendingMessage>(), PendingMessages.unresolved(pending, listOf(user("u1", "[Image #1]"))))
+    }
+
+    @Test
+    fun aPromptThatMentionsUploadsInItsTextStillNeedsItsOwnArrival() {
+        val items = listOf<LiveItem>(user("u0", "how big is ~/.cache/motty/uploads?"))
+        val pending = listOf(PendingMessage(1, "how big is ~/.cache/motty/uploads?", PendingMessages.seenBefore(emptyList(), items, "how big is ~/.cache/motty/uploads?")))
+        assertEquals(listOf(1L), PendingMessages.unresolved(pending, items).map { it.id })
+    }
+
+    @Test
+    fun aFailedUploadKeepsItsReason() {
+        val pending = PendingMessages.fail(listOf(PendingMessage(1, "look", 0, upload = UploadProgress(0, 1, "a.png", 5, 10))), 1, "Too large")
+        assertEquals(PendingState.FAILED, pending.single().state)
+        assertEquals("Too large", pending.single().error)
+        assertEquals(null, pending.single().upload)
+    }
+}

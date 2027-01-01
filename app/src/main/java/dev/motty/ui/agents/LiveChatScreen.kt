@@ -2,7 +2,14 @@ package dev.motty.ui.agents
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -34,6 +41,7 @@ import androidx.compose.material.icons.filled.IndeterminateCheckBox
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Difference
 import androidx.compose.material.icons.outlined.Edit
@@ -76,6 +84,9 @@ import dev.motty.data.AppSettings
 import dev.motty.features.agents.AgentKind
 import dev.motty.features.agents.AgentState
 import dev.motty.features.agents.Ask
+import dev.motty.features.chat.Attachment
+import dev.motty.features.chat.AttachmentSource
+import dev.motty.features.chat.Attachments
 import dev.motty.features.chat.ChatTarget
 import dev.motty.features.chat.LiveChat
 import dev.motty.features.chat.LiveItem
@@ -102,7 +113,6 @@ import dev.motty.ui.design.SecondaryButton
 import dev.motty.ui.design.Spinner
 import dev.motty.ui.design.Text
 import dev.motty.ui.design.TextAction
-import dev.motty.ui.design.previewToast
 import dev.motty.ui.design.toast
 import dev.motty.ui.voice.DictationBar
 import dev.motty.ui.voice.DictationPrompts
@@ -326,9 +336,22 @@ private fun LiveItemView(item: LiveItem, lastOfTurn: Boolean, maybeRunning: Bool
 
 /** What the user typed, on the right; [footer] sits under the bubble. */
 @Composable
-private fun UserBubble(text: String, images: Int, modifier: Modifier, dimmed: Boolean = false, footer: @Composable () -> Unit = {}) {
+private fun UserBubble(
+    text: String,
+    images: Int,
+    modifier: Modifier,
+    dimmed: Boolean = false,
+    attachments: List<Attachment> = emptyList(),
+    footer: @Composable () -> Unit = {},
+) {
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         Column(Modifier.widthIn(max = 320.dp).alpha(if (dimmed) PENDING_ALPHA else 1f).clip(MottyShapes.card).background(MottyColors.high).padding(14.dp)) {
+            if (attachments.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (file in attachments) AttachmentTile(file, side = 56.dp)
+                }
+                if (text.isNotEmpty()) Spacer(Modifier.size(8.dp))
+            }
             if (images > 0) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Outlined.Image, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(16.dp))
@@ -346,13 +369,18 @@ private fun UserBubble(text: String, images: Int, modifier: Modifier, dimmed: Bo
 @Composable
 private fun PendingBubble(message: PendingMessage, onRetry: () -> Unit, onDiscard: () -> Unit) {
     val padding = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-    UserBubble(message.text, images = 0, modifier = padding.testTag("pending-message"), dimmed = message.state != PendingState.FAILED) {
+    UserBubble(message.text, images = 0, modifier = padding.testTag("pending-message"), dimmed = message.state != PendingState.FAILED, attachments = message.attachments) {
         Row(Modifier.padding(top = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when (message.state) {
-                PendingState.SENDING -> MetaText("Sending…")
+                PendingState.SENDING -> MetaText(Attachments.describe(message.upload), Modifier.testTag("pending-status"))
                 PendingState.SENT -> MetaText("Sent, waiting for Claude")
                 PendingState.FAILED -> {
-                    Text("Not sent", style = MottyType.meta, color = MottyColors.destructive)
+                    Text(
+                        message.error?.let { "Not sent: $it" } ?: "Not sent",
+                        style = MottyType.meta,
+                        color = MottyColors.destructive,
+                        modifier = Modifier.weight(1f, fill = false).testTag("pending-error"),
+                    )
                     TextAction("Retry", onRetry, modifier = Modifier.testTag("pending-retry"))
                     TextAction("Discard", onDiscard)
                 }
@@ -544,10 +572,28 @@ internal fun LiveComposer(chat: LiveChat, actions: ChatActions) {
     // The prompt leaves the field at once and waits greyed in the chat until the transcript has it.
     fun send() {
         val message = text
-        if (message.isBlank()) return
-        chat.submit(message)
+        val files = chat.draft
+        if (message.isBlank() && files.isEmpty()) return
+        chat.submit(message, files)
+        chat.draft = emptyList()
         text = ""
     }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris -> chat.attach(uris, "image/*") }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> chat.attach(uris) }
+    var cameraTarget by remember { mutableStateOf<Uri?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        cameraTarget?.takeIf { taken }?.let { chat.attach(listOf(it), "image/jpeg") }
+        cameraTarget = null
+    }
+    fun takePhoto() {
+        val target = AttachmentSource.newCameraTarget(context)
+        cameraTarget = target
+        camera.launch(target)
+    }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) takePhoto() else chat.notice = "Allow the camera in Android's settings to take a photo here."
+    }
+    val hasCamera = remember(context) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
     // The transcript goes after what is typed; Auto send sends the message right away.
     val dictation = rememberDictation("chat") { heard ->
         text = if (text.isBlank()) heard else text.trimEnd() + " " + heard
@@ -564,6 +610,14 @@ internal fun LiveComposer(chat: LiveChat, actions: ChatActions) {
             PillChip(if (mode.isEmpty()) "⇧Tab mode" else "⇧Tab · ${modeLabel(mode)}", selected = false, onClick = { scope.launch { chat.keys("BTab") } })
             PillChip("/", selected = false, onClick = { if (!text.startsWith("/")) text = "/$text" })
         }
+        if (chat.draft.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, top = 8.dp).testTag("chat-attachments"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (file in chat.draft) AttachmentTile(file, onRemove = { chat.removeFromDraft(file.uri) })
+            }
+        }
         FilledField(
             value = text,
             onValueChange = { text = it },
@@ -575,16 +629,26 @@ internal fun LiveComposer(chat: LiveChat, actions: ChatActions) {
         )
         Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
-                HeaderIconButton(Icons.Outlined.Add, "Attach", { menu = true })
+                HeaderIconButton(Icons.Outlined.Add, "Attach", { menu = true }, modifier = Modifier.testTag("chat-attach"))
                 PopoverMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     PopoverItem("Photos", {
                         menu = false
-                        previewToast(context, "attach an image")
-                    }, Icons.Outlined.Image, inactive = true)
+                        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }, Icons.Outlined.Image)
+                    if (hasCamera) {
+                        PopoverItem("Camera", {
+                            menu = false
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                takePhoto()
+                            } else {
+                                cameraPermission.launch(Manifest.permission.CAMERA)
+                            }
+                        }, Icons.Outlined.CameraAlt)
+                    }
                     PopoverItem("File", {
                         menu = false
-                        previewToast(context, "upload a file to the host")
-                    }, Icons.Outlined.Description, inactive = true)
+                        filePicker.launch(arrayOf("*/*"))
+                    }, Icons.Outlined.Description)
                 }
             }
             val terminal = actions.terminal
@@ -596,7 +660,7 @@ internal fun LiveComposer(chat: LiveChat, actions: ChatActions) {
                 "Send",
                 ::send,
                 modifier = Modifier.testTag("chat-send"),
-                tint = if (text.isNotBlank()) MottyColors.accent else MottyColors.textTertiary,
+                tint = if (text.isNotBlank() || chat.draft.isNotEmpty()) MottyColors.accent else MottyColors.textTertiary,
             )
         }
     }

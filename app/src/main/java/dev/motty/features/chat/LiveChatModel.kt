@@ -205,11 +205,27 @@ enum class PendingState { SENDING, SENT, FAILED }
  * [seenBefore] is how many user messages with this text the chat showed when it was queued, plus
  * the equal prompts queued before it: the transcript has brought it back once it shows more.
  */
-data class PendingMessage(val id: Long, val text: String, val seenBefore: Int, val state: PendingState = PendingState.SENDING)
+data class PendingMessage(
+    val id: Long,
+    val text: String,
+    val seenBefore: Int,
+    val state: PendingState = PendingState.SENDING,
+    /** Photos and files that go with it; they are uploaded to the host before the prompt is typed. */
+    val attachments: List<Attachment> = emptyList(),
+    /** While one of [attachments] is uploading. */
+    val upload: UploadProgress? = null,
+    /** Why a [PendingState.FAILED] prompt did not go out. */
+    val error: String? = null,
+)
 
 object PendingMessages {
-    /** Two texts are the same prompt when they match apart from white space; long ones by their start. */
-    private fun key(text: String): String = text.trim().replace(WHITESPACE, " ").take(KEY_CHARS)
+    /**
+     * Two texts are the same prompt when they match apart from white space; long ones by their start.
+     * Claude Code shows an attached image as "[Image #1]" and a file as its path on the host's
+     * uploads folder; neither is part of what was typed.
+     */
+    private fun key(text: String): String =
+        text.replace(IMAGE_CHIP, " ").replace(UPLOAD_PATH, " ").trim().replace(WHITESPACE, " ").take(KEY_CHARS)
 
     private fun shown(items: List<LiveItem>, text: String): Int {
         val wanted = key(text)
@@ -231,7 +247,7 @@ object PendingMessages {
         pending.map { it.copy(seenBefore = it.seenBefore + shown(changed, it.text) - shown(items, it.text)) }
 
     /** Marks [id] failed; later equal prompts no longer wait for it. */
-    fun fail(pending: List<PendingMessage>, id: Long): List<PendingMessage> {
+    fun fail(pending: List<PendingMessage>, id: Long, error: String? = null): List<PendingMessage> {
         val index = pending.indexOfFirst { it.id == id }
         if (index < 0) return pending
         val wanted = key(pending[index].text)
@@ -246,5 +262,7 @@ object PendingMessages {
     }
 
     private val WHITESPACE = Regex("\\s+")
+    private val IMAGE_CHIP = Regex("\\[Image #\\d+]")
+    private val UPLOAD_PATH = Regex("\\S*/motty/uploads/\\S+")
     private const val KEY_CHARS = 2000
 }

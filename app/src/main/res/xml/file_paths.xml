@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Photos taken from Chat View's attach menu: the camera writes here, motty uploads and forgets them -->
+    <cache-path
+        name="camera"
+        path="camera/" />
+</paths>

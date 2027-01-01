@@ -6,6 +6,7 @@ import dev.motty.tmux.TmuxCommands
 import net.schmizz.sshj.SSHClient
 import org.json.JSONObject
 import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.TimeUnit
 
 /**
@@ -38,6 +39,9 @@ data class AgentEvent(
     }
 }
 
+/** Where `motty-host upload` put a file on the host. */
+data class UploadedFile(val path: String, val size: Long)
+
 /** What `motty-host pair --json` reports. */
 data class PairResult(val helperPath: String, val lastEventId: String?)
 
@@ -51,6 +55,8 @@ class HelperMissingException : IOException("motty-host is not installed on this 
 object HostHelper {
     private const val TIMEOUT_SECONDS = 20L
     private const val NOT_FOUND = 127
+    private const val UPLOAD_CHUNK = 32 * 1024
+    private const val UPLOAD_TIMEOUT_SECONDS = 120L
 
     // POSIX sh, run as `sh -c '<script>' motty-host <args>`; it holds no single quotes so it can be
     // quoted for any login shell (bash, zsh, fish) as one argument.
@@ -90,6 +96,58 @@ object HostHelper {
             }
             if (status != 0) throw IOException("motty-host ${args.first()} failed: ${stderr.trim().ifEmpty { "exit $status" }}")
             return stdout
+        }
+    }
+
+    /**
+     * Uploads a file to the host with `motty-host upload` (over the same SSH connection, as an exec
+     * channel with the bytes on stdin) and returns where it landed. [open] gives the bytes; it is
+     * called again if the helper has to be looked up first. [onProgress] gets the bytes sent so far.
+     * More than [maxBytes] is refused before and by the host.
+     */
+    fun upload(
+        client: SSHClient,
+        helperPath: String?,
+        name: String,
+        maxBytes: Long,
+        open: () -> InputStream,
+        onProgress: (sent: Long) -> Unit,
+    ): UploadedFile {
+        val args = listOf("upload", "--name", name, "--max-bytes", maxBytes.toString())
+        client.startSession().use { session ->
+            val command = session.exec(command(helperPath, args))
+            var writeError: IOException? = null
+            try {
+                open().use { input ->
+                    command.outputStream.use { output ->
+                        val buffer = ByteArray(UPLOAD_CHUNK)
+                        var sent = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            sent += count
+                            if (sent > maxBytes) throw IOException("file too large: the limit is ${maxBytes shr 20} MiB")
+                            output.write(buffer, 0, count)
+                            onProgress(sent)
+                        }
+                    }
+                }
+            } catch (e: IOException) {
+                // The helper may have stopped reading because it refused the file: its message is better.
+                writeError = e
+            }
+            val stdout = command.inputStream.readBytes().decodeToString()
+            val stderr = command.errorStream.readBytes().decodeToString()
+            command.join(UPLOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            val status = command.exitStatus
+            if (status == NOT_FOUND) {
+                if (helperPath != null) return upload(client, null, name, maxBytes, open, onProgress)
+                throw HelperMissingException()
+            }
+            if (status != 0) throw IOException("motty-host upload failed: ${stderr.trim().ifEmpty { writeError?.message ?: "exit $status" }}")
+            writeError?.let { throw it }
+            val json = JSONObject(stdout)
+            return UploadedFile(json.getString("path"), json.optLong("size"))
         }
     }
 
