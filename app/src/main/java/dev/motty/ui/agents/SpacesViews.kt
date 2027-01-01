@@ -347,7 +347,8 @@ private fun SpaceCard(space: Workspace, agents: List<Agent>, allAgents: List<Age
                     Modifier
                         .fillMaxWidth()
                         .combinedClickable(onClick = { actions.openSpace(space) }, onLongClick = { menu = true })
-                        .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 6.dp),
+                        .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 6.dp)
+                        .testTag("space-open-${space.key}"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
