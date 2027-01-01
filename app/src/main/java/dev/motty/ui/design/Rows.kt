@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -33,7 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -81,7 +86,7 @@ fun RowDivider(modifier: Modifier = Modifier, inset: Dp = 16.dp) =
  * grey dot that marks sample content; [inactive] the "Not active yet" label of an entry without
  * effect, [partlyActive] the "Partly active" one of a page where only some entries work.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun ListRow(
     title: String,
@@ -102,12 +107,18 @@ fun ListRow(
     partlyActive: Boolean = false,
 ) {
     val clickable = onClick != null || onLongClick != null
+    // ListItem measures the trailing side first; unbounded, a long value squeezed the title to one
+    // letter per line. The value is capped and the label pill wraps below the title.
     ListItem(
         headlineContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MottyType.rowTitle, color = titleColor, modifier = Modifier.weight(1f, fill = false))
-                if (preview) PreviewMarker(Modifier.padding(start = 8.dp))
-                if (inactive || partlyActive) NotActiveLabel(Modifier.padding(start = 8.dp), partly = !inactive)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, style = MottyType.rowTitle, color = titleColor, modifier = Modifier.testTag(ROW_TITLE_TAG))
+                if (preview) PreviewMarker()
+                if (inactive || partlyActive) NotActiveLabel(partly = !inactive)
             }
         },
         modifier = modifier
@@ -134,7 +145,14 @@ fun ListRow(
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (value != null) {
-                    Text(value, style = MottyType.rowTitle, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        value,
+                        style = MottyType.rowTitle.copy(textAlign = TextAlign.End),
+                        color = valueColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = MAX_VALUE_WIDTH),
+                    )
                 }
                 if (badge != null) Badge(badge, Modifier.padding(start = 8.dp))
                 when {
@@ -151,6 +169,12 @@ fun ListRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
 }
+
+/** Widest a [ListRow]'s value may get, so the title keeps room on a narrow phone. */
+private val MAX_VALUE_WIDTH = 128.dp
+
+/** Test tag of a [ListRow]'s title, for the narrow-width checks. */
+const val ROW_TITLE_TAG = "row-title"
 
 /** A row whose only control is a switch; tapping the row toggles it too. */
 @Composable

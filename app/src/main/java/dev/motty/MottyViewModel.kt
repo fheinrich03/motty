@@ -203,6 +203,13 @@ class MottyViewModel(app: Application) : AndroidViewModel(app) {
         hosts = hostRepository.all().sortedBy { it.label.lowercase() }
     }
 
+    /** Reads hosts, keys and the Home style again after an import wrote them. */
+    fun reloadAfterImport() {
+        refreshHosts()
+        keys = keyRepository.all()
+        homeStyleState = prefs.homeStyle
+    }
+
     private val qrPairing = QrPairing(hostRepository, keyRepository, knownHosts)
 
     var pairing by mutableStateOf<PairingState>(PairingState.Idle)

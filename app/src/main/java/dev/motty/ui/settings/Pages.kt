@@ -2,6 +2,7 @@ package dev.motty.ui.settings
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -9,8 +10,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
@@ -22,7 +25,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -39,21 +41,16 @@ import dev.motty.ui.design.PARTLY_ACTIVE
 /**
  * Settings pages that are built from data. A row bound to an [AppSettings] value or a working
  * screen is active; every other row has no effect yet and carries the "Not active yet" label.
- * [status] follows from the rows, so Settings › Help › Preview features always matches them.
+ * [status] follows from the rows, so Settings › Preview features always matches them.
  */
 enum class Page(val title: String, val moshi: String) {
-    SETUP_GUIDE("Setup guide", "Settings › Setup Guide"),
-    NOTIFICATIONS("Notifications", "Settings › Notifications"),
-    SIDEBAR("Sidebar", "Settings › Agents › Sidebar"),
-    CHAT_VIEW("Chat View", "Settings › Chat View"),
+    SETUP_PUSH("Agent setup & push", "Settings › Setup Guide and Notifications"),
+    CHAT_VIEW("Chat View", "Settings › Chat View and Agents › Sidebar"),
     CHIEF("Chief", "Settings › Chief"),
-    VOICE("Voice", "Settings › Voice"),
-    GESTURES("Gestures", "Settings › Gestures"),
-    HARDWARE_KEYBOARD("External keyboard", "Settings › Input › External Keyboard"),
-    ADVANCED("Advanced", "Settings › Advanced"),
+    INPUT("Keys, gestures & voice", "Settings › Gestures, Voice and External Keyboard"),
+    TERMINAL("Terminal", "Settings › Advanced and Security"),
     APPEARANCE("Appearance", "Settings › Theme, Fonts & Size"),
-    SUPPORT("Support", "Settings › Help › Support"),
-    WHATS_NEW("What's new", "Settings › Help › What's New"),
+    HELP("Help & about", "Settings › Help: Documentation, Support, What's New"),
     PREVIEW_FEATURES("Preview features", "motty only: what is sample data or not active yet"),
     HOST_AGENTS("Agents", "Host › Agents"),
     HOST_OPTIONS("Options", "Host › Options"),
@@ -157,7 +154,7 @@ private fun notActive(what: String): (PageActions) -> Unit = { it.toast("$NOT_AC
 private const val REPO_URL = "https://github.com/fheinrich03/motty"
 
 fun pageSections(page: Page): List<PageSection> = when (page) {
-    Page.SETUP_GUIDE -> listOf(
+    Page.SETUP_PUSH -> listOf(
         PageSection(
             "Install motty-host",
             listOf(
@@ -177,8 +174,16 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
                     "Then add the computer as a host with a key login and connect once. Enable push for it to pair: " +
                         "motty registers a push endpoint and runs motty-host pair over SSH. Restart running agents so they load the hooks.",
                 ),
-                PageRow.Nav("Agent push per host", icon = Icons.Filled.Notifications, active = true) { it.openPush() },
             ),
+        ),
+        PageSection(
+            "Push",
+            listOf(
+                PageRow.Nav("Agent push per host", "ntfy / UnifiedPush", Icons.Filled.Notifications, active = true) { it.openPush() },
+                PageRow.Choice("While motty is open", options = listOf("Alert", "Quiet", "Off")),
+                PageRow.Action("Webhook & token", Icons.Filled.ContentCopy, run = notActive("show the push endpoint and test it")),
+            ),
+            footer = "motty-host wakes this phone, motty fetches the event over SSH. What a tap on an agent opens is set under Home.",
         ),
         PageSection(
             "In the terminal",
@@ -186,42 +191,6 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
                 PageRow.Toggle("Use web preview", shown = true),
                 PageRow.Toggle("Use diff view", shown = true),
                 PageRow.Toggle("Hide motty-host-only buttons", hint = "Hides Diff and Preview on hosts without motty-host"),
-            ),
-        ),
-    )
-    Page.NOTIFICATIONS -> listOf(
-        PageSection(
-            "Push",
-            listOf(
-                PageRow.Nav("Agent push per host", "ntfy / UnifiedPush", Icons.Filled.Notifications, active = true) { it.openPush() },
-            ),
-            footer = "motty-host wakes this phone, motty fetches the event over SSH.",
-        ),
-        PageSection(
-            "When I tap an agent",
-            listOf(PageRow.Choice("Open in", AppSettings.tapOpens, icon = Icons.Filled.TouchApp)),
-            footer = "Applies to the inbox and Spaces. A tap on a notification always opens its session.",
-        ),
-        PageSection(
-            "While motty is open",
-            listOf(PageRow.Choice("Alerts", options = listOf("Alert", "Quiet", "Off"))),
-            footer = "Quiet will show a short message at the top instead of a notification.",
-        ),
-        PageSection(
-            "Developer",
-            listOf(PageRow.Action("Webhook & token", Icons.Filled.ContentCopy, run = notActive("show the push endpoint and test it"))),
-        ),
-    )
-    Page.SIDEBAR -> listOf(
-        PageSection(
-            null,
-            listOf(
-                PageRow.Toggle("Flatten panes"),
-                PageRow.Choice("Sort agents", options = listOf("Status", "Recent", "Name"), icon = Icons.AutoMirrored.Filled.Sort),
-                PageRow.Choice("Sort spaces", options = listOf("Recent", "Name")),
-                PageRow.Toggle("Use tab names"),
-                PageRow.Toggle("Show agent details", shown = true),
-                PageRow.Toggle("Open by default", icon = Icons.AutoMirrored.Filled.ViewSidebar, hint = "On wide screens"),
             ),
         ),
     )
@@ -239,7 +208,18 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
                 PageRow.Toggle("Expand thinking", AppSettings.expandThinking, Icons.Filled.Psychology, "Show Claude's thinking blocks, opened"),
                 PageRow.Choice("Tool calls", AppSettings.toolCalls),
             ),
-            footer = "Chat View works for Claude Code in tmux sessions on hosts with motty-host.",
+            footer = "Chat View works for Claude Code in tmux and herdr sessions on hosts with motty-host.",
+        ),
+        PageSection(
+            "Sidebar",
+            listOf(
+                PageRow.Toggle("Flatten panes"),
+                PageRow.Choice("Sort agents", options = listOf("Status", "Recent", "Name"), icon = Icons.AutoMirrored.Filled.Sort),
+                PageRow.Choice("Sort spaces", options = listOf("Recent", "Name")),
+                PageRow.Toggle("Use tab names"),
+                PageRow.Toggle("Show agent details", shown = true),
+                PageRow.Toggle("Open by default", icon = Icons.AutoMirrored.Filled.ViewSidebar, hint = "On wide screens"),
+            ),
         ),
     )
     Page.CHIEF -> listOf(
@@ -251,70 +231,46 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
             ),
         ),
     )
-    Page.VOICE -> listOf(
+    Page.INPUT -> listOf(
         PageSection(
-            "Dictation",
+            "Keys",
             listOf(
-                PageRow.Action("Test transcription", Icons.Filled.Mic, run = notActive("record and transcribe a short sample")),
-                PageRow.Toggle("Auto send", hint = "Press Enter after the transcript"),
-                PageRow.Choice("Speech engine", options = listOf("On device", "Whisper (download)", "Android speech services")),
-                PageRow.Choice("Language", options = listOf("Automatic", "English", "Deutsch")),
-                PageRow.Nav("Word replacements", open = notActive("edit heard-as / replace-with pairs")),
+                PageRow.Nav("Volume keys", "In Toolbar & shortcuts", Icons.Filled.Vibration, active = true) { it.open(Route.Toolbar) },
+                PageRow.Toggle("Hide toolbar with an external keyboard", icon = Icons.Filled.Keyboard, shown = true),
+                PageRow.Toggle("Alt as Meta", shown = true),
+                PageRow.Action("Keyboard shortcuts", run = notActive("show shortcuts such as Ctrl Shift K")),
             ),
+            footer = "An external keyboard already types into the terminal.",
         ),
         PageSection(
-            "Read aloud",
-            listOf(
-                PageRow.Action("Test read aloud", Icons.AutoMirrored.Filled.VolumeUp, run = notActive("read the last reply aloud")),
-                PageRow.Choice("Voice", options = listOf("On this phone", "Custom endpoint")),
-            ),
-        ),
-        PageSection(
-            "Input",
-            listOf(
-                PageRow.Toggle("Use composer", hint = "Collect text, voice and images, then send them as one message", shown = true),
-                PageRow.Toggle("Send presses Enter", shown = true),
-            ),
-        ),
-    )
-    Page.GESTURES -> listOf(
-        PageSection(
-            "Terminal",
+            "Gestures",
             listOf(
                 PageRow.Choice("Tap", options = listOf("No action", "Focus terminal", "Send Escape")),
                 PageRow.Choice("Double tap", options = listOf("Paste", "Open sidebar", "No action")),
                 PageRow.Choice("Swipe", options = listOf("Switch tmux window", "Open sidebar", "No action")),
                 PageRow.Choice("Two-finger swipe", options = listOf("Switch pane", "No action")),
                 PageRow.Choice("Pinch", options = listOf("Font size", "Pane zoom")),
+                PageRow.Choice("Swipe up on the toolbar", options = listOf("Minimize", "Open sidebar", "No action")),
+                PageRow.Choice("Swipe down on the toolbar", options = listOf("Hide keyboard", "No action")),
             ),
             footer = "Today a swipe scrolls, a long press selects text and a tap focuses the terminal.",
         ),
         PageSection(
-            "Toolbar swipes",
+            "Voice",
             listOf(
-                PageRow.Choice("Swipe up", options = listOf("Minimize", "Open sidebar", "No action")),
-                PageRow.Choice("Swipe down", options = listOf("Hide keyboard", "No action")),
-            ),
-        ),
-        PageSection(
-            "Hardware",
-            listOf(
-                PageRow.Nav("Volume keys", "In Toolbar & shortcuts", Icons.Filled.Vibration, active = true) { it.open(Route.Toolbar) },
+                PageRow.Action("Test transcription", Icons.Filled.Mic, run = notActive("record and transcribe a short sample")),
+                PageRow.Toggle("Auto send", hint = "Press Enter after the transcript"),
+                PageRow.Choice("Speech engine", options = listOf("On device", "Whisper (download)", "Android speech services")),
+                PageRow.Choice("Language", options = listOf("Automatic", "English", "Deutsch")),
+                PageRow.Nav("Word replacements", open = notActive("edit heard-as / replace-with pairs")),
+                PageRow.Action("Test read aloud", Icons.AutoMirrored.Filled.VolumeUp, run = notActive("read the last reply aloud")),
+                PageRow.Choice("Read-aloud voice", options = listOf("On this phone", "Custom endpoint")),
+                PageRow.Toggle("Use composer", hint = "Collect text, voice and images, then send them as one message", shown = true),
+                PageRow.Toggle("Send presses Enter", shown = true),
             ),
         ),
     )
-    Page.HARDWARE_KEYBOARD -> listOf(
-        PageSection(
-            null,
-            listOf(
-                PageRow.Toggle("Auto-hide toolbar", icon = Icons.Filled.Keyboard, shown = true),
-                PageRow.Toggle("Alt as Meta", shown = true),
-                PageRow.Action("Keyboard shortcuts", run = notActive("show shortcuts such as Ctrl Shift K")),
-            ),
-            footer = "An external keyboard already types into the terminal.",
-        ),
-    )
-    Page.ADVANCED -> listOf(
+    Page.TERMINAL -> listOf(
         PageSection(
             "Connection",
             listOf(
@@ -325,6 +281,7 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
                 ),
                 PageRow.Toggle("Keep alive in background", hint = "Always on today, through the session notification", shown = true),
                 PageRow.Toggle("Mosh wake probe", shown = true),
+                PageRow.Toggle("Export MOTTY_CLIENT=1", icon = Icons.Filled.Terminal),
             ),
         ),
         PageSection(
@@ -333,16 +290,20 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
             footer = "At 1× the text follows the finger line by line. tmux and herdr scroll in steps of a few lines.",
         ),
         PageSection(
-            "Environment",
-            listOf(PageRow.Toggle("Export MOTTY_CLIENT=1", icon = Icons.Filled.Terminal)),
+            "Cursor",
+            listOf(PageRow.Choice("Style", options = listOf("Block", "Underline", "Bar")), PageRow.Toggle("Blink", shown = true)),
         ),
         PageSection(
             "Recent directories",
             listOf(PageRow.Toggle("Detect on connect", shown = true), PageRow.Action("Clear", run = notActive("forget recent directories"))),
         ),
         PageSection(
-            "Cursor",
-            listOf(PageRow.Choice("Style", options = listOf("Block", "Underline", "Bar")), PageRow.Toggle("Blink", shown = true)),
+            "Security",
+            listOf(
+                PageRow.Toggle("Biometrics for keys", icon = Icons.Filled.Fingerprint),
+                PageRow.Toggle("Biometrics on resume", icon = Icons.Filled.Lock),
+            ),
+            footer = "motty keeps SSH keys encrypted with the Android Keystore.",
         ),
     )
     Page.APPEARANCE -> listOf(
@@ -356,41 +317,40 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
             ),
         ),
         PageSection(
-            "Terminal text",
+            "Text",
             listOf(
-                PageRow.Choice("Size", AppSettings.terminalTextSize, icon = Icons.Filled.FormatSize),
-                PageRow.Choice("Font", options = listOf("Monospace (system)", "JetBrains Mono", "Iosevka"), icon = Icons.Filled.FontDownload),
+                PageRow.Choice("Terminal text size", AppSettings.terminalTextSize, icon = Icons.Filled.FormatSize),
+                PageRow.Choice("Chat View text size", AppSettings.chatTextSize, icon = Icons.Filled.FormatSize),
+                PageRow.Choice("Terminal font", options = listOf("Monospace (system)", "JetBrains Mono", "Iosevka"), icon = Icons.Filled.FontDownload),
+                PageRow.Action("Import font…", Icons.Filled.Add, run = notActive("import a TTF or OTF file")),
             ),
         ),
-        PageSection("Chat View text", listOf(PageRow.Choice("Size", AppSettings.chatTextSize, icon = Icons.Filled.FormatSize))),
-        PageSection(null, listOf(PageRow.Action("Import font…", Icons.Filled.Add, run = notActive("import a TTF or OTF file")))),
     )
-    Page.SUPPORT -> listOf(
+    Page.HELP -> listOf(
         PageSection(
             null,
             listOf(
-                PageRow.Paragraph("Report a bug on GitHub. Nothing is sent from the app; paste the diagnostic info into the issue."),
+                PageRow.Nav("Documentation", "README on GitHub", Icons.AutoMirrored.Filled.MenuBook, active = true) { it.openUrl("$REPO_URL#readme") },
                 PageRow.Action("Open an issue on GitHub", Icons.Filled.BugReport, active = true) { it.openUrl("$REPO_URL/issues/new") },
                 PageRow.Action("Copy diagnostic info", Icons.Filled.ContentCopy, active = true) { it.copyDiagnostics() },
+                PageRow.Nav("Open-source licenses", icon = Icons.Filled.Gavel, active = true) { it.openAbout() },
             ),
+            footer = "Nothing is sent from the app; paste the diagnostic info into the issue.",
         ),
         PageSection(
             "Logs",
             listOf(PageRow.Toggle("Connection log", shown = true), PageRow.Toggle("Keyboard log")),
         ),
-    )
-    Page.WHATS_NEW -> listOf(
         PageSection(
-            "This build",
+            "What's new in this build",
             listOf(
-                PageRow.Paragraph("Settings work: every entry that does nothing yet says \"$NOT_ACTIVE\", and your choices are kept across restarts."),
+                PageRow.Paragraph("Settings are tidier: fewer sections, Appearance holds theme and text, Help holds everything about motty."),
+                PageRow.Paragraph("Export & import moves settings, hosts, trusted host keys and SSH keys to another device in one encrypted file."),
                 PageRow.Paragraph(
                     "Chat View for Claude Code: the Chat View key in the terminal's toolbar switches a session between terminal and chat; " +
                         "Settings › Chat View › Show as Chat makes chat the default.",
                 ),
-                PageRow.Paragraph("Spaces and the terminal sidebar show your hosts' real tmux sessions and agents, no more samples."),
-                PageRow.Paragraph("The inbox lists the real agents on your hosts from motty-host; allow or deny Claude Code's prompts and reply from the phone."),
-                PageRow.Paragraph("herdr works as a multiplexer next to tmux."),
+                PageRow.Paragraph("The inbox, Spaces and the terminal sidebar show your hosts' real tmux and herdr sessions and agents."),
             ),
         ),
     )
@@ -435,7 +395,7 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
                         "motty-host pair over SSH. The inbox needs a key login and a trusted host key.",
                 ),
                 PageRow.Nav("Set up push", icon = Icons.Filled.Notifications, active = true) { it.openPush() },
-                PageRow.Nav("Open the setup guide", icon = Icons.Filled.Refresh, active = true) { it.open(Route.SettingsPage(Page.SETUP_GUIDE)) },
+                PageRow.Nav("Open the setup guide", icon = Icons.Filled.Refresh, active = true) { it.open(Route.SettingsPage(Page.SETUP_PUSH)) },
             ),
         ),
     )
@@ -473,8 +433,7 @@ private fun previewFeatures(): List<PageSection> = listOf(
             PageRow.Info("Agent menu: mute, Chief, rename, new pane, hand off, move, close", NOT_ACTIVE),
             PageRow.Info("Workspace menus: new agent, new tab, rename, close, Git", NOT_ACTIVE),
             PageRow.Info("Host: test connection, routes, agents, options, doctor", NOT_ACTIVE),
-            PageRow.Info("Biometrics for keys and on resume", NOT_ACTIVE),
-            PageRow.Info("Start: keep screen on, sessions as list, combine sessions", NOT_ACTIVE),
+            PageRow.Info("Home: keep screen on, sessions as list, combine sessions", NOT_ACTIVE),
         ),
     ),
     PageSection(

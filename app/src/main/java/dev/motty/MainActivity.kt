@@ -57,6 +57,7 @@ import dev.motty.ui.settings.HostsScreen
 import dev.motty.ui.settings.PageActions
 import dev.motty.ui.settings.SettingsPageScreen
 import dev.motty.ui.settings.SettingsScreen
+import dev.motty.ui.settings.TransferScreen
 import dev.motty.ui.settings.UpdatesScreen
 import dev.motty.update.Updater
 import dev.motty.ui.settings.transport
@@ -225,7 +226,6 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
             hostCount = model.hosts.size,
             keyCount = model.keys.size,
             onOpen = nav::push,
-            onAbout = actions::openAbout,
             onBack = back,
             startValue = if (model.homeStyle == HomeStyle.AGENT) "Agent-focused" else "Terminal-focused",
         )
@@ -276,6 +276,7 @@ private fun RouteContent(model: MottyViewModel, route: Route, actions: PageActio
         }
         Route.HomeSettings -> HomeSettingsScreen(style = model.homeStyle, onStyle = { model.homeStyle = it }, onBack = back)
         Route.Updates -> UpdatesScreen(onBack = back)
+        Route.Transfer -> TransferScreen(onImported = model::reloadAfterImport, onBack = back)
         is Route.SettingsPage -> SettingsPageScreen(route, actions, onBack = back)
         Route.Inbox -> InboxScreen(
             onOpen = { openAgent(model, context, it) },

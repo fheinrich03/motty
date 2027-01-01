@@ -95,7 +95,7 @@ import dev.motty.ui.settings.HostRow
 import dev.motty.data.AppSettings
 import dev.motty.ui.settings.transport
 
-/** Home in the style chosen under Settings › Start. */
+/** Home in the style chosen under Settings › Home. */
 @Composable
 fun HomeScreen(model: MottyViewModel) {
     when (model.homeStyle) {
@@ -104,7 +104,7 @@ fun HomeScreen(model: MottyViewModel) {
     }
 }
 
-/** What tapping an agent opens, chosen under Settings › Start › Tap opens. */
+/** What tapping an agent opens, chosen under Settings › Home › Tapping an agent. */
 enum class TapOpens(val label: String, val hint: String) {
     DETAILS("Details first", "The agent's details in a sheet"),
     SESSION("Straight to the session", "Its terminal or Chat View"),

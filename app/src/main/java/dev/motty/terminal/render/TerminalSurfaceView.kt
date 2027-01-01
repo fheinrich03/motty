@@ -80,7 +80,7 @@ class TerminalSurfaceView(context: Context, textSizeSp: Float = DEFAULT_TEXT_SIZ
         }
     }
 
-    /** Settings › Advanced › Scroll speed: rows per finger distance, 1 for one row per cell height. */
+    /** Settings › Terminal › Scroll speed: rows per finger distance, 1 for one row per cell height. */
     private val scrollFactor get() = AppSettings.scrollSpeed.label.removeSuffix("×").toFloat()
 
     private fun stopFling() {

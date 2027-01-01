@@ -49,10 +49,13 @@ sealed class Route(val title: String, val moshi: String, val status: Status) {
 
     data object Toolbar : Route("Toolbar & shortcuts", "Settings › Toolbar / Shortcuts", Status.REAL)
 
-    data object HomeSettings : Route("Start", "Settings › General › Start", Status.PARTLY)
+    data object HomeSettings : Route("Home", "Settings › General › Start", Status.PARTLY)
 
     /** Install stable releases and, if wanted, snapshots from GitHub. */
     data object Updates : Route("Updates", "motty only: in-app updates from GitHub releases", Status.REAL)
+
+    /** Move settings, hosts, trusted host keys and SSH keys to another device in one encrypted file. */
+    data object Transfer : Route("Export & import", "motty only: encrypted export instead of sync", Status.REAL)
 
     data class SettingsPage(val page: Page) : Route(page.title, page.moshi, page.status)
 
@@ -79,6 +82,7 @@ sealed class Route(val title: String, val moshi: String, val status: Status) {
             add(Toolbar)
             add(HomeSettings)
             add(Updates)
+            add(Transfer)
             Page.entries.forEach { add(SettingsPage(it)) }
         }
     }

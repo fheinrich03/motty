@@ -54,7 +54,7 @@ fun PreviewMarker(modifier: Modifier = Modifier) {
 /**
  * Marks a setting, button or menu item that has no effect yet: a small grey "Not active yet" pill.
  * With [partly], a page or group where only some entries work says "Partly active" instead.
- * Settings › Help › Preview features lists every page that carries it.
+ * Settings › Preview features lists every page that carries it.
  */
 @Composable
 fun NotActiveLabel(modifier: Modifier = Modifier, partly: Boolean = false) {

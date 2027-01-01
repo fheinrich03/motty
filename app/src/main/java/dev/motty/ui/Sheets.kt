@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -229,31 +230,7 @@ private fun ChiefSetupSheet(model: MottyViewModel) {
             }
         }
         SectionLabel("Agent")
-        FlowRow(
-            Modifier.padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            maxItemsInEachRow = 2,
-        ) {
-            for (option in AgentKind.entries) {
-                val selected = option == kind
-                Row(
-                    Modifier
-                        .weight(1f)
-                        .clip(MottyShapes.card)
-                        .background(if (selected) MottyColors.accentContainer else MottyColors.card)
-                        .then(if (selected) Modifier.border(1.dp, MottyColors.accent, MottyShapes.card) else Modifier)
-                        .clickable { kind = option }
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AgentAvatar(option)
-                    Spacer(Modifier.width(10.dp))
-                    Text(option.label, style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = MottyColors.text, modifier = Modifier.weight(1f))
-                    if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = MottyColors.accent, modifier = Modifier.size(18.dp))
-                }
-            }
-        }
+        ChiefAgentChooser(kind, onSelect = { kind = it })
         SectionLabel("Run in")
         CardGroup {
             runIn.forEachIndexed { index, multiplexer ->
@@ -280,6 +257,53 @@ private fun ChiefSetupSheet(model: MottyViewModel) {
             ListRow("Customize", icon = Icons.Outlined.Tune, onClick = { model.nav.push(Route.SettingsPage(Page.CHIEF)) })
         }
         Spacer(Modifier.size(8.dp))
+    }
+}
+
+/** The Chief's agent, two cards per line; each name stays on one line whichever card is chosen. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ChiefAgentChooser(kind: AgentKind, onSelect: (AgentKind) -> Unit) {
+    FlowRow(
+        Modifier.padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        maxItemsInEachRow = 2,
+    ) {
+        for (option in AgentKind.entries) {
+            val selected = option == kind
+            // The check sits in the corner, so the name keeps its width and one line either way
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(MottyShapes.card)
+                    .background(if (selected) MottyColors.accentContainer else MottyColors.card)
+                    .then(if (selected) Modifier.border(1.dp, MottyColors.accent, MottyShapes.card) else Modifier)
+                    .clickable { onSelect(option) },
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AgentAvatar(option)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        option.label,
+                        style = MottyType.rowTitle.copy(fontWeight = FontWeight.SemiBold),
+                        color = MottyColors.text,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("chief-agent-${option.name}"),
+                    )
+                }
+                if (selected) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = "Selected",
+                        tint = MottyColors.accent,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(14.dp),
+                    )
+                }
+            }
+        }
     }
 }
 

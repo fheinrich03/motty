@@ -12,8 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -52,17 +52,23 @@ import dev.motty.ui.design.toast
 fun SettingsPageScreen(route: Route.SettingsPage, actions: PageActions, onBack: () -> Unit) {
     val sections = pageSections(route.page)
     PageScaffold(route.title, onBack = onBack) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-            itemsIndexed(sections) { _, section ->
-                if (section.title != null) SectionLabel(section.title) else Spacer(Modifier.height(12.dp))
-                CardGroup(footer = section.footer) {
-                    section.rows.forEachIndexed { index, row ->
-                        if (index > 0) RowDivider()
-                        PageRowView(row, actions)
-                    }
-                }
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            PageSectionsView(sections, actions)
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+}
+
+/** The sections of a page, one card each; a plain column, so every row is laid out at once. */
+@Composable
+fun PageSectionsView(sections: List<PageSection>, actions: PageActions) {
+    for (section in sections) {
+        if (section.title != null) SectionLabel(section.title) else Spacer(Modifier.height(12.dp))
+        CardGroup(footer = section.footer) {
+            section.rows.forEachIndexed { index, row ->
+                if (index > 0) RowDivider()
+                PageRowView(row, actions)
             }
-            item { Spacer(Modifier.height(32.dp)) }
         }
     }
 }

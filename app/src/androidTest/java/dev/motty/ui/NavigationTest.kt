@@ -123,11 +123,11 @@ class NavigationTest {
     @Test
     fun settingsTapThroughAndBack() {
         rule.onNodeWithContentDescription("Settings").performClick()
-        rule.onNodeWithText("Toolbar").performScrollTo().performClick()
+        rule.onNodeWithText("Toolbar & shortcuts").performScrollTo().performClick()
         assertEquals(Route.Toolbar, model.nav.current)
         pressBack()
         assertEquals(Route.Settings, model.nav.current)
-        rule.onNodeWithText("Start").performScrollTo().performClick()
+        rule.onNodeWithText("Home").performScrollTo().performClick()
         rule.onNodeWithTag("style-agent").performClick()
         assertEquals(HomeStyle.AGENT, model.homeStyle)
         pressBack()

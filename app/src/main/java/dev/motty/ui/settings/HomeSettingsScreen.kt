@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import dev.motty.data.AppSettings
 import dev.motty.data.BoolSetting
 import dev.motty.data.HomeStyle
+import dev.motty.nav.Route
 import dev.motty.ui.design.AccentSwitch
 import dev.motty.ui.design.CardGroup
 import dev.motty.ui.design.Footnote
@@ -52,10 +53,10 @@ import dev.motty.ui.design.SectionLabel
 import dev.motty.ui.design.Text
 import dev.motty.ui.home.TapOpens
 
-/** Settings › Start: which Home to show, general options and how the inbox behaves. */
+/** Settings › Home: which Home to show, what a tap on an agent opens and what Home shows. */
 @Composable
 fun HomeSettingsScreen(style: HomeStyle, onStyle: (HomeStyle) -> Unit, onBack: () -> Unit) {
-    PageScaffold("Start", onBack = onBack) { padding ->
+    PageScaffold(Route.HomeSettings.title, onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             SectionLabel("Style")
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -75,35 +76,31 @@ fun HomeSettingsScreen(style: HomeStyle, onStyle: (HomeStyle) -> Unit, onBack: (
                 ) { TerminalMock() }
             }
             Footnote("Add and edit hosts in Settings › Hosts, whichever Home you use.", Modifier.padding(16.dp))
-            SectionLabel("General")
-            CardGroup {
-                InactiveToggle("Keep screen on", Icons.Outlined.LightMode, subtitle = "Screen stays on while Home is open")
-                RowDivider()
-                SettingToggle(AppSettings.chiefButton, "Chief", Icons.Outlined.EmojiEvents, subtitle = "The chat button on Home (the Chief itself is sample data)")
-            }
-            SectionLabel("Inbox")
+            SectionLabel("Tapping an agent")
             CardGroup(footer = "Applies to the inbox and Spaces. A tap on a notification always opens its session.") {
                 ChoiceRow(
-                    "Tap opens",
+                    "Opens",
                     TapOpens.entries.map { it.label },
                     selected = TapOpens.current.ordinal,
                     onSelect = { AppSettings.tapOpens.value = it },
                     icon = Icons.Outlined.TouchApp,
                 )
             }
-            SectionLabel("Terminal-focused Home")
+            SectionLabel("On Home")
             CardGroup {
-                InactiveToggle("Sessions as list", Icons.AutoMirrored.Outlined.List)
+                SettingToggle(AppSettings.chiefButton, "Chief button", Icons.Outlined.EmojiEvents, subtitle = "The chat button on Home (the Chief itself is sample data)")
                 RowDivider()
-                InactiveToggle("Combine sessions", Icons.Outlined.Layers)
-            }
-            SectionLabel("Header icons")
-            CardGroup {
-                SettingToggle(AppSettings.headerDevices, "Devices", Icons.Outlined.PhoneAndroid)
+                SettingToggle(AppSettings.headerDevices, "Devices icon", Icons.Outlined.PhoneAndroid)
                 RowDivider()
-                SettingToggle(AppSettings.headerWebServers, "Web servers", Icons.Outlined.Language)
+                SettingToggle(AppSettings.headerWebServers, "Web servers icon", Icons.Outlined.Language)
                 RowDivider()
-                SettingToggle(AppSettings.headerInbox, "Inbox (Terminal-focused)", Icons.Outlined.Inbox)
+                SettingToggle(AppSettings.headerInbox, "Inbox icon", Icons.Outlined.Inbox, subtitle = "Terminal-focused Home")
+                RowDivider()
+                InactiveToggle("Keep screen on", Icons.Outlined.LightMode, subtitle = "Screen stays on while Home is open")
+                RowDivider()
+                InactiveToggle("Sessions as list", Icons.AutoMirrored.Outlined.List, subtitle = "Terminal-focused Home")
+                RowDivider()
+                InactiveToggle("Combine sessions", Icons.Outlined.Layers, subtitle = "Terminal-focused Home")
             }
             Spacer(Modifier.height(32.dp))
         }

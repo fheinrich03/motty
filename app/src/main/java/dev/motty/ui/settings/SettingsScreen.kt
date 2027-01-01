@@ -11,38 +11,27 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.automirrored.outlined.ViewSidebar
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Dns
-import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.ImportExport
 import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.KeyboardAlt
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Mail
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Science
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SystemUpdate
-import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
-import dev.motty.data.AppSettings
-import dev.motty.nav.Status
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.motty.data.AppSettings
 import dev.motty.nav.Route
-import dev.motty.ui.design.AccentSwitch
+import dev.motty.nav.Status
 import dev.motty.ui.design.CardGroup
 import dev.motty.ui.design.ListRow
 import dev.motty.ui.design.MottyColors
@@ -53,22 +42,19 @@ import dev.motty.ui.design.SectionLabel
 import dev.motty.ui.design.Text
 
 /**
- * The settings root in Moshi's order: connections, terminal, agents, input, security, general,
- * help. Pages and switches without effect yet carry the "Not active yet" label.
+ * The settings root: four sections, and every row opens one page. Pages with entries that do
+ * nothing yet carry the "Not active yet" label.
  */
 @Composable
 fun SettingsScreen(
     hostCount: Int,
     keyCount: Int,
     onOpen: (Route) -> Unit,
-    onAbout: () -> Unit,
     onBack: () -> Unit,
     startValue: String = "",
 ) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
-    fun page(page: Page) = onOpen(Route.SettingsPage(page))
     PageScaffold(Route.Settings.title, onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             SectionLabel("Connections")
@@ -76,52 +62,41 @@ fun SettingsScreen(
                 ListRow("Hosts", icon = Icons.Outlined.Dns, value = hostCount.toString(), onClick = { onOpen(Route.Hosts) })
                 RowDivider()
                 ListRow("SSH keys", icon = Icons.Outlined.Key, value = keyCount.toString(), onClick = { onOpen(Route.Keys) })
-            }
-
-            SectionLabel("Terminal")
-            CardGroup {
-                PageLink(Page.APPEARANCE, Icons.Outlined.Palette, onOpen, subtitle = "Theme, fonts and text size")
                 RowDivider()
-                PageLink(Page.ADVANCED, Icons.Outlined.Tune, onOpen)
+                ListRow(
+                    Route.Transfer.title,
+                    icon = Icons.Outlined.ImportExport,
+                    subtitle = "Move settings, hosts and keys to another device",
+                    onClick = { onOpen(Route.Transfer) },
+                )
             }
 
             SectionLabel("Agents")
             CardGroup {
-                PageLink(Page.SETUP_GUIDE, Icons.Outlined.Build, onOpen)
+                PageLink(Page.SETUP_PUSH, Icons.Outlined.Build, onOpen, subtitle = "Install motty-host, push per host")
                 RowDivider()
-                PageLink(Page.NOTIFICATIONS, Icons.Outlined.Notifications, onOpen, subtitle = "Agent push per host")
-                RowDivider()
-                PageLink(Page.CHAT_VIEW, Icons.AutoMirrored.Outlined.Chat, onOpen, subtitle = if (AppSettings.showAsChat.value) "Claude Code opens as chat" else "Claude Code opens in the terminal")
-                RowDivider()
-                PageLink(Page.SIDEBAR, Icons.AutoMirrored.Outlined.ViewSidebar, onOpen)
+                PageLink(
+                    Page.CHAT_VIEW,
+                    Icons.AutoMirrored.Outlined.Chat,
+                    onOpen,
+                    subtitle = if (AppSettings.showAsChat.value) "Claude Code opens as chat" else "Claude Code opens in the terminal",
+                )
             }
 
-            SectionLabel("Input")
+            SectionLabel("App")
             CardGroup {
-                ListRow("Toolbar", icon = Icons.Outlined.KeyboardAlt, subtitle = "Keys, D-pad, volume keys", onClick = { onOpen(Route.Toolbar) })
+                ListRow(Route.HomeSettings.title, icon = Icons.Outlined.Home, value = startValue.ifEmpty { null }, onClick = { onOpen(Route.HomeSettings) })
                 RowDivider()
-                ListRow("Shortcuts", icon = Icons.Outlined.Layers, subtitle = "The ✳ panel above the keys", onClick = { onOpen(Route.Toolbar) })
+                PageLink(Page.APPEARANCE, Icons.Outlined.Palette, onOpen, subtitle = "Theme, fonts and text size")
                 RowDivider()
-                PageLink(Page.GESTURES, Icons.Outlined.Gesture, onOpen)
+                PageLink(Page.TERMINAL, Icons.Outlined.Terminal, onOpen, subtitle = "Reconnect, scrolling, cursor, security")
                 RowDivider()
-                PageLink(Page.VOICE, Icons.Outlined.Mic, onOpen)
+                ListRow("Toolbar & shortcuts", icon = Icons.Outlined.KeyboardAlt, subtitle = "Keys, D-pad, volume keys, the ✳ panel", onClick = { onOpen(Route.Toolbar) })
                 RowDivider()
-                PageLink(Page.HARDWARE_KEYBOARD, Icons.Outlined.Keyboard, onOpen)
-            }
-
-            SectionLabel("Security")
-            CardGroup(footer = "motty keeps SSH keys encrypted with the Android Keystore.") {
-                InactiveSwitch("Biometrics for keys", Icons.Outlined.Fingerprint)
-                RowDivider()
-                InactiveSwitch("Biometrics on resume", Icons.Outlined.Shield)
-            }
-
-            SectionLabel("General")
-            CardGroup {
-                ListRow("Start", icon = Icons.Outlined.Home, value = startValue.ifEmpty { null }, onClick = { onOpen(Route.HomeSettings) })
+                PageLink(Page.INPUT, Icons.Outlined.Gesture, onOpen)
                 RowDivider()
                 ListRow(
-                    "Updates",
+                    Route.Updates.title,
                     icon = Icons.Outlined.SystemUpdate,
                     subtitle = if (AppSettings.snapshotUpdates.value) "Stable releases and snapshots" else "Stable releases from GitHub",
                     onClick = { onOpen(Route.Updates) },
@@ -130,15 +105,14 @@ fun SettingsScreen(
 
             SectionLabel("Help")
             CardGroup {
-                ListRow("Documentation", icon = Icons.AutoMirrored.Outlined.MenuBook, subtitle = "README on GitHub", onClick = { uriHandler.openUri(DOCS_URL) })
+                PageLink(Page.HELP, Icons.AutoMirrored.Outlined.HelpOutline, onOpen, subtitle = "Documentation, bug reports, what's new, licenses")
                 RowDivider()
-                PageLink(Page.SUPPORT, Icons.Outlined.Mail, onOpen)
-                RowDivider()
-                PageLink(Page.WHATS_NEW, Icons.Outlined.AutoAwesome, onOpen)
-                RowDivider()
-                ListRow("Preview features", icon = Icons.Outlined.Science, subtitle = "Sample data and what is not active yet", onClick = { page(Page.PREVIEW_FEATURES) })
-                RowDivider()
-                ListRow("Open-source licenses", icon = Icons.AutoMirrored.Outlined.HelpOutline, subtitle = "About motty", onClick = onAbout)
+                ListRow(
+                    Page.PREVIEW_FEATURES.title,
+                    icon = Icons.Outlined.Science,
+                    subtitle = "Sample data and what is not active yet",
+                    onClick = { onOpen(Route.SettingsPage(Page.PREVIEW_FEATURES)) },
+                )
             }
             Text(
                 "Version $version",
@@ -163,12 +137,3 @@ private fun PageLink(page: Page, icon: ImageVector, onOpen: (Route) -> Unit, val
     partlyActive = page.status == Status.PARTLY,
     onClick = { onOpen(Route.SettingsPage(page)) },
 )
-
-/** A switch for a feature that does not exist yet: off, disabled and labelled. */
-@Composable
-private fun InactiveSwitch(label: String, icon: ImageVector) {
-    ListRow(label, icon = icon, inactive = true, trailing = { AccentSwitch(false, null) })
-}
-
-private const val DOCS_URL = "https://github.com/fheinrich03/motty#readme"
-
