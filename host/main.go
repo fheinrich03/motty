@@ -644,6 +644,10 @@ func (a *app) herdrSessions(h *herdrClient, statuses []AgentStatus) []sessionEnt
 		if err != nil {
 			continue
 		}
+		known := statuses
+		if panes, err := h.panes(s.Name); err == nil {
+			known = a.withObservedClaude(s.Name, panes, statuses)
+		}
 		// Where each pane is now: workspace and tab change when a pane moves.
 		type place struct{ workspace, tab, title string }
 		where := map[string]place{}
@@ -656,7 +660,7 @@ func (a *app) herdrSessions(h *herdrClient, statuses []AgentStatus) []sessionEnt
 		}
 		agents := []sessionAgent{}
 		seenPane := map[string]bool{}
-		for _, st := range statuses {
+		for _, st := range known {
 			if st.Herdr == nil || st.Herdr.Session != s.Name || seenPane[st.Herdr.Pane] {
 				continue
 			}

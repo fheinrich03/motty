@@ -245,7 +245,8 @@ func (a *app) findClaude(paneID, sessionName string) (*AgentStatus, Tmux, error)
 
 // findHerdrClaude returns the Claude Code status for a pane of a herdr session, or without a pane
 // the one whose pane has herdr's focus (what an attached client shows), else the newest, and where
-// that pane is now. If herdr cannot be asked, the recorded place is used.
+// that pane is now. If herdr cannot be asked, the recorded place is used. A pane that only herdr
+// knows as Claude Code counts too (see withObservedClaude).
 func (a *app) findHerdrClaude(session, paneID string) (*AgentStatus, Herdr, error) {
 	statuses, err := a.store().statuses()
 	if err != nil {
@@ -258,6 +259,7 @@ func (a *app) findHerdrClaude(session, paneID string) (*AgentStatus, Herdr, erro
 			for _, p := range panes {
 				current[p.PaneID] = p
 			}
+			statuses = a.withObservedClaude(session, panes, statuses)
 		}
 	}
 	var found *AgentStatus

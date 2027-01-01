@@ -261,6 +261,16 @@ type herdrPaneInfo struct {
 	Agent        string `json:"agent"`
 	DisplayAgent string `json:"display_agent"`
 	AgentStatus  string `json:"agent_status"`
+	// AgentSession is the session herdr learned from the agent's own integration: an id, or the
+	// path of its session file. Null for a pane without an agent or before the agent reported one.
+	AgentSession *herdrAgentSession `json:"agent_session"`
+}
+
+type herdrAgentSession struct {
+	Source string `json:"source"`
+	Agent  string `json:"agent"`
+	Kind   string `json:"kind"`
+	Value  string `json:"value"`
 }
 
 // herdrResult unpacks herdr's `{"result":{…}}` answer into result.
