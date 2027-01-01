@@ -340,7 +340,7 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
         PageSection(
             null,
             listOf(
-                PageRow.Nav("Documentation", "README on GitHub", Icons.AutoMirrored.Filled.MenuBook, active = true) { it.openUrl("$REPO_URL#readme") },
+                PageRow.Nav("Documentation", icon = Icons.AutoMirrored.Filled.MenuBook, active = true) { it.openUrl("$REPO_URL#readme") },
                 PageRow.Action("Open an issue on GitHub", Icons.Filled.BugReport, active = true) { it.openUrl("$REPO_URL/issues/new") },
                 PageRow.Action("Copy diagnostic info", Icons.Filled.ContentCopy, active = true) { it.copyDiagnostics() },
                 PageRow.Nav("Open-source licenses", icon = Icons.Filled.Gavel, active = true) { it.openAbout() },

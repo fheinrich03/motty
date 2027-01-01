@@ -2,12 +2,14 @@ package dev.motty.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -69,7 +71,7 @@ class NarrowSettingsTest {
         var screen by mutableStateOf(Screen.ROOT)
         rule.setContent {
             MottyTheme {
-                Box(Modifier.width(NARROW)) {
+                Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(NARROW)) {
                     val current = page
                     when {
                         current != null -> Column(Modifier.verticalScroll(rememberScrollState())) { PageSectionsView(pageSections(current), NoActions) }
@@ -94,7 +96,7 @@ class NarrowSettingsTest {
     fun chiefAgentNamesStayOnOneLine() {
         var chosen by mutableStateOf(AgentKind.CLAUDE)
         rule.setContent {
-            MottyTheme { Box(Modifier.width(NARROW)) { ChiefAgentChooser(chosen, onSelect = { chosen = it }) } }
+            MottyTheme { Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(NARROW)) { ChiefAgentChooser(chosen, onSelect = { chosen = it }) } }
         }
         val widths = AgentKind.entries.associateWith { mutableSetOf<Int>() }
         for (selected in AgentKind.entries) {
@@ -132,7 +134,7 @@ class NarrowSettingsTest {
     }
 
     private companion object {
-        // A small phone; the Chief sheet too
+        // A small phone, whatever the emulator's own width (the CI one has 320 dp)
         val NARROW = 360.dp
         const val MIN_CHARS_PER_LINE = 8
     }
