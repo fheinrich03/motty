@@ -49,8 +49,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -286,6 +284,18 @@ private fun SpaceSurface(modifier: Modifier = Modifier, content: @Composable () 
     }
 }
 
+/** Where the icon of a session's rows sits, from the card's left edge: the session icon, its agents and its terminal chip line up. */
+private val SESSION_ICON_INSET = 18.dp
+
+/** Where the icon of a workspace's rows sits, from the workspace block's left edge: the workspace icon, its agents and its terminal chips line up. */
+private val WORKSPACE_ICON_INSET = 10.dp
+
+/** The space left of the icon in a terminal chip in Spaces, so the chip's icon can sit on the same line as the rows' icons. */
+private val CHIP_PADDING = 6.dp
+
+/** The gap between the edge of a row and the accent frame around herdr's focused pane. */
+private val ROW_FRAME_MARGIN = 4.dp
+
 /** The keys of the folding state of machines, sessions and workspaces; see [isOpen]. */
 internal fun hostKey(host: String) = "host:$host"
 
@@ -345,12 +355,13 @@ private fun SpacesHostHeader(host: SpacesHost, open: Boolean, onToggle: () -> Un
     var menu by remember { mutableStateOf(false) }
     var submenu by remember { mutableStateOf<String?>(null) }
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp).testTag("space-host-${host.name}"),
+        Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 20.dp, end = 16.dp, top = 18.dp, bottom = 6.dp).testTag("space-host-${host.name}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Chevron(open, host.name, "space-chevron-${hostKey(host.name)}")
-        Spacer(Modifier.width(4.dp))
         NameLine(Icons.Outlined.Dns, MottyColors.host(host.name), host.name, host.multiplexers.joinToString(" · "), "space-host-kind", Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        // The + is rightmost, the chevron directly left of it.
+        Chevron(open, host.name, "space-chevron-${hostKey(host.name)}")
         Spacer(Modifier.width(8.dp))
         Box {
             RoundIconButton(Icons.Outlined.Add, "New workspace on ${host.name}", { menu = true }, size = 28.dp, iconSize = 18.dp, modifier = Modifier.testTag("space-new-${host.name}"))
@@ -435,12 +446,10 @@ private fun SpaceCard(
                     Modifier
                         .fillMaxWidth()
                         .combinedClickable(onClick = onToggle, onLongClick = { menu = true })
-                        .padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 6.dp)
+                        .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 6.dp)
                         .testTag("space-session-${space.key}"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Chevron(open, space.name, "space-chevron-${sessionKey(space)}")
-                    Spacer(Modifier.width(4.dp))
                     // The name keeps the line with its kind; the meta goes below, so a narrow phone still shows both.
                     Column(Modifier.weight(1f)) {
                         NameLine(sessionIcon(space.multiplexer), MottyColors.textSecondary, space.name, space.multiplexer, "space-session-kind")
@@ -455,6 +464,8 @@ private fun SpaceCard(
                         }
                         SpaceMenuButton(node, { menu = true }, Modifier.testTag("space-menu-${space.key}"))
                     }
+                    Spacer(Modifier.width(4.dp))
+                    Chevron(open, space.name, "space-chevron-${sessionKey(space)}")
                 }
                 SpaceMenu(node, expanded = menu, onDismiss = { menu = false }, actions = actions.menu)
             }
@@ -463,10 +474,17 @@ private fun SpaceCard(
                     HerdrSpaceTree(space, agents, allAgents, showAgents, actions, isWorkspaceOpen, onToggleWorkspace)
                 } else {
                     // A session without workspaces: its terminal is the tab that attaches it.
-                    Row(Modifier.fillMaxWidth().padding(start = 34.dp, end = 18.dp, bottom = 4.dp)) {
-                        TabChip("terminal", selected = false, onClick = { actions.openSpace(space) }, onLongClick = { menu = true }, modifier = Modifier.testTag("space-open-${space.key}"))
+                    Row(Modifier.fillMaxWidth().padding(start = SESSION_ICON_INSET - CHIP_PADDING, end = 18.dp, bottom = 4.dp)) {
+                        TabChip(
+                            "terminal",
+                            selected = false,
+                            onClick = { actions.openSpace(space) },
+                            onLongClick = { menu = true },
+                            modifier = Modifier.testTag("space-open-${space.key}"),
+                            horizontalPadding = CHIP_PADDING,
+                        )
                     }
-                    for (agent in agents) SpaceAgentRow(agent, tab = null, actions = actions)
+                    for (agent in agents) SpaceAgentRow(agent, tab = null, actions = actions, iconInset = SESSION_ICON_INSET)
                 }
             }
             Spacer(Modifier.size(6.dp))
@@ -480,14 +498,17 @@ private fun SpaceCard(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SpaceAgentRow(agent: Agent, tab: String?, actions: SpacesActions, start: Dp = 18.dp) {
+private fun SpaceAgentRow(agent: Agent, tab: String?, actions: SpacesActions, iconInset: Dp, framed: Boolean = false) {
     var menu by remember { mutableStateOf(false) }
     Box {
         Row(
             Modifier
                 .fillMaxWidth()
+                .padding(horizontal = ROW_FRAME_MARGIN, vertical = 1.dp)
+                .clip(MottyShapes.small)
+                .focusFrame(framed, MottyShapes.small)
                 .combinedClickable(onClick = { actions.openAgent(agent) }, onLongClick = { menu = true })
-                .padding(start = start, end = 18.dp, top = 8.dp, bottom = 8.dp)
+                .padding(start = iconInset - ROW_FRAME_MARGIN - FocusFrameWidth, end = 14.dp, top = 7.dp, bottom = 7.dp)
                 .testTag("space-agent-${agent.id}"),
             verticalAlignment = Alignment.Top,
         ) {
@@ -518,17 +539,20 @@ private fun SpaceAgentRow(agent: Agent, tab: String?, actions: SpacesActions, st
 /** An agent only herdr sees in a pane (no motty-host hook): its icon and name; a tap opens its pane. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SeenAgentRow(space: Workspace, seen: WorkspaceAgent.Seen, actions: SpacesActions, start: Dp) {
+private fun SeenAgentRow(space: Workspace, seen: WorkspaceAgent.Seen, actions: SpacesActions, iconInset: Dp, framed: Boolean) {
     var menu by remember { mutableStateOf(false) }
     Box {
         Row(
             Modifier
                 .fillMaxWidth()
+                .padding(horizontal = ROW_FRAME_MARGIN, vertical = 1.dp)
+                .clip(MottyShapes.small)
+                .focusFrame(framed, MottyShapes.small)
                 .combinedClickable(
                     onClick = { actions.openHerdr(space, SessionTarget.Herdr(space.name, pane = seen.pane.id)) },
                     onLongClick = { menu = true },
                 )
-                .padding(start = start, end = 18.dp, top = 8.dp, bottom = 8.dp)
+                .padding(start = iconInset - ROW_FRAME_MARGIN - FocusFrameWidth, end = 14.dp, top = 7.dp, bottom = 7.dp)
                 .testTag("space-herdr-pane-${space.name}-${seen.pane.id}"),
             verticalAlignment = Alignment.Top,
         ) {
@@ -544,13 +568,14 @@ private fun SeenAgentRow(space: Workspace, seen: WorkspaceAgent.Seen, actions: S
 }
 
 /**
- * A herdr session's workspaces in its card. Each workspace is a framed block: its chevron, label,
- * below it the terminal tabs as a row of chips, then its agents one per row; herdr's focused
- * workspace has the accent-colored frame. A worker's workspace (label "└ …") sits one step in, its
- * └ in front of the whole block, so its header, tabs and agents all share the indent. A tab with an
- * agent is listed through its agent. Without [showAgents] every tab is a chip and no agent is
- * listed. A tap on the header folds the workspace, a long-press or the three dots open its menu;
- * a tap on a tab or agent opens it.
+ * A herdr session's workspaces in its card. Each workspace is a block with a thin frame: its icon
+ * and label (menu and chevron on the right), below it the terminal tabs as a row of chips, then its
+ * agents one per row, their icons on the workspace icon's line. Only the row of the pane herdr has
+ * focused, a terminal chip or an agent, has the accent-colored frame. A worker's workspace (label
+ * "└ …") sits one step in, its └ in front of the whole block, so its header, tabs and agents share
+ * the indent. A tab with an agent is listed through its agent. Without [showAgents] every tab is a
+ * chip and no agent is listed. A tap on the header folds the workspace, a long-press or the three
+ * dots open its menu; a tap on a tab or agent opens it.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -569,7 +594,8 @@ private fun HerdrSpaceTree(
             val node = SpaceNode.herdrWorkspace(space, workspace, allAgents)
             val open = isWorkspaceOpen(workspace)
             val listed = if (showAgents) workspace.agents(allAgents, agents) else emptyList()
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
+            val focusedRow = workspace.focusedRow(allAgents, if (showAgents) listed else null)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
                 if (workspace.isWorker) {
                     Box(Modifier.width(22.dp).height(44.dp), contentAlignment = Alignment.Center) {
                         Text(
@@ -580,12 +606,12 @@ private fun HerdrSpaceTree(
                         )
                     }
                 }
-                // Every workspace is framed; the focused one in the accent color, and marked as selected for accessibility and tests.
+                // Every workspace has the same thin frame; the focus is marked on a row inside, not here.
                 Column(
                     Modifier
                         .weight(1f)
                         .clip(MottyShapes.small)
-                        .border(if (workspace.focused) 2.dp else 1.dp, if (workspace.focused) MottyColors.accent else MottyColors.separator, MottyShapes.small)
+                        .border(1.dp, MottyColors.separator, MottyShapes.small)
                         .padding(bottom = 4.dp),
                 ) {
                     Box {
@@ -593,18 +619,15 @@ private fun HerdrSpaceTree(
                             Modifier
                                 .fillMaxWidth()
                                 .combinedClickable(onClick = { onToggleWorkspace(workspace) }, onLongClick = { menu = true })
-                                .padding(start = 8.dp, end = 0.dp, top = 2.dp, bottom = 2.dp)
-                                .semantics { selected = workspace.focused }
+                                .padding(start = WORKSPACE_ICON_INSET, end = 8.dp, top = 2.dp, bottom = 2.dp)
                                 .testTag("space-herdr-workspace-${space.name}-${workspace.id}"),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Chevron(open, workspace.displayName, "space-chevron-${workspaceKey(space, workspace)}")
-                            Spacer(Modifier.width(4.dp))
-                            Icon(Icons.Outlined.GridView, contentDescription = null, tint = if (workspace.focused) MottyColors.accent else MottyColors.textSecondary, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Outlined.GridView, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(16.dp).testTag("space-herdr-workspace-icon-${space.name}-${workspace.id}"))
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 workspace.displayName,
-                                style = MottyType.rowTitle.copy(fontWeight = if (workspace.focused) FontWeight.SemiBold else FontWeight.Normal),
+                                style = MottyType.rowTitle,
                                 color = MottyColors.text,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -620,6 +643,8 @@ private fun HerdrSpaceTree(
                                 }
                             }
                             SpaceMenuButton(node, { menu = true }, Modifier.padding(start = 4.dp).testTag("space-herdr-workspace-menu-${space.name}-${workspace.id}"), size = 36.dp)
+                            Spacer(Modifier.width(4.dp))
+                            Chevron(open, workspace.displayName, "space-chevron-${workspaceKey(space, workspace)}")
                         }
                         SpaceMenu(node, expanded = menu, onDismiss = { menu = false }, actions = actions.menu)
                     }
@@ -630,18 +655,22 @@ private fun HerdrSpaceTree(
                                 space,
                                 terminals,
                                 allAgents,
-                                highlightActive = true,
+                                highlightActive = false,
                                 onOpen = { tab -> actions.openHerdr(space, SessionTarget.Herdr(space.name, tab = tab.id)) },
                                 menu = actions.menu,
                                 tagPrefix = "space-herdr-tab",
                                 modifier = Modifier.padding(top = 2.dp),
+                                start = WORKSPACE_ICON_INSET - CHIP_PADDING,
+                                markFocus = true,
+                                focusedTabId = (focusedRow as? FocusedRow.Terminal)?.tabId,
+                                chipPadding = CHIP_PADDING,
                             )
                         }
                         for (entry in listed) {
                             key(entry.key) {
                                 when (entry) {
-                                    is WorkspaceAgent.Hooked -> SpaceAgentRow(entry.agent, entry.tab, actions, start = 34.dp)
-                                    is WorkspaceAgent.Seen -> SeenAgentRow(space, entry, actions, start = 34.dp)
+                                    is WorkspaceAgent.Hooked -> SpaceAgentRow(entry.agent, entry.tab, actions, WORKSPACE_ICON_INSET, framed = focusedRow == FocusedRow.Agent(entry.key))
+                                    is WorkspaceAgent.Seen -> SeenAgentRow(space, entry, actions, WORKSPACE_ICON_INSET, framed = focusedRow == FocusedRow.Agent(entry.key))
                                 }
                             }
                         }
