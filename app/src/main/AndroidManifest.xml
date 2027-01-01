@@ -13,8 +13,14 @@
     <!-- Settings › Updates hands a downloaded release APK to Android's package installer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Dictation: asked for (with a reason) at the first tap on a microphone button; recognized on the phone -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <uses-feature
         android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.microphone"
         android:required="false" />
 
     <application

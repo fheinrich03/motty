@@ -85,6 +85,9 @@ import dev.motty.ui.design.SectionLabel
 import dev.motty.ui.design.Spinner
 import dev.motty.ui.design.StatusDot
 import dev.motty.ui.design.toast
+import dev.motty.ui.voice.DictationBar
+import dev.motty.ui.voice.DictationPrompts
+import dev.motty.ui.voice.rememberDictation
 
 /** The agent's product icon on a tile in its colour (sources in THIRD_PARTY_NOTICES.md). */
 @Composable
@@ -383,12 +386,17 @@ fun AgentPopover(agent: Agent, expanded: Boolean, onDismiss: () -> Unit, onReply
 fun ReplyDialog(agent: Agent, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var text by remember { mutableStateOf("") }
+    val dictation = rememberDictation("reply-dialog:${agent.id}") { heard ->
+        text = if (text.isBlank()) heard else text.trimEnd() + " " + heard
+    }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier.fillMaxWidth().clip(MottyShapes.card).background(MottyColors.raised).padding(18.dp).testTag("reply-dialog"),
         ) {
             Text("Reply to ${agent.title}", style = MottyType.rowTitle.copy(fontSize = 18.sp), color = MottyColors.text)
             Spacer(Modifier.size(14.dp))
+            DictationPrompts(dictation)
+            if (dictation.active) DictationBar(dictation, container = MottyColors.high)
             FilledField(
                 value = text,
                 onValueChange = { text = it },
@@ -402,7 +410,7 @@ fun ReplyDialog(agent: Agent, onDismiss: () -> Unit) {
                         Icons.Outlined.Mic,
                         contentDescription = "Dictate",
                         tint = MottyColors.text,
-                        modifier = Modifier.clip(CircleShape).clickable { toast(context, "$NOT_ACTIVE: dictate a reply") },
+                        modifier = Modifier.clip(CircleShape).clickable { dictation.start() },
                     )
                 },
             )

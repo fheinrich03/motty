@@ -11,7 +11,6 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,7 +28,6 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.KeyboardHide
 import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,7 +37,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -54,18 +51,19 @@ import androidx.compose.ui.viewinterop.AndroidView
 import dev.motty.data.AppSettings
 import dev.motty.input.InputSettingsStore
 import dev.motty.input.VolumeKeys
+import dev.motty.terminal.TerminalKey
 import dev.motty.terminal.TerminalSession
 import dev.motty.terminal.render.TerminalSurfaceView
-import dev.motty.ui.design.Icon
 import dev.motty.ui.design.Keycap
 import dev.motty.ui.design.MottyColors
-import dev.motty.ui.design.NotActiveLabel
 import dev.motty.ui.design.RoundIconButton
 import dev.motty.ui.design.TerminalSheetTop
 import dev.motty.ui.design.Text
 import dev.motty.ui.design.TransportPill
-import dev.motty.ui.design.previewToast
 import dev.motty.ui.design.toast
+import dev.motty.ui.voice.DictationBar
+import dev.motty.ui.voice.DictationPrompts
+import dev.motty.ui.voice.rememberDictation
 
 /**
  * The terminal, laid out like a sheet over Home: a grab handle and one-line header (minimize,
@@ -94,12 +92,20 @@ fun TerminalScreen(
     var panelOpen by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var sidebarOpen by rememberSaveable { mutableStateOf(false) }
-    var dictating by remember { mutableStateOf(false) }
     var keyboardShown by remember { mutableStateOf(true) }
     var dragged by remember { mutableFloatStateOf(0f) }
     var terminalView by remember { mutableStateOf<TerminalSurfaceView?>(null) }
     fun refocus() {
         terminalView?.requestFocus()
+    }
+    // The transcript is pasted like text from the clipboard; Auto send presses Enter after it.
+    val dictation = rememberDictation("terminal") { text ->
+        if (!session.paste(text)) {
+            toast(context, "Not inserted: the transcript has control characters")
+        } else if (AppSettings.voiceAutoSend.value) {
+            session.sendKey(TerminalKey.ENTER, applyLatched = false)
+        }
+        refocus()
     }
     BackHandler(onBack = onMinimize)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -152,11 +158,9 @@ fun TerminalScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
             }
-            if (dictating) {
-                DictationBar(onStop = {
-                    dictating = false
-                    refocus()
-                })
+            DictationPrompts(dictation)
+            if (dictation.active) {
+                DictationBar(dictation, container = Color.Black)
             } else {
                 TerminalToolbar(
                     session = session,
@@ -177,7 +181,7 @@ fun TerminalScreen(
                             }
                         }
                         ToolbarIcon(Icons.Outlined.History, "History", onClick = onOpenHistory)
-                        ToolbarIcon(Icons.Outlined.Mic, "Dictate") { dictating = true }
+                        ToolbarIcon(Icons.Outlined.Mic, "Dictate", modifier = Modifier.testTag("toolbar-dictate")) { dictation.start() }
                     },
                 ) {
                     if (onOpenChat != null) {
@@ -232,31 +236,6 @@ private fun HeaderCircle(icon: ImageVector, label: String, color: Color, onClick
 @Composable
 private fun ToolbarIcon(icon: ImageVector, label: String, plain: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Keycap(modifier.clip(CircleShape).clickable(onClick = onClick), icon = icon, contentDescription = label, plain = plain)
-}
-
-/** Shown instead of the key bar while dictating. */
-@Composable
-private fun DictationBar(onStop: () -> Unit) {
-    val context = LocalContext.current
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).background(Color.Black, CircleShape).padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Outlined.Mic, contentDescription = null, tint = MottyColors.destructive)
-        Spacer(Modifier.width(12.dp))
-        Text("Dictating…", color = MottyColors.text, modifier = Modifier.weight(1f))
-        NotActiveLabel()
-        Spacer(Modifier.width(12.dp))
-        RoundIconButton(
-            Icons.Outlined.Pause,
-            "Stop dictation",
-            onClick = {
-                previewToast(context, "the transcript would be typed into the terminal")
-                onStop()
-            },
-            container = MottyColors.destructive,
-        )
-    }
 }
 
 /** How far the header must be dragged down to minimize. */

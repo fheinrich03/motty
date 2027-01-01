@@ -122,6 +122,7 @@ private fun PageRowView(row: PageRow, actions: PageActions) {
             trailing = {},
         )
         is PageRow.Code -> CodeBlock(row.lines)
+        is PageRow.Slot -> row.content()
         is PageRow.Paragraph -> Text(
             row.text,
             style = MottyType.rowSubtitle,

@@ -101,6 +101,9 @@ import dev.motty.ui.design.Text
 import dev.motty.ui.design.TextAction
 import dev.motty.ui.design.previewToast
 import dev.motty.ui.design.toast
+import dev.motty.ui.voice.DictationBar
+import dev.motty.ui.voice.DictationPrompts
+import dev.motty.ui.voice.rememberDictation
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -501,7 +504,23 @@ private fun LiveComposer(chat: LiveChat, actions: ChatActions) {
     var sending by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val mode = chat.page?.permissionMode.orEmpty()
+    fun send() {
+        val message = text
+        if (message.isBlank() || sending) return
+        sending = true
+        scope.launch {
+            if (chat.send(message)) text = ""
+            sending = false
+        }
+    }
+    // The transcript goes after what is typed; Auto send sends the message right away.
+    val dictation = rememberDictation("chat") { heard ->
+        text = if (text.isBlank()) heard else text.trimEnd() + " " + heard
+        if (AppSettings.voiceAutoSend.value) send()
+    }
+    DictationPrompts(dictation)
     BlockSurface(Modifier.padding(8.dp), color = MottyColors.raised) {
+        if (dictation.active) DictationBar(dictation, container = MottyColors.card)
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -535,23 +554,14 @@ private fun LiveComposer(chat: LiveChat, actions: ChatActions) {
             val terminal = actions.terminal
             if (terminal != null) TextAction(">_", terminal, color = MottyColors.text)
             Spacer(Modifier.weight(1f))
-            HeaderIconButton(Icons.Outlined.Mic, "Dictate", { previewToast(context, "dictate into the composer") }, tint = MottyColors.textSecondary)
+            HeaderIconButton(Icons.Outlined.Mic, "Dictate", { dictation.start() }, modifier = Modifier.testTag("chat-dictate"), tint = MottyColors.textSecondary)
             if (sending) {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Spinner(size = 18.dp) }
             } else {
                 HeaderIconButton(
                     Icons.AutoMirrored.Outlined.Send,
                     "Send",
-                    {
-                        val message = text
-                        if (message.isNotBlank()) {
-                            sending = true
-                            scope.launch {
-                                if (chat.send(message)) text = ""
-                                sending = false
-                            }
-                        }
-                    },
+                    ::send,
                     tint = if (text.isNotBlank()) MottyColors.accent else MottyColors.textTertiary,
                 )
             }

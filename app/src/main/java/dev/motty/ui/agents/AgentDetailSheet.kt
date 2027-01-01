@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.motty.data.AppSettings
 import dev.motty.features.Features
 import dev.motty.features.agents.Agent
 import dev.motty.features.agents.AgentKind
@@ -68,6 +69,9 @@ import dev.motty.ui.design.SectionLabel
 import dev.motty.ui.design.TextAction
 import dev.motty.ui.design.previewToast
 import dev.motty.ui.design.toast
+import dev.motty.ui.voice.DictationBar
+import dev.motty.ui.voice.DictationPrompts
+import dev.motty.ui.voice.rememberDictation
 
 /**
  * An agent's details, shown in a sheet over the inbox: where it runs, what it asks, its last reply,
@@ -249,6 +253,15 @@ private fun Card(content: @Composable () -> Unit) {
 private fun ReplyBar(agent: Agent) {
     val context = LocalContext.current
     var reply by rememberSaveable { mutableStateOf("") }
+    val dictation = rememberDictation("reply:${agent.id}") { heard ->
+        reply = if (reply.isBlank()) heard else reply.trimEnd() + " " + heard
+        if (AppSettings.voiceAutoSend.value) {
+            send(Features.sourceOf(agent.id, context), agent, reply)
+            reply = ""
+        }
+    }
+    DictationPrompts(dictation)
+    if (dictation.active) DictationBar(dictation)
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         FilledField(
             value = reply,
@@ -265,7 +278,7 @@ private fun ReplyBar(agent: Agent) {
             if (reply.isBlank()) "Dictate" else "Send",
             onClick = {
                 if (reply.isBlank()) {
-                    previewToast(context, "dictate a reply")
+                    dictation.start()
                 } else {
                     send(Features.sourceOf(agent.id, context), agent, reply)
                     reply = ""

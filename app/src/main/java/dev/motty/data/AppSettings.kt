@@ -66,6 +66,22 @@ object AppSettings {
     val headerWebServers = BoolSetting("home.iconWeb", true)
     val headerInbox = BoolSetting("home.iconInbox", true)
 
+    /** Settings › Voice › Language: the options are [dev.motty.voice.VoiceLanguage], in order. */
+    val voiceLanguage = ChoiceSetting("voice.language", dev.motty.voice.VoiceLanguage.entries.map { it.label })
+
+    /** Settings › Voice › Auto send: press Enter after inserting the transcript. */
+    val voiceAutoSend = BoolSetting("voice.autoSend", false)
+
+    /**
+     * The language Automatic falls back to when tinylid is unsure: the last one it was sure of,
+     * at first the phone's language if it is German, else English.
+     */
+    val voiceFallback = ChoiceSetting(
+        "voice.fallback",
+        listOf("en", "de"),
+        default = if (java.util.Locale.getDefault().language == "de") 1 else 0,
+    )
+
     /** Settings › Updates › Snapshots: list and install the unstable builds of main too. */
     val snapshotUpdates = BoolSetting("updates.snapshots", false)
 

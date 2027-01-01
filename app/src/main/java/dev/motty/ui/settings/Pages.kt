@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -25,8 +24,10 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.motty.data.AppSettings
 import dev.motty.data.BoolSetting
@@ -37,6 +38,8 @@ import dev.motty.nav.Sheet
 import dev.motty.nav.Status
 import dev.motty.ui.design.NOT_ACTIVE
 import dev.motty.ui.design.PARTLY_ACTIVE
+import dev.motty.ui.voice.SpeechModelRow
+import dev.motty.ui.voice.TestTranscriptionRow
 
 /**
  * Settings pages that are built from data. A row bound to an [AppSettings] value or a working
@@ -132,6 +135,11 @@ sealed interface PageRow {
     }
 
     data class Paragraph(val text: String) : PageRow {
+        override val active: Boolean get() = true
+    }
+
+    /** A row with its own composable, for state the other rows cannot show, such as a download. */
+    class Slot(val content: @Composable () -> Unit) : PageRow {
         override val active: Boolean get() = true
     }
 }
@@ -258,16 +266,18 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
         PageSection(
             "Voice",
             listOf(
-                PageRow.Action("Test transcription", Icons.Filled.Mic, run = notActive("record and transcribe a short sample")),
-                PageRow.Toggle("Auto send", hint = "Press Enter after the transcript"),
-                PageRow.Choice("Speech engine", options = listOf("On device", "Whisper (download)", "Android speech services")),
-                PageRow.Choice("Language", options = listOf("Automatic", "English", "Deutsch")),
+                PageRow.Slot { SpeechModelRow() },
+                PageRow.Choice("Dictation language", AppSettings.voiceLanguage, icon = Icons.Filled.Translate),
+                PageRow.Slot { TestTranscriptionRow() },
+                PageRow.Toggle("Auto send", AppSettings.voiceAutoSend, hint = "Press Enter after the transcript"),
                 PageRow.Nav("Word replacements", open = notActive("edit heard-as / replace-with pairs")),
                 PageRow.Action("Test read aloud", Icons.AutoMirrored.Filled.VolumeUp, run = notActive("read the last reply aloud")),
                 PageRow.Choice("Read-aloud voice", options = listOf("On this phone", "Custom endpoint")),
                 PageRow.Toggle("Use composer", hint = "Collect text, voice and images, then send them as one message", shown = true),
                 PageRow.Toggle("Send presses Enter", shown = true),
             ),
+            footer = "The microphone buttons in the terminal, Chat View and agent replies type what you say. " +
+                "tinyasr recognizes it on this phone; Automatic tells English and German apart. Your voice never leaves the phone.",
         ),
     )
     Page.TERMINAL -> listOf(
@@ -428,7 +438,7 @@ private fun previewFeatures(): List<PageSection> = listOf(
     PageSection(
         "Not active yet elsewhere",
         listOf(
-            PageRow.Info("Dictation and read aloud", NOT_ACTIVE),
+            PageRow.Info("Read aloud", NOT_ACTIVE),
             PageRow.Info("Chat View attachments", NOT_ACTIVE),
             PageRow.Info("Agent menu: mute, Chief, rename, new pane, hand off, move, close", NOT_ACTIVE),
             PageRow.Info("Workspace menus: new agent, new tab, rename, close, Git", NOT_ACTIVE),

@@ -96,12 +96,12 @@ Project layout:
 | `app/src/main/java/dev/motty/update/` | Settings › Updates: GitHub releases, fuzzy search, APK download with checksum check, package installer |
 | `host/` | `motty-host`, the host-side helper (Go): QR pairing, agent hooks, events, wake signal, self-update |
 | `app/src/main/java/dev/motty/data/` | Hosts, keys and known hosts, stored in the app's private files |
-| `app/src/androidTest/` | Instrumented tests: libghostty-vt bridge, rendered frames, key storage, SSH login, Mosh session |
+| `app/src/androidTest/` | Instrumented tests: libghostty-vt bridge, rendered frames, key storage, SSH login, Mosh session, dictation with the real tinyasr models |
 | `native/build-libghostty-vt.sh` | Builds the static libghostty-vt for Android |
 | `native/mosh/fetch-mosh-client.sh` | Fetches the prebuilt mosh-client and its terminfo |
 | `native/build-tinyasr.sh` | Builds the static tinyasr for Android |
 | `gradle/libs.versions.toml` | Version catalog for all plugins and libraries |
-| `.github/workflows/ci.yml` | CI: builds libghostty-vt and tinyasr (cached), runs `./gradlew lint assembleDebug`, builds `motty-host`, publishes both as a new snapshot pre-release on every push to `main` (a stable release for a `v*` tag), then runs the instrumented tests on an x86_64 emulator against a local sshd with mosh-server |
+| `.github/workflows/ci.yml` | CI: builds libghostty-vt and tinyasr (cached), runs `./gradlew lint testDebugUnitTest assembleDebug` (JVM unit tests in `app/src/test/`), builds `motty-host`, publishes both as a new snapshot pre-release on every push to `main` (a stable release for a `v*` tag), then runs the instrumented tests on an x86_64 emulator against a local sshd with mosh-server |
 
 The app targets Android 8.0 (API 26) and up, and builds against API 37.
 
