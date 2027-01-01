@@ -23,6 +23,12 @@ object Screenshots {
         File(target, name.replace(Regex("[^A-Za-z0-9_-]+"), "_") + ".png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** Saves [text] next to the screenshots, for what a test saw along the way. */
+    fun saveText(name: String, text: String) {
+        val target = dir ?: return
+        File(target, name.replace(Regex("[^A-Za-z0-9_-]+"), "_") + ".txt").writeText(text)
+    }
+
     fun take(name: String) {
         val target = dir ?: return
         // Lets the last frame reach the screen after Compose went idle.
