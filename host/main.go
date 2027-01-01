@@ -33,7 +33,8 @@ Usage:
   motty-host sessions [--json]
   motty-host events [--after ID] [--limit N]
   motty-host chat (--pane ID | --tmux-session NAME | --herdr SESSION [--pane ID]) [--after CURSOR | --before CURSOR] [--limit N] [--thinking]
-  motty-host send --pane ID [--herdr SESSION] [--no-enter]   (text on stdin)
+  motty-host send --pane ID [--herdr SESSION] [--no-enter] [--attach PATH]...   (text on stdin)
+  motty-host upload --name NAME [--max-bytes N]   (the file on stdin; prints its path on the host)
   motty-host keys --pane ID [--herdr SESSION] KEY...
   motty-host approve --pane ID [--herdr SESSION] (yes | no)
   motty-host answer [--json] REQUEST_ID (allow | deny)
@@ -86,6 +87,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		"events":      a.events,
 		"chat":        a.chat,
 		"send":        a.send,
+		"upload":      a.upload,
 		"keys":        a.keys,
 		"approve":     a.approve,
 		"answer":      a.answer,

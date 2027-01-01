@@ -21,6 +21,7 @@ func testHome(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("XDG_STATE_HOME", "")
+	t.Setenv("XDG_CACHE_HOME", "")
 	t.Setenv("CODEX_HOME", "")
 	t.Setenv("TMUX", "")
 	t.Setenv("TMUX_PANE", "")

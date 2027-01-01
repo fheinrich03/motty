@@ -322,6 +322,9 @@ type paneInput interface {
 	// paste types text without Enter: one line literally, several as one bracketed paste if the
 	// pane asked for that, so the lines arrive as one prompt.
 	paste(text string) error
+	// pasteBracketed pastes text as a paste even when it is one line: Claude Code turns a pasted
+	// path to an image into an attachment, and takes a typed one as plain text.
+	pasteBracketed(text string) error
 	// keys sends keys by their tmux names, as in allowedKeys.
 	keys(names ...string) error
 	// screen is the pane's visible screen as plain text.
@@ -340,6 +343,10 @@ func (p tmuxInput) paste(text string) error {
 		}
 		return nil
 	}
+	return p.pasteBracketed(text)
+}
+
+func (p tmuxInput) pasteBracketed(text string) error {
 	buffer := "motty-send-" + strconv.Itoa(os.Getpid())
 	if _, err := p.t.runInput(text, "load-buffer", "-b", buffer, "-"); err != nil {
 		return fmt.Errorf("tmux load-buffer: %w", err)
@@ -384,6 +391,10 @@ func (p herdrInput) paste(text string) error {
 		// The bytes as they are, like tmux's send-keys -l.
 		return p.h.request(p.session, "pane.send_text", map[string]string{"pane_id": p.pane, "text": text})
 	}
+	return p.pasteBracketed(text)
+}
+
+func (p herdrInput) pasteBracketed(text string) error {
 	// herdr wraps the text in a bracketed paste when the pane turned that mode on.
 	return p.h.request(p.session, "pane.send_input", map[string]string{"pane_id": p.pane, "text": text})
 }
@@ -464,12 +475,35 @@ const enterDelay = 200 * time.Millisecond
 
 const maxSendBytes = 256 << 10
 
+// attachDelay is how long Claude Code needs to turn a pasted image path into its [Image #n] chip
+// before the next paste lands behind it.
+const attachDelay = 300 * time.Millisecond
+
+// imageExtensions are the files Claude Code takes as images when their path is pasted.
+var imageExtensions = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true}
+
+// attachments collects the repeated --attach flag.
+type attachments []string
+
+func (l *attachments) String() string     { return strings.Join(*l, ",") }
+func (l *attachments) Set(v string) error { *l = append(*l, v); return nil }
+
 func (a *app) send(args []string) error {
 	fs := a.flags("send")
 	paneID, herdrSession := paneFlags(fs)
 	noEnter := fs.Bool("no-enter", false, "type the text without pressing Enter")
+	var attach attachments
+	fs.Var(&attach, "attach", "a file from `motty-host upload` to paste before the text (repeatable)")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	for _, path := range attach {
+		if !a.env.isUploadPath(path) {
+			return fmt.Errorf("--attach takes files from motty-host upload, not %q", path)
+		}
+		if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+			return fmt.Errorf("attachment %s is gone from the host (uploads are kept for 7 days)", filepath.Base(path))
+		}
 	}
 	target, err := a.paneInput(*paneID, *herdrSession)
 	if err != nil {
@@ -483,14 +517,29 @@ func (a *app) send(args []string) error {
 		return errors.New("text too long")
 	}
 	text := strings.TrimRight(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
-	if strings.TrimSpace(text) == "" {
+	if strings.TrimSpace(text) == "" && len(attach) == 0 {
 		return errors.New("nothing to send: the text comes on stdin")
 	}
 	if strings.ContainsAny(text, "\x00\x1b") {
 		return errors.New("the text has control characters")
 	}
-	if err := target.paste(text); err != nil {
-		return err
+	// An image becomes a chip by itself ("[Image #1] "); any other file stays a path in the prompt.
+	for _, path := range attach {
+		if imageExtensions[strings.ToLower(filepath.Ext(path))] {
+			if err := target.pasteBracketed(path); err != nil {
+				return err
+			}
+			time.Sleep(attachDelay)
+			continue
+		}
+		if err := target.pasteBracketed(path + " "); err != nil {
+			return err
+		}
+	}
+	if strings.TrimSpace(text) != "" {
+		if err := target.paste(text); err != nil {
+			return err
+		}
 	}
 	if *noEnter {
 		return nil

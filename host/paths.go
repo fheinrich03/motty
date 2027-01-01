@@ -10,6 +10,7 @@ type env struct {
 	home       string
 	configHome string // XDG_CONFIG_HOME or ~/.config
 	stateHome  string // XDG_STATE_HOME or ~/.local/state
+	cacheHome  string // XDG_CACHE_HOME or ~/.cache
 	codexHome  string // CODEX_HOME or ~/.codex
 	getenv     func(string) string
 }
@@ -26,6 +27,7 @@ func newEnv(home string, getenv func(string) string) *env {
 	e := &env{home: home, getenv: getenv}
 	e.configHome = orDefault(getenv("XDG_CONFIG_HOME"), filepath.Join(home, ".config"))
 	e.stateHome = orDefault(getenv("XDG_STATE_HOME"), filepath.Join(home, ".local", "state"))
+	e.cacheHome = orDefault(getenv("XDG_CACHE_HOME"), filepath.Join(home, ".cache"))
 	e.codexHome = orDefault(getenv("CODEX_HOME"), filepath.Join(home, ".codex"))
 	return e
 }
