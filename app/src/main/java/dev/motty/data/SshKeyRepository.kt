@@ -23,8 +23,8 @@ class SshKeyRepository(dir: File) {
 
     /** Stores [privateKey] (OpenSSH or PEM text) and returns the new key. */
     @Synchronized
-    fun add(name: String, publicKey: String, privateKey: String): SshKey {
-        val key = SshKey(UUID.randomUUID().toString(), name, publicKey)
+    fun add(name: String, publicKey: String, privateKey: String, id: String = UUID.randomUUID().toString()): SshKey {
+        val key = SshKey(id, name, publicKey)
         val sealed = KeystoreCipher.encrypt(privateKey.toByteArray())
         val entry = JSONObject()
             .put("id", key.id)

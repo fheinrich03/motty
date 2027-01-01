@@ -39,6 +39,15 @@ object AppSettings {
         prefs?.edit { remove(key) }
     }
 
+    /** Every changed setting with its stored value (Boolean or Int), for an export. */
+    fun snapshot(): Map<String, Any> = values.filterValues { it is Boolean || it is Int }.toMap()
+
+    /** Replaces all settings with [saved], as [snapshot] returned them on another device. */
+    fun replaceAll(saved: Map<String, Any>) {
+        (values.keys - saved.keys).forEach(::clear)
+        saved.forEach { (key, value) -> if (value is Boolean || value is Int) write(key, value) }
+    }
+
     /** Settings › Chat View › Show as Chat: Claude Code sessions open in Chat View. */
     val showAsChat = BoolSetting("chat.showAsChat", false)
     val expandThinking = BoolSetting("chat.expandThinking", false)
@@ -46,7 +55,7 @@ object AppSettings {
     val chatTextSize = ChoiceSetting("font.chatSize", listOf("14", "15", "16", "18"), default = 2)
     val terminalTextSize = ChoiceSetting("font.terminalSize", listOf("12", "13", "14", "16"), default = 1)
 
-    /** Settings › Advanced › Scroll speed: terminal rows per finger distance, 1× is one row per text line. */
+    /** Settings › Terminal › Scroll speed: terminal rows per finger distance, 1× is one row per text line. */
     val scrollSpeed = ChoiceSetting("terminal.scrollSpeed", listOf("0.5×", "1×", "1.5×", "2×"), default = 1)
 
     /** What tapping an agent opens; the options are [dev.motty.ui.home.TapOpens]. */

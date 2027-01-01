@@ -26,7 +26,8 @@ class KnownHostRepository(dir: File) {
         file.write(JSONArray(hosts.map { JSONObject().put("address", it.address).put("keyType", it.keyType).put("fingerprint", it.fingerprint) }))
     }
 
-    private fun all(): List<KnownHost> = file.read().mapObjects {
+    @Synchronized
+    fun all(): List<KnownHost> = file.read().mapObjects {
         KnownHost(it.getString("address"), it.getString("keyType"), it.getString("fingerprint"))
     }
 
