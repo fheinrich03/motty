@@ -96,7 +96,7 @@ fun HomeSettingsScreen(style: HomeStyle, onStyle: (HomeStyle) -> Unit, onBack: (
                 RowDivider()
                 SettingToggle(AppSettings.headerInbox, "Inbox icon", Icons.Outlined.Inbox, subtitle = "Terminal-focused Home")
                 RowDivider()
-                InactiveToggle("Keep screen on", Icons.Outlined.LightMode, subtitle = "Screen stays on while Home is open")
+                SettingToggle(AppSettings.keepScreenOn, "Keep screen on", Icons.Outlined.LightMode, subtitle = "Screen stays on while Home is open")
                 RowDivider()
                 InactiveToggle("Sessions as list", Icons.AutoMirrored.Outlined.List, subtitle = "Terminal-focused Home")
                 RowDivider()

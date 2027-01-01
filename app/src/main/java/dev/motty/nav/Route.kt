@@ -2,6 +2,7 @@ package dev.motty.nav
 
 import dev.motty.data.Host
 import dev.motty.features.chat.ChatTarget
+import dev.motty.theme.ThemeSlot
 import dev.motty.ui.settings.Page
 
 /** How much of a screen works today; anything but [REAL] shows a "Preview" tag. */
@@ -57,6 +58,17 @@ sealed class Route(val title: String, val moshi: String, val status: Status) {
     /** Move settings, hosts, trusted host keys and SSH keys to another device in one encrypted file. */
     data object Transfer : Route("Export & import", "motty only: encrypted export instead of sync", Status.REAL)
 
+    /** Pick the theme of [slot] from the built-in, downloaded and online themes. */
+    data class ThemePicker(val slot: ThemeSlot) : Route(
+        when (slot) {
+            ThemeSlot.SINGLE -> "Theme"
+            ThemeSlot.DARK -> "Dark theme"
+            ThemeSlot.LIGHT -> "Light theme"
+        },
+        "Settings › Theme",
+        Status.REAL,
+    )
+
     data class SettingsPage(val page: Page) : Route(page.title, page.moshi, page.status)
 
     companion object {
@@ -83,6 +95,7 @@ sealed class Route(val title: String, val moshi: String, val status: Status) {
             add(HomeSettings)
             add(Updates)
             add(Transfer)
+            ThemeSlot.entries.forEach { add(ThemePicker(it)) }
             Page.entries.forEach { add(SettingsPage(it)) }
         }
     }

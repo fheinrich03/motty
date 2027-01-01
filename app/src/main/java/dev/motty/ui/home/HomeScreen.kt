@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
 import dev.motty.ui.design.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -101,6 +103,12 @@ import dev.motty.ui.settings.transport
 /** Home in the style chosen under Settings › Home. */
 @Composable
 fun HomeScreen(model: MottyViewModel) {
+    val view = LocalView.current
+    val keepScreenOn = AppSettings.keepScreenOn.value
+    DisposableEffect(view, keepScreenOn) {
+        view.keepScreenOn = keepScreenOn
+        onDispose { view.keepScreenOn = false }
+    }
     when (model.homeStyle) {
         HomeStyle.TERMINAL -> TerminalHome(model)
         HomeStyle.AGENT -> AgentHome(model)

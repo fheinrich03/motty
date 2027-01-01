@@ -27,7 +27,10 @@ import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.motty.data.AppSettings
 import dev.motty.data.BoolSetting
@@ -36,6 +39,10 @@ import dev.motty.features.Features
 import dev.motty.nav.Route
 import dev.motty.nav.Sheet
 import dev.motty.nav.Status
+import dev.motty.theme.ThemeSlot
+import dev.motty.theme.Themes
+import dev.motty.ui.design.AccentSwitch
+import dev.motty.ui.design.ListRow
 import dev.motty.ui.design.NOT_ACTIVE
 import dev.motty.ui.design.PARTLY_ACTIVE
 import dev.motty.ui.voice.SpeechModelRow
@@ -319,12 +326,9 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
     Page.APPEARANCE -> listOf(
         PageSection(
             "Theme",
-            listOf(
-                PageRow.Toggle("Follow system", shown = true),
-                PageRow.Choice("Dark theme", options = listOf("motty", "Dracula", "Nord", "Gruvbox", "Solarized Dark"), icon = Icons.Filled.DarkMode),
-                PageRow.Choice("Light theme", options = listOf("motty Light", "Solarized Light", "GitHub Light"), icon = Icons.Filled.LightMode),
-                PageRow.Action("Import theme", Icons.Filled.QrCodeScanner, run = notActive("import a theme from a QR code or file")),
-            ),
+            themeRows(),
+            footer = "The library has over 1300 themes, Catppuccin and Tokyo Night among them. A theme downloads when you pick it " +
+                "and stays on the phone; offline, only downloaded themes are listed. It colours the terminal and the whole app.",
         ),
         PageSection(
             "Text",
@@ -409,6 +413,30 @@ fun pageSections(page: Page): List<PageSection> = when (page) {
             ),
         ),
     )
+}
+
+/** Follow system, and the themes to pick: one theme, or one for a dark and one for a light phone. */
+private fun themeRows(): List<PageRow> {
+    val followSystem = Themes.followSystem
+    val pickers = if (followSystem) {
+        listOf(ThemeSlot.DARK to Icons.Filled.DarkMode, ThemeSlot.LIGHT to Icons.Filled.LightMode)
+    } else {
+        listOf(ThemeSlot.SINGLE to Icons.Filled.Palette)
+    }
+    return listOf<PageRow>(
+        PageRow.Slot {
+            ListRow(
+                "Follow system",
+                subtitle = "A dark theme while the phone is dark, a light one while it is light",
+                onClick = { Themes.followSystem = !Themes.followSystem },
+                trailing = { AccentSwitch(checked = Themes.followSystem, onCheckedChange = { Themes.followSystem = it }) },
+                modifier = Modifier.testTag("follow-system"),
+            )
+        },
+    ) + pickers.map { (slot, icon) ->
+        val title = Route.ThemePicker(slot).title
+        PageRow.Nav(title, Themes.nameOf(slot), icon, active = true) { it.open(Route.ThemePicker(slot)) }
+    }
 }
 
 /** Generated from the pages and the sample screens, so it lists exactly what is not real yet. */

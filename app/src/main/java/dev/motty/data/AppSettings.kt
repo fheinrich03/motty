@@ -66,6 +66,9 @@ object AppSettings {
     val headerWebServers = BoolSetting("home.iconWeb", true)
     val headerInbox = BoolSetting("home.iconInbox", true)
 
+    /** Settings › Home › Keep screen on: the display stays on while Home is open. */
+    val keepScreenOn = BoolSetting("home.keepScreenOn", false)
+
     /** Settings › Voice › Language: the options are [dev.motty.voice.VoiceLanguage], in order. */
     val voiceLanguage = ChoiceSetting("voice.language", dev.motty.voice.VoiceLanguage.entries.map { it.label })
 
