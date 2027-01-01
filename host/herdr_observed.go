@@ -16,11 +16,14 @@ import (
 // herdrClaudeSession is the Claude Code session id herdr reports for a pane, and the transcript
 // path when herdr reported the session file instead of an id.
 func herdrClaudeSession(pane herdrPaneInfo) (id, path string) {
-	if pane.Agent != "claude" || pane.AgentSession == nil {
+	if pane.AgentSession == nil {
 		return "", ""
 	}
+	// The session's own agent counts: the pane's agent comes from herdr's process detection and
+	// is missing where herdr has not (or cannot) see the process, e.g. a session reported by hand.
+	agent := firstNonEmpty(pane.AgentSession.Agent, pane.Agent)
 	value := pane.AgentSession.Value
-	if value == "" || (pane.AgentSession.Agent != "" && pane.AgentSession.Agent != "claude") {
+	if value == "" || agent != "claude" || (pane.Agent != "" && pane.Agent != "claude") {
 		return "", ""
 	}
 	if pane.AgentSession.Kind == "path" {

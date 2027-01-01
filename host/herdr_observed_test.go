@@ -29,6 +29,10 @@ func observedHerdr(t *testing.T) string {
 	if err := os.WriteFile(filepath.Join(projects, "s-seen.jsonl"), data, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// The one for a pane whose process herdr does not detect (no agent, only the session).
+	if err := os.WriteFile(filepath.Join(projects, "s-undetected.jsonl"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	// The one for a pane that was hooked under another session id.
 	if err := os.WriteFile(filepath.Join(projects, "s-hooked-herdr.jsonl"), data, 0o644); err != nil {
 		t.Fatal(err)
@@ -71,7 +75,7 @@ func TestSessionsListClaudeCodeSeenByHerdr(t *testing.T) {
 		byPane[agent.Pane] = agent
 	}
 	// Not listed: codex, Claude Code without a session, and one whose transcript does not exist yet.
-	if len(byPane) != 3 {
+	if len(byPane) != 4 {
 		t.Fatalf("agents: %+v", agents)
 	}
 	seen := byPane["w1:p2"]
@@ -81,6 +85,9 @@ func TestSessionsListClaudeCodeSeenByHerdr(t *testing.T) {
 	}
 	if updated, err := time.Parse(time.RFC3339, seen.Updated); err != nil || time.Since(updated) > time.Hour {
 		t.Errorf("updated should be the transcript's modification time: %q (%v)", seen.Updated, err)
+	}
+	if undetected := byPane["w2:p4"]; undetected.Agent != "claude" || undetected.AgentSession != "s-undetected" || undetected.Status != statusIdle {
+		t.Errorf("session without a detected agent: %+v", undetected)
 	}
 	byPath := byPane["w2:p2"]
 	if byPath.AgentSession != "session-file" || byPath.Status != statusWaitingInput || byPath.Window != "w2:t2" {
@@ -131,6 +138,8 @@ func TestHerdrClaudeSession(t *testing.T) {
 	}{
 		{"id", herdrPaneInfo{Agent: "claude", AgentSession: &herdrAgentSession{Kind: "id", Value: "abc"}}, "abc", ""},
 		{"path", herdrPaneInfo{Agent: "claude", AgentSession: &herdrAgentSession{Kind: "path", Value: "/x/y/abc.jsonl"}}, "abc", "/x/y/abc.jsonl"},
+		{"agent only in the session", herdrPaneInfo{AgentSession: &herdrAgentSession{Agent: "claude", Kind: "id", Value: "abc"}}, "abc", ""},
+		{"no agent at all", herdrPaneInfo{AgentSession: &herdrAgentSession{Kind: "id", Value: "abc"}}, "", ""},
 		{"no session", herdrPaneInfo{Agent: "claude"}, "", ""},
 		{"empty value", herdrPaneInfo{Agent: "claude", AgentSession: &herdrAgentSession{Kind: "id"}}, "", ""},
 		{"other agent", herdrPaneInfo{Agent: "codex", AgentSession: &herdrAgentSession{Agent: "codex", Kind: "id", Value: "abc"}}, "", ""},
