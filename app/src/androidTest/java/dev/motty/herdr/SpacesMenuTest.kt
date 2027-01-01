@@ -16,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -125,6 +127,8 @@ class SpacesMenuTest {
 
             // The second workspace's three dots › Close workspace › Close.
             compose.onNodeWithTag("home-list").performScrollToNode(hasTestTag(workspaceTwo))
+            // On this small emulator screen the Chief button floats over the last row's three dots: scroll them clear of it.
+            compose.onNodeWithTag("home-list").performTouchInput { swipeUp() }
             compose.onNodeWithTag("space-herdr-workspace-menu-$SESSION-$two").performClick()
             try {
                 compose.waitUntil(10_000) { compose.onAllNodesWithText("Close workspace").fetchSemanticsNodes().isNotEmpty() }
