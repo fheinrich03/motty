@@ -106,10 +106,8 @@ func countFiles(t *testing.T, root string) int {
 
 func TestCleanupUploads(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "uploads")
-	now := time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)
-	outside := filepath.Join(t.TempDir(), "keep-me")
-	os.MkdirAll(outside, 0o700)
-	os.WriteFile(filepath.Join(outside, "precious.txt"), []byte("x"), 0o600)
+	// Ages are relative to the real clock: only folders carry their age (Chtimes), links do not.
+	now := time.Now()
 
 	makeUpload := func(date, id string, age time.Duration) string {
 		dir := filepath.Join(root, date, id)
@@ -124,11 +122,6 @@ func TestCleanupUploads(t *testing.T) {
 	recent := makeUpload("2027-01-05", "cccccccc", 5*24*time.Hour)
 	mixedOld := makeUpload("2027-01-03", "dddddddd", 7*24*time.Hour+time.Minute)
 	mixedNew := makeUpload("2027-01-03", "eeeeeeee", time.Hour)
-	// A symlink in an old upload folder is removed as a link; its target stays.
-	link := filepath.Join(root, "2027-01-02", "ffffffff")
-	os.MkdirAll(filepath.Dir(link), 0o700)
-	os.Symlink(outside, link)
-	os.Chtimes(filepath.Dir(link), now.Add(-9*24*time.Hour), now.Add(-9*24*time.Hour))
 	// A stray file at the top is not touched.
 	os.WriteFile(filepath.Join(root, "notes.txt"), []byte("x"), 0o600)
 
@@ -147,17 +140,31 @@ func TestCleanupUploads(t *testing.T) {
 	if !exists(filepath.Join(root, "2027-01-03")) || !exists(filepath.Join(root, "2027-01-05")) {
 		t.Errorf("a date folder with recent uploads was removed")
 	}
-	if !exists(filepath.Join(outside, "precious.txt")) {
-		t.Errorf("cleanup followed a symlink out of the uploads folder")
-	}
-	if exists(link) {
-		t.Errorf("the old symlink stayed")
-	}
 	if !exists(filepath.Join(root, "notes.txt")) {
 		t.Errorf("a stray file was removed")
 	}
 	// A missing folder is fine.
 	cleanupUploads(filepath.Join(t.TempDir(), "nothing"), now)
+}
+
+func TestCleanupDoesNotFollowSymlinks(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "uploads")
+	outside := filepath.Join(t.TempDir(), "keep-me")
+	os.MkdirAll(outside, 0o700)
+	os.WriteFile(filepath.Join(outside, "precious.txt"), []byte("x"), 0o600)
+	link := filepath.Join(root, "2027-01-02", "ffffffff")
+	os.MkdirAll(filepath.Dir(link), 0o700)
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	// A clock a month ahead makes the link (just created) old: it goes as a link, its target stays.
+	cleanupUploads(root, time.Now().Add(30*24*time.Hour))
+	if _, err := os.Lstat(link); err == nil {
+		t.Errorf("the old symlink stayed")
+	}
+	if _, err := os.Stat(filepath.Join(outside, "precious.txt")); err != nil {
+		t.Errorf("cleanup followed a symlink out of the uploads folder")
+	}
 }
 
 func TestUploadCommand(t *testing.T) {

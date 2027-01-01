@@ -126,9 +126,10 @@ object HostHelper {
                             val count = input.read(buffer)
                             if (count < 0) break
                             sent += count
-                            if (sent > maxBytes) throw IOException("file too large: the limit is ${maxBytes shr 20} MiB")
                             output.write(buffer, 0, count)
                             onProgress(sent)
+                            // Past the limit the helper refuses the file and deletes what it got.
+                            if (sent > maxBytes) throw IOException("file too large: the limit is ${maxBytes shr 20} MiB")
                         }
                     }
                 }

@@ -6,7 +6,7 @@ The host side of motty's agent notifications. It runs on your dev machine (macOS
 - `motty-host install` adds hooks to the agents' configs; `motty-host update` replaces the binary with a newer release (see [Update](#update)).
 - When an agent inside tmux or herdr finishes or needs you, the hook stores a short event on the host and sends a **content-free wake signal** to your phone's UnifiedPush endpoint (ntfy).
 - The motty app wakes up, connects to the host over SSH and asks `motty-host events --json` what happened. The notification opens the right host and tmux or herdr session.
-- Chat View: the app reads a Claude Code session as messages and tool cards (`motty-host chat`) and types prompts, keys and approvals into its tmux or herdr pane (`send`, `keys`, `approve`), all over SSH.
+- Chat View: the app reads a Claude Code session as messages and tool cards (`motty-host chat`) and types prompts, keys and approvals into its tmux or herdr pane (`send`, `keys`, `approve`), all over SSH. Photos and files from the composer arrive with `motty-host upload`.
 - The app's inbox, Spaces and terminal sidebar list every tmux session, every herdr session with its workspaces, tabs and panes, and the agents in them with `motty-host sessions --json`; the inbox answers Claude Code's permission prompts with `motty-host answer` (see [Approvals from the phone](#approvals-from-the-phone)).
 
 Agent output, prompts and paths never leave the host except over your own SSH connection. ntfy only sees that *something* happened, and when.
@@ -304,14 +304,24 @@ Without a cursor it returns the last `--limit` items (default 200, cut at a line
 - `pending`: the tool call waiting for permission: set while `status` is `waiting_approval` and the newest tool call has no result yet, else null.
 - `cursor` and `before`: opaque. `reset` true means the cursor belonged to another session (for example after `/clear`) or the file was replaced: drop what you have and use this reply as a fresh first page.
 
-### `motty-host send --pane ID [--herdr SESSION] [--no-enter]`, `keys --pane ID [--herdr SESSION] KEY...`, `approve --pane ID [--herdr SESSION] (yes | no)`
+### `motty-host send --pane ID [--herdr SESSION] [--no-enter] [--attach PATH]...`, `keys --pane ID [--herdr SESSION] KEY...`, `approve --pane ID [--herdr SESSION] (yes | no)`
 
 They type into an agent's tmux pane on the default tmux server, or with `--herdr` into a pane of that herdr session (herdr 0.9 or newer, checked against 0.9.5), so they work while the terminal shows another pane or runs over Mosh.
 
 - `send` reads the prompt from stdin (no quoting through the login shell, up to 256 KiB, no control characters). One line goes in with `send-keys -l`, several lines as one bracketed paste (`paste-buffer -p`); then, after 200 ms, Enter (Claude Code takes an Enter right after a paste as part of it).
+- `send --attach PATH` (repeatable) pastes a file from `motty-host upload` in front of the text: each path as its own bracketed paste (tmux `paste-buffer -p`, herdr `pane.send_input`), even on one line, because Claude Code turns a *pasted* path to an image (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`) into an `[Image #n]` chip and takes a typed one as plain text. Other files stay a path followed by a space, which Claude reads with its tools. The text may be empty when there is an attachment. Only paths inside the uploads folder are accepted (absolute, no `..`, the file must exist), so `send` cannot paste arbitrary file names. Checked against Claude Code 2.1.352 with a 3 MB JPEG, a small PNG and a text file in one call: two image blocks, the text intact, the `isMeta` companion line is not shown as a prompt. An old helper without the flag fails with `flag provided but not defined: -attach`.
 - `keys` sends tmux key names, only these: `Escape`, `Enter`, `Tab`, `BTab` (Shift+Tab), `Space`, `BSpace`, the arrows, `C-c` and the digits 1 to 9.
 - In herdr they talk to the session's API socket (the `socket_path` of `herdr session list --json`, one JSON line per request, like herdr's own CLI): one line with `pane.send_text`, several with `pane.send_input`, which herdr sends as a bracketed paste if the pane turned that on, keys with `pane.send_keys` under herdr's names (`esc`, `shift+tab`, `backspace`, `ctrl+c`, …). Not through the `herdr` command, which reads options like `--session` or `--help` anywhere in its arguments, prompts included. The screen for `approve` comes from `herdr pane read --source visible`.
 - `approve` hands the decision to the agent's waiting `PermissionRequest` hook if there is one (like `answer`, see [Approvals](#approvals-from-the-phone)). Otherwise it reads the pane's screen and only acts if it shows Claude Code's permission prompt (numbered options with a `Yes` and a `No`): `yes` presses the number of the first `Yes` option, `no` presses Esc, which declines and lets you tell Claude what to do instead. Without such a prompt it fails with `no permission prompt on the pane's screen`. Checked against Claude Code 2.1.352.
+
+### `motty-host upload --name NAME [--max-bytes N]`
+
+Stores the file on stdin on the host and prints `{"version": 1, "path": "<absolute path>", "size": N}`. The app calls it as an exec channel over the SSH connection it already has and streams the file, so nothing else is opened.
+
+- Path: `<cache>/motty/uploads/<YYYY-MM-DD>/<8 hex>/<name>` (`<cache>` = `$XDG_CACHE_HOME` or `~/.cache`); folders 0700, file 0600. Every upload gets its own folder, so equal names never collide and the file keeps a readable name.
+- The name is reduced to one segment of `[A-Za-z0-9._-]` (anything else becomes `_`, leading dots go, at most 100 bytes with the extension kept, `file` if nothing is left): the path can be pasted into a prompt without quoting.
+- Size limit `--max-bytes` (default and maximum the app uses: 50 MiB). One byte more fails with `file too large: the limit is 50 MiB`, and nothing stays behind; an empty file is refused too. The file is written as `<name>.part` and renamed when complete.
+- Cleanup: every upload first removes upload folders (`<date>/<id>`) last changed more than 7 days ago and then empty date folders. It never follows symlinks and ignores what it cannot remove.
 
 ### `motty-host pair --json [--name NAME] ENDPOINT`
 
@@ -391,6 +401,7 @@ Checked by hand with Claude Code 2.1.352 (allow and deny from `answer`, Yes and 
 | `~/.local/state/motty-host/events.jsonl` (`$XDG_STATE_HOME`) | One event per line, the last 200 |
 | `~/.local/state/motty-host/agents/<agent>-<session>.json` | Latest status per agent session (with Claude Code's `transcript_path`) |
 | `~/.local/state/motty-host/approvals/<id>.json`, `<id>.decision` | A waiting `PermissionRequest` hook and the decision handed to it |
+| `~/.cache/motty/uploads/<date>/<id>/<name>` (`$XDG_CACHE_HOME`) | Photos and files uploaded from Chat View, removed after 7 days |
 | `~/.local/state/motty-host/hook.log` | What hooks did, kept under 256 KB |
 | `~/.local/state/motty-host/pairing/<id>.*` (always under `~`) | A running `pair`: its state, the phone's request, the answer; removed when it ends |
 

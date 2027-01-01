@@ -435,3 +435,35 @@ func TestTranscriptKeepsPromptsSeparate(t *testing.T) {
 		ids[item.ID] = true
 	}
 }
+
+// Claude Code 2.1.352 with two pasted images and an uploaded file: one prompt whose text has the
+// [Image #n] chips and the file's path, two image blocks, and a companion line marked isMeta that
+// must not show up as a second prompt.
+func TestTranscriptPromptWithAttachments(t *testing.T) {
+	uploaded := "/home/dev/.cache/motty/uploads/2027-01-01/de43a7ea/notes.txt"
+	lines := []string{
+		`{"type":"user","uuid":"u1","timestamp":"2027-01-01T15:52:24.000Z","message":{"role":"user","content":[` +
+			`{"type":"text","text":"[Image #3] [Image #4] ` + uploaded + ` reply with only the word ok"},` +
+			`{"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":"/9j/4AAQ"}},` +
+			`{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBORw0K"}}]}}`,
+		`{"type":"user","uuid":"m1","isMeta":true,"turnCompanion":true,"timestamp":"2027-01-01T15:52:24.100Z","message":{"role":"user","content":[` +
+			`{"type":"text","text":"[Image: source: /home/dev/.cache/motty/uploads/2027-01-01/8ebf5b1e/IMG_0001.jpg]"},` +
+			`{"type":"text","text":"[Image: source: /home/dev/.cache/motty/uploads/2027-01-01/6aab46a9/red.png]"}]}}`,
+		`{"type":"assistant","uuid":"a1","timestamp":"2027-01-01T15:52:28Z","message":{"id":"m1","model":"claude-opus-5-5","content":[{"type":"text","text":"ok"}]}}`,
+	}
+	path := filepath.Join(t.TempDir(), "session.jsonl")
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	page, err := readTranscript(path, -1, -1, 200, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"user [Image #3] [Image #4] " + uploaded + " reply with only the word ok", "assistant ok"}
+	if got := kinds(page.Items); !reflect.DeepEqual(got, want) {
+		t.Fatalf("items:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if page.Items[0].Images != 2 {
+		t.Errorf("images: %d, want 2", page.Items[0].Images)
+	}
+}

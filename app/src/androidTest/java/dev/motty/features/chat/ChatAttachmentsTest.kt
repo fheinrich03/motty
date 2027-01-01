@@ -140,8 +140,9 @@ class ChatAttachmentsTest {
         val target = ChatTarget(host.id, tmuxSession = SESSION)
         val chat = LiveChat.get(context, target)
         try {
+            val pickers = FakePickers(listOf(photo), listOf(note))
             rule.setContent {
-                CompositionLocalProvider(LocalActivityResultRegistryOwner provides FakePickers(listOf(photo), listOf(note))) {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides pickers) {
                     MottyTheme {
                         LiveChatScreen(target, ChatActions(back = {}, open = {}, webServers = {}, terminal = null))
                     }
@@ -248,8 +249,8 @@ class ChatAttachmentsTest {
             } catch (e: IOException) {
                 assertTrue(e.message, e.message!!.contains("file too large"))
             }
-            // The host got only what fit, so at most that one partial file is new.
-            assertTrue(output(client, "find ~/.cache/motty/uploads -type f | wc -l").trim().toInt() <= before.toInt() + 1)
+            // The host saw more than its limit, refused it and deleted what it had.
+            assertEquals(before, output(client, "find ~/.cache/motty/uploads -type f | wc -l").trim())
             exec(client, "rm -rf ~/.cache/motty/uploads")
         }
     }
