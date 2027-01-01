@@ -95,6 +95,11 @@ type transcriptLine struct {
 	AITitle        string          `json:"aiTitle"`
 	CustomTitle    string          `json:"customTitle"`
 	PermissionMode string          `json:"permissionMode"`
+	Attachment     *struct {
+		Type        string          `json:"type"`
+		Prompt      json.RawMessage `json:"prompt"`
+		CommandMode string          `json:"commandMode"`
+	} `json:"attachment"`
 }
 
 type contentBlock struct {
@@ -152,6 +157,15 @@ func (n *normalizer) parse(data []byte) {
 	case "system":
 		if line.Subtype == "compact_boundary" {
 			n.add(ChatItem{ID: line.UUID, Kind: "marker", Time: line.Timestamp, Text: "Conversation compacted"})
+		}
+		return
+	case "attachment":
+		// What the user typed while Claude was working, delivered into the running turn.
+		if line.Attachment != nil && line.Attachment.Type == "queued_command" && !line.IsSidechain && !line.IsMeta {
+			var prompt string
+			if json.Unmarshal(line.Attachment.Prompt, &prompt) == nil && line.Attachment.CommandMode != "bash" {
+				n.userText(line, blockID(line.UUID, 0), prompt, 0)
+			}
 		}
 		return
 	case "user", "assistant":
@@ -227,11 +241,22 @@ func (n *normalizer) user(line transcriptLine) {
 			images++
 		}
 	}
-	var texts []string
+	// Every text block is a prompt of its own: prompts sent in a row before Claude answered can
+	// arrive as several blocks of one entry, and they stay separate messages like in Claude Code.
+	promptsAdded := 0
 	for i, block := range blocks {
 		switch block.Type {
 		case "text":
-			texts = append(texts, block.Text)
+			// The images belong to the first prompt.
+			promptImages := 0
+			if promptsAdded == 0 {
+				promptImages = images
+			}
+			before := len(n.page.Items)
+			n.userText(line, blockID(line.UUID, i), block.Text, promptImages)
+			if len(n.page.Items) > before {
+				promptsAdded++
+			}
 		case "tool_result":
 			item := toolResultItem(block, line.ToolUseResult)
 			item.ID = blockID(line.UUID, i)
@@ -243,8 +268,8 @@ func (n *normalizer) user(line transcriptLine) {
 			n.add(item)
 		}
 	}
-	if len(texts) > 0 || images > 0 {
-		n.userText(line, blockID(line.UUID, 0), strings.Join(texts, "\n\n"), images)
+	if promptsAdded == 0 && images > 0 {
+		n.userText(line, blockID(line.UUID, 0), "", images)
 	}
 }
 

@@ -19,12 +19,16 @@ import dev.motty.ssh.SshConnector
 import dev.motty.ssh.TofuHostKeyVerifier
 import dev.motty.ssh.disconnectQuietly
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import net.schmizz.sshj.SSHClient
@@ -103,6 +107,10 @@ class LiveChat(context: Context, val target: ChatTarget) {
     var loadingEarlier by mutableStateOf(false)
         private set
 
+    /** Prompts typed here that the transcript has not shown yet, oldest first. */
+    var pending by mutableStateOf<List<PendingMessage>>(emptyList())
+        private set
+
     /** A short message about the last action, shown once. */
     var notice by mutableStateOf<String?>(null)
 
@@ -113,6 +121,11 @@ class LiveChat(context: Context, val target: ChatTarget) {
     private var cursor: String? = null
     private var before: String? = null
     private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    // One prompt at a time, in the order they were typed (the lock is fair).
+    private val sendOrder = Mutex()
+    private var nextPendingId = 0L
 
     /** Fetches until cancelled: call while the screen is visible. */
     suspend fun run() = coroutineScope {
@@ -157,6 +170,7 @@ class LiveChat(context: Context, val target: ChatTarget) {
         }
         cursor = next.cursor ?: cursor
         page = next
+        pending = PendingMessages.unresolved(pending, log.items)
     }
 
     suspend fun loadEarlier() {
@@ -171,10 +185,44 @@ class LiveChat(context: Context, val target: ChatTarget) {
                 refreshSoon()
                 return
             }
-            log = log.prepend(earlier.items)
+            val older = log.prepend(earlier.items)
+            // Older prompts that look like a waiting one must not count as its arrival.
+            pending = PendingMessages.rebase(pending, log.items, older.items)
+            log = older
             before = earlier.before
         } finally {
             loadingEarlier = false
+        }
+    }
+
+    /**
+     * Shows [text] at the end of the chat right away, greyed, and types it into the agent's pane
+     * after the prompts sent before it. It stays until the transcript shows it; a failed send turns
+     * into an error with Retry.
+     */
+    fun submit(text: String) = queue(text)
+
+    /** Sends a failed prompt again, at the end. */
+    fun retry(id: Long) {
+        val failed = pending.firstOrNull { it.id == id && it.state == PendingState.FAILED } ?: return
+        pending = pending.filterNot { it.id == id }
+        queue(failed.text)
+    }
+
+    fun discard(id: Long) {
+        pending = pending.filterNot { it.id == id }
+    }
+
+    private fun queue(text: String) {
+        val message = PendingMessage(nextPendingId++, text, PendingMessages.seenBefore(pending, log.items, text))
+        pending = pending + message
+        scope.launch {
+            val sent = sendOrder.withLock { send(text) }
+            pending = if (sent) {
+                pending.map { if (it.id == message.id) it.copy(state = PendingState.SENT) else it }
+            } else {
+                PendingMessages.fail(pending, message.id)
+            }
         }
     }
 

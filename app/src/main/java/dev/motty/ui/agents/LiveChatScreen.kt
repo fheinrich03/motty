@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -78,6 +79,8 @@ import dev.motty.features.agents.Ask
 import dev.motty.features.chat.ChatTarget
 import dev.motty.features.chat.LiveChat
 import dev.motty.features.chat.LiveItem
+import dev.motty.features.chat.PendingMessage
+import dev.motty.features.chat.PendingState
 import dev.motty.features.chat.ToolResult
 import dev.motty.nav.Route
 import dev.motty.ui.design.BlockSurface
@@ -235,9 +238,10 @@ private fun Transcript(chat: LiveChat, actions: ChatActions) {
         }
     }
     val lastId = items.lastOrNull()?.id
-    LaunchedEffect(lastId) {
+    val pending = chat.pending
+    LaunchedEffect(lastId, pending.size) {
         // An index past the end lands on the last row (the working row, if shown).
-        if (stick && items.isNotEmpty()) listState.scrollToItem(items.size + EXTRA_ROWS)
+        if (stick && (items.isNotEmpty() || pending.isNotEmpty())) listState.scrollToItem(items.size + pending.size + EXTRA_ROWS)
     }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().testTag("chat-list"), state = listState) {
@@ -260,14 +264,19 @@ private fun Transcript(chat: LiveChat, actions: ChatActions) {
                     }
                 }
             }
-            if (items.isEmpty()) item(key = "empty") { MetaText("No messages yet.", Modifier.padding(16.dp)) }
+            if (items.isEmpty() && pending.isEmpty()) item(key = "empty") { MetaText("No messages yet.", Modifier.padding(16.dp)) }
             itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
                 val lastOfTurn = item is LiveItem.Assistant && items.getOrNull(index + 1).let { it == null || it is LiveItem.User }
                 LiveItemView(item, lastOfTurn, chat.working && item is LiveItem.Tool && index >= items.lastIndex - 2, actions)
             }
+            for (message in pending) {
+                item(key = "pending-${message.id}") {
+                    PendingBubble(message, onRetry = { chat.retry(message.id) }, onDiscard = { chat.discard(message.id) })
+                }
+            }
             if (chat.working) item(key = "working") { LiveWorkingRow { scope.launch { chat.keys("Escape") } } }
         }
-        if (!stick && items.isNotEmpty()) {
+        if (!stick && (items.isNotEmpty() || pending.isNotEmpty())) {
             RoundIconButton(
                 Icons.Outlined.ArrowDownward,
                 "Jump to the latest message",
@@ -297,19 +306,7 @@ fun shortTime(rfc3339: String): String = runCatching {
 private fun LiveItemView(item: LiveItem, lastOfTurn: Boolean, maybeRunning: Boolean, actions: ChatActions) {
     val padding = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
     when (item) {
-        is LiveItem.User -> Column(padding.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-            Column(Modifier.widthIn(max = 320.dp).clip(MottyShapes.card).background(MottyColors.high).padding(14.dp)) {
-                if (item.images > 0) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Outlined.Image, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(16.dp))
-                        MetaText(if (item.images == 1) "1 image" else "${item.images} images")
-                    }
-                    if (item.text.isNotEmpty()) Spacer(Modifier.size(6.dp))
-                }
-                if (item.text.isNotEmpty()) Text(item.text, style = ChatBody, color = MottyColors.text)
-            }
-            shortTime(item.time).takeIf { it.isNotEmpty() }?.let { MetaText(it, Modifier.padding(top = 4.dp, end = 4.dp)) }
-        }
+        is LiveItem.User -> UserBubble(item.text, item.images, padding, footer = { shortTime(item.time).takeIf { it.isNotEmpty() }?.let { MetaText(it, Modifier.padding(top = 4.dp, end = 4.dp)) } })
         is LiveItem.Assistant -> Column(padding) {
             MarkdownText(item.text, ChatBody)
             if (item.truncated) MetaText("… cut here; the full reply is in the terminal")
@@ -326,6 +323,45 @@ private fun LiveItemView(item: LiveItem, lastOfTurn: Boolean, maybeRunning: Bool
         is LiveItem.Tool -> if (item.name == "TodoWrite") PlanCard(item, padding) else ToolCard(item, maybeRunning, padding, actions)
     }
 }
+
+/** What the user typed, on the right; [footer] sits under the bubble. */
+@Composable
+private fun UserBubble(text: String, images: Int, modifier: Modifier, dimmed: Boolean = false, footer: @Composable () -> Unit = {}) {
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+        Column(Modifier.widthIn(max = 320.dp).alpha(if (dimmed) PENDING_ALPHA else 1f).clip(MottyShapes.card).background(MottyColors.high).padding(14.dp)) {
+            if (images > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Outlined.Image, contentDescription = null, tint = MottyColors.textSecondary, modifier = Modifier.size(16.dp))
+                    MetaText(if (images == 1) "1 image" else "$images images")
+                }
+                if (text.isNotEmpty()) Spacer(Modifier.size(6.dp))
+            }
+            if (text.isNotEmpty()) Text(text, style = ChatBody, color = MottyColors.text)
+        }
+        footer()
+    }
+}
+
+/** A prompt sent from here that the transcript has not shown yet: greyed like Claude Code's queued input. */
+@Composable
+private fun PendingBubble(message: PendingMessage, onRetry: () -> Unit, onDiscard: () -> Unit) {
+    val padding = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+    UserBubble(message.text, images = 0, modifier = padding.testTag("pending-message"), dimmed = message.state != PendingState.FAILED) {
+        Row(Modifier.padding(top = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (message.state) {
+                PendingState.SENDING -> MetaText("Sending…")
+                PendingState.SENT -> MetaText("Sent, waiting for Claude")
+                PendingState.FAILED -> {
+                    Text("Not sent", style = MottyType.meta, color = MottyColors.destructive)
+                    TextAction("Retry", onRetry, modifier = Modifier.testTag("pending-retry"))
+                    TextAction("Discard", onDiscard)
+                }
+            }
+        }
+    }
+}
+
+private const val PENDING_ALPHA = 0.5f
 
 /** Claude Code's names, as its terminal shows them. */
 fun toolLabel(name: String): String = when {
@@ -495,23 +531,22 @@ private fun InputNeeded(message: String, terminal: (() -> Unit)?) {
 /**
  * Types into the agent's pane: the text and Enter, plus Claude Code's quick keys (Esc interrupts,
  * Shift+Tab cycles the permission mode, / starts a command). `>_` goes back to the terminal.
+ * The text field grows to [COMPOSER_MAX_LINES] and then scrolls; it also gives way to the quick
+ * keys and the button row, which are measured first, so Send stays on screen above the keyboard.
  */
 @Composable
-private fun LiveComposer(chat: LiveChat, actions: ChatActions) {
+internal fun LiveComposer(chat: LiveChat, actions: ChatActions) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var text by rememberSaveable(chat.target) { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val mode = chat.page?.permissionMode.orEmpty()
+    // The prompt leaves the field at once and waits greyed in the chat until the transcript has it.
     fun send() {
         val message = text
-        if (message.isBlank() || sending) return
-        sending = true
-        scope.launch {
-            if (chat.send(message)) text = ""
-            sending = false
-        }
+        if (message.isBlank()) return
+        chat.submit(message)
+        text = ""
     }
     // The transcript goes after what is typed; Auto send sends the message right away.
     val dictation = rememberDictation("chat") { heard ->
@@ -534,8 +569,9 @@ private fun LiveComposer(chat: LiveChat, actions: ChatActions) {
             onValueChange = { text = it },
             placeholder = "Message Claude Code…",
             singleLine = false,
+            maxLines = COMPOSER_MAX_LINES,
             container = MottyColors.raised,
-            modifier = Modifier.testTag("chat-composer"),
+            modifier = Modifier.weight(1f, fill = false).testTag("chat-composer"),
         )
         Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
@@ -555,19 +591,18 @@ private fun LiveComposer(chat: LiveChat, actions: ChatActions) {
             if (terminal != null) TextAction(">_", terminal, color = MottyColors.text)
             Spacer(Modifier.weight(1f))
             HeaderIconButton(Icons.Outlined.Mic, "Dictate", { dictation.start() }, modifier = Modifier.testTag("chat-dictate"), tint = MottyColors.textSecondary)
-            if (sending) {
-                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Spinner(size = 18.dp) }
-            } else {
-                HeaderIconButton(
-                    Icons.AutoMirrored.Outlined.Send,
-                    "Send",
-                    ::send,
-                    tint = if (text.isNotBlank()) MottyColors.accent else MottyColors.textTertiary,
-                )
-            }
+            HeaderIconButton(
+                Icons.AutoMirrored.Outlined.Send,
+                "Send",
+                ::send,
+                modifier = Modifier.testTag("chat-send"),
+                tint = if (text.isNotBlank()) MottyColors.accent else MottyColors.textTertiary,
+            )
         }
     }
 }
+
+private const val COMPOSER_MAX_LINES = 6
 
 private fun modeLabel(mode: String): String = when (mode) {
     "default" -> "ask"

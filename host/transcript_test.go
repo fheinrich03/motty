@@ -402,3 +402,36 @@ func TestSendAndKeysInTmux(t *testing.T) {
 		t.Error("C-c did not reach the pane")
 	}
 }
+
+// Prompts sent in a row before Claude answers stay separate messages, as in Claude Code: one item
+// per user entry, one per text block of an entry, and one per prompt delivered mid-turn.
+func TestTranscriptKeepsPromptsSeparate(t *testing.T) {
+	lines := []string{
+		`{"type":"user","uuid":"u1","timestamp":"2026-12-31T10:00:00Z","message":{"role":"user","content":"first"}}`,
+		`{"type":"user","uuid":"u2","timestamp":"2026-12-31T10:00:01Z","message":{"role":"user","content":"second"}}`,
+		`{"type":"user","uuid":"u3","timestamp":"2026-12-31T10:00:02Z","message":{"role":"user","content":[{"type":"text","text":"third"},{"type":"text","text":"fourth"}]}}`,
+		`{"type":"assistant","uuid":"a1","timestamp":"2026-12-31T10:00:03Z","message":{"id":"m1","model":"claude-opus-5-5","content":[{"type":"text","text":"On it."}]}}`,
+		`{"type":"attachment","uuid":"q1","timestamp":"2026-12-31T10:00:04Z","attachment":{"type":"queued_command","prompt":"fifth","commandMode":"prompt"}}`,
+		`{"type":"attachment","uuid":"q2","timestamp":"2026-12-31T10:00:05Z","attachment":{"type":"queued_command","prompt":"sixth","commandMode":"prompt"}}`,
+		`{"type":"attachment","uuid":"q3","timestamp":"2026-12-31T10:00:06Z","attachment":{"type":"queued_command","prompt":"<task-notification>\nnot typed</task-notification>","commandMode":"prompt"}}`,
+	}
+	path := filepath.Join(t.TempDir(), "session.jsonl")
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	page, err := readTranscript(path, -1, -1, 200, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"user first", "user second", "user third", "user fourth", "assistant On it.", "user fifth", "user sixth"}
+	if got := kinds(page.Items); !reflect.DeepEqual(got, want) {
+		t.Fatalf("items:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	ids := map[string]bool{}
+	for _, item := range page.Items {
+		if ids[item.ID] {
+			t.Errorf("duplicate id %q", item.ID)
+		}
+		ids[item.ID] = true
+	}
+}

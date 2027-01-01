@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
@@ -93,6 +94,8 @@ fun TerminalScreen(
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var sidebarOpen by rememberSaveable { mutableStateOf(false) }
     var keyboardShown by remember { mutableStateOf(true) }
+    // The toolbar leaves the screen while dictation runs; its scroll position must outlive that.
+    val toolbarScroll = rememberScrollState()
     var dragged by remember { mutableFloatStateOf(0f) }
     var terminalView by remember { mutableStateOf<TerminalSurfaceView?>(null) }
     fun refocus() {
@@ -169,6 +172,7 @@ fun TerminalScreen(
                     onTogglePanel = { panelOpen = !panelOpen },
                     onSelectGroup = { group -> store.update { it.copy(panelGroup = group) } },
                     onOpenSettings = { settingsOpen = true },
+                    scrollState = toolbarScroll,
                     extras = {
                         ToolbarIcon(Icons.AutoMirrored.Outlined.FormatListBulleted, "Sessions") { sidebarOpen = true }
                         ToolbarIcon(Icons.Outlined.ContentPaste, "Paste") {

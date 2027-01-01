@@ -196,3 +196,55 @@ class ChatLog private constructor(val items: List<LiveItem>, private val waiting
         }
     }
 }
+
+enum class PendingState { SENDING, SENT, FAILED }
+
+/**
+ * A prompt typed in the composer that the transcript has not shown yet. Chat View draws it greyed
+ * at the end at once, in send order, and drops it when the transcript brings that prompt back.
+ * [seenBefore] is how many user messages with this text the chat showed when it was queued, plus
+ * the equal prompts queued before it: the transcript has brought it back once it shows more.
+ */
+data class PendingMessage(val id: Long, val text: String, val seenBefore: Int, val state: PendingState = PendingState.SENDING)
+
+object PendingMessages {
+    /** Two texts are the same prompt when they match apart from white space; long ones by their start. */
+    private fun key(text: String): String = text.trim().replace(WHITESPACE, " ").take(KEY_CHARS)
+
+    private fun shown(items: List<LiveItem>, text: String): Int {
+        val wanted = key(text)
+        return items.count { it is LiveItem.User && key(it.text) == wanted }
+    }
+
+    /** The baseline for a prompt queued now, after [pending] and with [items] on screen. */
+    fun seenBefore(pending: List<PendingMessage>, items: List<LiveItem>, text: String): Int {
+        val wanted = key(text)
+        return shown(items, text) + pending.count { it.state != PendingState.FAILED && key(it.text) == wanted }
+    }
+
+    /** [pending] without the prompts [items] has shown; a failed one stays until retried or discarded. */
+    fun unresolved(pending: List<PendingMessage>, items: List<LiveItem>): List<PendingMessage> =
+        pending.filter { it.state == PendingState.FAILED || shown(items, it.text) <= it.seenBefore }
+
+    /** [pending] after [items] changed to [changed] without new prompts from the host (older ones loaded). */
+    fun rebase(pending: List<PendingMessage>, items: List<LiveItem>, changed: List<LiveItem>): List<PendingMessage> =
+        pending.map { it.copy(seenBefore = it.seenBefore + shown(changed, it.text) - shown(items, it.text)) }
+
+    /** Marks [id] failed; later equal prompts no longer wait for it. */
+    fun fail(pending: List<PendingMessage>, id: Long): List<PendingMessage> {
+        val index = pending.indexOfFirst { it.id == id }
+        if (index < 0) return pending
+        val wanted = key(pending[index].text)
+        return pending.mapIndexed { position, message ->
+            when {
+                position == index -> message.copy(state = PendingState.FAILED)
+                position > index && message.state != PendingState.FAILED && key(message.text) == wanted ->
+                    message.copy(seenBefore = message.seenBefore - 1)
+                else -> message
+            }
+        }
+    }
+
+    private val WHITESPACE = Regex("\\s+")
+    private const val KEY_CHARS = 2000
+}

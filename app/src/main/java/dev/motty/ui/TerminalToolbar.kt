@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -58,7 +59,8 @@ import kotlin.math.hypot
 /**
  * The floating key bar under the terminal: the keys a phone keyboard lacks, an optional D-pad
  * and [extras] scroll; [trailing] and the shortcut-panel key (✳) stay put on the right. The panel
- * opens above the keys inside the bar.
+ * opens above the keys inside the bar. The caller owns [scrollState] so the position survives the
+ * bar leaving the screen, e.g. while dictation replaces it.
  */
 @Composable
 fun TerminalToolbar(
@@ -68,6 +70,7 @@ fun TerminalToolbar(
     onTogglePanel: () -> Unit,
     onSelectGroup: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    scrollState: ScrollState = rememberScrollState(),
     extras: @Composable RowScope.() -> Unit = {},
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
@@ -76,7 +79,7 @@ fun TerminalToolbar(
         panel = if (panelOpen) ({ ShortcutPanel(session, settings, onSelectGroup, onOpenSettings) }) else null,
     ) {
         Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            Modifier.weight(1f).testTag("toolbar-scroll").horizontalScroll(scrollState),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -251,6 +251,8 @@ fun FilledField(
     mono: Boolean = false,
     singleLine: Boolean = true,
     minLines: Int = 1,
+    /** A multi-line field grows to this many lines, then scrolls inside itself. */
+    maxLines: Int = Int.MAX_VALUE,
     leading: ImageVector? = null,
     trailing: (@Composable () -> Unit)? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
@@ -284,6 +286,7 @@ fun FilledField(
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
             singleLine = singleLine,
+            maxLines = if (singleLine) 1 else maxLines,
             minLines = minLines,
             shape = shape,
             colors = TextFieldDefaults.colors(

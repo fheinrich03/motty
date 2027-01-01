@@ -2,6 +2,7 @@ package dev.motty.features.chat
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -110,6 +111,29 @@ class LiveChatScreenTest {
                     assertTrue("pane shows:\n$screen", screen.lines().count { it.trim() == "echo from chat" } >= 2)
                     // Checked before the cleanup: without the session the next poll hides the composer.
                     rule.onNodeWithTag("chat-composer").assertExists()
+
+                    // Two prompts in a row: both show greyed at once and stay in send order, and the
+                    // pane gets them in that order. The test transcript never brings them back.
+                    val composer = rule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("chat-composer")))
+                    for (prompt in listOf("quick one", "quick two")) {
+                        composer.performTextInput(prompt)
+                        rule.onNodeWithTag("chat-send").performClick()
+                    }
+                    fun bubble(text: String) = rule.onNode(hasTestTag("pending-message") and hasAnyDescendant(hasText(text)))
+                    rule.waitUntilAtLeastOneExists(hasTestTag("pending-message") and hasAnyDescendant(hasText("quick two")), 10_000)
+                    val first = bubble("quick one").fetchSemanticsNode().boundsInRoot
+                    val second = bubble("quick two").fetchSemanticsNode().boundsInRoot
+                    assertTrue("bubbles out of order: $first, $second", first.top < second.top)
+                    val paneDeadline = System.currentTimeMillis() + 15_000
+                    var order = -1
+                    while (System.currentTimeMillis() < paneDeadline && order < 0) {
+                        screen = output(client, "tmux capture-pane -p -t $SESSION")
+                        val one = screen.indexOf("quick one")
+                        val two = screen.lastIndexOf("quick two")
+                        if (one >= 0 && two > one) order = one
+                        if (order < 0) Thread.sleep(250)
+                    }
+                    assertTrue("pane shows:\n$screen", order >= 0)
                 } finally {
                     exec(client, "tmux kill-session -t $SESSION; rm -f $statusFile; rm -rf ~/.claude/projects/-home-$user-motty")
                 }
