@@ -116,7 +116,9 @@ class NavigationTest {
         rule.onNodeWithTag("home-add-host").assertIsDisplayed()
         rule.onNodeWithTag("home-chief").assertDoesNotExist()
         rule.onNodeWithTag("space-agent-${agent.id}").assertDoesNotExist()
-        rule.onAllNodesWithTag("kind-HOST", useUnmergedTree = true).onFirst().assertExists()
+        // Machine rows say what they support in plain text; the host badge is gone.
+        rule.onAllNodesWithTag("space-host-kind", useUnmergedTree = true).onFirst().assertExists()
+        rule.onAllNodesWithTag("kind-HOST", useUnmergedTree = true).assertCountEquals(0)
         Screenshots.take("home-terminals")
 
         rule.onNodeWithTag("home-Spaces").performClick()
@@ -124,12 +126,17 @@ class NavigationTest {
         assertEquals(HomeView.SPACES, UiPrefs(rule.activity).homeView)
         rule.onNodeWithTag("home-list").performScrollToNode(hasTestTag("space-agent-${agent.id}"))
         rule.onNodeWithTag("space-agent-${agent.id}").assertIsDisplayed()
-        rule.onAllNodesWithTag("kind-TMUX", useUnmergedTree = true).onFirst().assertExists()
+        // Machine and session rows share one look: icon, name, then the kind as plain text; no badges.
+        rule.onAllNodesWithTag("space-host-kind", useUnmergedTree = true).onFirst().assertExists()
+        rule.onAllNodesWithTag("space-session-kind", useUnmergedTree = true).onFirst().assertTextEquals("tmux")
+        for (badge in listOf("HOST", "HERDR", "TMUX", "SHELL", "WORKSPACE", "OPEN")) {
+            rule.onAllNodesWithTag("kind-$badge", useUnmergedTree = true).assertCountEquals(0)
+        }
 
         rule.onNodeWithTag("home-Inbox").performClick()
         rule.waitForIdle()
         assertEquals(HomeView.INBOX, UiPrefs(rule.activity).homeView)
-        rule.onAllNodesWithTag("kind-HOST", useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithTag("space-host-kind", useUnmergedTree = true).assertCountEquals(0)
         rule.onNodeWithContentDescription("Settings").performClick()
         rule.onAllNodesWithText("Inbox").onFirst().assertExists()
     }

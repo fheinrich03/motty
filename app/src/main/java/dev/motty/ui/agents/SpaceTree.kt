@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.SmartToy
@@ -30,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -47,9 +45,8 @@ import dev.motty.ui.design.MottyColors
 import dev.motty.ui.design.MottyShapes
 import dev.motty.ui.design.Text
 
-/** What a row in Spaces or the sidebar stands for, shown as a small label next to its name. */
+/** What a row in the sidebar stands for, shown as a small label next to its name. */
 enum class NodeKind(val label: String, val icon: ImageVector) {
-    HOST("host", Icons.Outlined.Dns),
     HERDR("herdr session", Icons.Outlined.ViewColumn),
     TMUX("tmux session", Icons.Outlined.ViewColumn),
     SHELL("shell", Icons.Outlined.Terminal),
@@ -64,7 +61,7 @@ enum class NodeKind(val label: String, val icon: ImageVector) {
     }
 }
 
-/** A small grey pill saying what a row is: "host", "herdr session", "workspace", "open here". */
+/** A small grey pill saying what a sidebar row is: "herdr session", "workspace", "open here". */
 @Composable
 fun KindLabel(kind: NodeKind, modifier: Modifier = Modifier, highlighted: Boolean = false) {
     val color = if (highlighted) MottyColors.accent else MottyColors.textSecondary
@@ -190,6 +187,3 @@ fun TreeCaption(text: String, modifier: Modifier = Modifier, start: Dp = 34.dp) 
         modifier = modifier.padding(start = start, top = 4.dp, bottom = 3.dp),
     )
 }
-
-/** Background for a focused or plain row. */
-fun highlight(on: Boolean): Color = if (on) MottyColors.accentContainer else Color.Transparent
